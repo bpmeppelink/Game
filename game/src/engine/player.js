@@ -22,7 +22,7 @@ export class Player {
     camera.rotation.order = 'YXZ';
 
     // Zaklampje: smalle, gelige bundel met schaduw. Hangt iets rechtsonder, zoals in een hand.
-    const fl = new THREE.SpotLight(0xffd9a0, 30, 24, 0.34, 0.8, 2);
+    const fl = new THREE.SpotLight(0xffd9a0, 26, 24, 0.4, 0.8, 2);
     fl.castShadow = true;
     fl.shadow.mapSize.set(512, 512);
     fl.shadow.camera.near = 0.2;
@@ -34,7 +34,7 @@ export class Player {
     fl.target.position.set(0.0, -0.05, -5);
     camera.add(fl.target);
     this.flashlight = fl;
-    this.flashBase = 30;
+    this.flashBase = 26;
     this._sway = new THREE.Vector2();
   }
 

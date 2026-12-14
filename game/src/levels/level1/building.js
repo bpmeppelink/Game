@@ -17,9 +17,9 @@ export const H = {
 H.rise = H.F1 / H.steps;
 H.tread = 0.25;
 H.stairTopZ = H.stairZ0 - H.steps * H.tread; // ≈ -2.9
-H.landingZ = -4.4;
-H.doorZ0 = -4.25; // voordeur appartement, scharnier aan deze kant
-H.doorZ1 = -3.3;
+H.landingZ = -6.2;
+H.doorZ0 = -5.95; // voordeur appartement, scharnier aan deze kant
+H.doorZ1 = -5.0;
 H.doorH = 2.1;
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -205,8 +205,8 @@ export function buildBlock(batch, ox, { lit = false } = {}) {
     batch.add('metal', g);
   }
   // deuren op de overloop: links (het appartement), rechts, en achter (trappenhuis)
-  if (!lit) batch.box('wood', X(-0.84), F1, -4.25, X(-0.8), F1 + 2.1, -3.3);
-  batch.box('wood', X(0.8), F1, -4.25, X(0.84), F1 + 2.1, -3.3);
+  if (!lit) batch.box('wood', X(-0.84), F1, H.doorZ0, X(-0.8), F1 + 2.1, H.doorZ1);
+  batch.box('wood', X(0.8), F1, H.doorZ0, X(0.84), F1 + 2.1, H.doorZ1);
   batch.box('wood', X(-0.45), F1, landingZ - 0.02, X(0.45), F1 + 2.1, landingZ + 0.03);
 
   // Regenpijpen

@@ -29,6 +29,9 @@
       background: rgba(255,255,255,0.04); opacity: 0; transition: opacity 0.2s; pointer-events: none; }
     #joy-knob { position: absolute; left: 35px; top: 35px; width: 50px; height: 50px; border-radius: 50%; background: rgba(255,255,255,0.18); }
 
+    #battery { position: fixed; right: 18px; top: 14px; z-index: 10; width: 44px; height: 18px; border: 2px solid rgba(230,220,200,0.6); border-radius: 3px; padding: 2px; box-sizing: border-box; pointer-events: none; opacity: 0.75; }
+    #battery::after { content: ''; position: absolute; right: -6px; top: 4px; width: 3px; height: 6px; background: rgba(230,220,200,0.6); border-radius: 0 2px 2px 0; }
+    #battery-level { height: 100%; width: 100%; background: #cfc6b2; transition: width 1s; }
     #rotate { display: none; position: fixed; inset: 0; z-index: 30; background: #000; align-items: center; justify-content: center; text-align: center; font-size: 22px; padding: 20px; }
     @media (orientation: portrait) and (pointer: coarse) { #rotate { display: flex; } }
   </style>
@@ -37,6 +40,7 @@
   <div id="game"></div>
   <div id="joy-base"><div id="joy-knob"></div></div>
   <div id="message"></div>
+  <div id="battery"><div id="battery-level"></div></div>
   <div id="start">
     <h1>De Flat</h1>
     <p id="start-text">Laden…</p>
