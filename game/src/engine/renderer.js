@@ -3,6 +3,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 
 // Filmkorrel + vignet in één goedkope pass.
 const GrainVignetteShader = {
@@ -70,6 +71,9 @@ export class Renderer {
     this.camera = camera;
     const composer = new EffectComposer(this.renderer);
     composer.addPass(new RenderPass(scene, camera));
+    // gloed rond lampen en verlichte ramen (op halve resolutie, goedkoop)
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth / 2, window.innerHeight / 2), 0.6, 0.5, 0.85);
+    composer.addPass(this.bloom);
     this.grainPass = new ShaderPass(GrainVignetteShader);
     composer.addPass(this.grainPass);
     composer.addPass(new OutputPass());

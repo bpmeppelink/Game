@@ -11,11 +11,11 @@ export const H = {
   WALL: 0.35,
   sill1: 3.55, head1: 5.25,
   sill2: 6.45, head2: 8.1,
-  stairZ0: 0.6, // onderste trede
+  stairZ0: 1.0, // onderste trede (steekt buiten de gevel uit)
   steps: 15,
 };
 H.rise = H.F1 / H.steps;
-H.tread = 0.235;
+H.tread = 0.25;
 H.stairTopZ = H.stairZ0 - H.steps * H.tread; // ≈ -2.9
 H.landingZ = -4.4;
 H.doorZ0 = -4.25; // voordeur appartement, scharnier aan deze kant
@@ -77,6 +77,15 @@ function windowOnSegment(batch, a, b, y0, y1, { inset = 0.1, mullions = [], tran
 
 function flatWindow(batch, x0, x1, y0, y1, opts = {}) {
   windowOnSegment(batch, [x0, 0], [x1, 0], y0, y1, { sill: true, ...opts });
+}
+
+// Profiel in het (z,y)-vlak, uitgetrokken over de x-as vanaf x0 met breedte w.
+function sideProfile(batch, key, pts, x0, w) {
+  const s = new THREE.Shape(pts.map(([z, y]) => new THREE.Vector2(-z, y)));
+  const g = new THREE.ExtrudeGeometry(s, { depth: w, bevelEnabled: false });
+  g.rotateY(Math.PI / 2);
+  g.translate(x0, 0, 0);
+  batch.add(key, g);
 }
 
 // Erker: uitbouw met schuine zijkanten. c = midden, w = breedte aan de muur, p = uitsteek.
@@ -160,10 +169,12 @@ export function buildBlock(batch, ox, { lit = false } = {}) {
   }
   batch.box('concrete', X(-0.8), 0, landingZ, X(0.8), F1, H.stairTopZ);
   // wangen van de trap (buiten) en zijmuren (binnen)
-  batch.box('plinth', X(-1.05), 0, 0, X(-0.8), 1.0, stairZ0);
-  batch.box('plinth', X(0.8), 0, 0, X(1.05), 1.0, stairZ0);
-  batch.box('concrete', X(-1.08), 1.0, -0.02, X(-0.78), 1.06, stairZ0 + 0.02);
-  batch.box('concrete', X(0.78), 1.0, -0.02, X(1.08), 1.06, stairZ0 + 0.02);
+  // schuin oplopende bakstenen wangen met betonnen afdekking, zoals op de foto
+  const yTop = 0.55 + (stairZ0 / tread) * rise;
+  for (const [x0, w] of [[-1.1, 0.3], [0.8, 0.3]]) {
+    sideProfile(batch, 'plinth', [[stairZ0, 0], [0, 0], [0, yTop], [stairZ0, 0.55]], X(x0), w);
+    sideProfile(batch, 'concrete', [[stairZ0 + 0.03, 0.55], [-0.02, yTop], [-0.02, yTop + 0.07], [stairZ0 + 0.03, 0.62]], X(x0 - 0.03), w + 0.06);
+  }
   batch.box('plinth', X(-1.0), 0, landingZ - 0.2, X(-0.8), F1, 0);
   batch.box('plinth', X(0.8), 0, landingZ - 0.2, X(1.0), F1, 0);
   if (lit) {

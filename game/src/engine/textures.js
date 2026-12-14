@@ -17,7 +17,8 @@ function tex(path, srgb, maxAniso) {
   return t;
 }
 
-export function pbr(name, renderer, opts = {}) {
+export function pbr(name, renderer, options = {}) {
+  const { normalScale, ...opts } = options;
   const aniso = Math.min(4, renderer.capabilities.getMaxAnisotropy());
   const arm = tex(`${BASE}${name}/arm.jpg`, false, aniso);
   const m = new THREE.MeshStandardMaterial({
@@ -30,7 +31,7 @@ export function pbr(name, renderer, opts = {}) {
     metalness: 0,
     ...opts,
   });
-  if (opts.normalScale !== undefined) m.normalScale.set(opts.normalScale, opts.normalScale);
+  if (normalScale !== undefined) m.normalScale.set(normalScale, normalScale);
   return m;
 }
 
