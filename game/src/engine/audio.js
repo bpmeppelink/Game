@@ -180,6 +180,11 @@ export class AudioSystem {
     const now = this.ctx.currentTime;
     this.outGain.gain.setTargetAtTime(v ? 0.3 : 1, now, 0.6);
     this.outLp.frequency.setTargetAtTime(v ? 650 : 18000, now, 0.6);
+    // opgenomen sfeergeluid: kraaien buiten, 'binnen' in huis (vloeiende overgang)
+    if (this._amb) {
+      this._amb.crows.gain.setTargetAtTime(v ? 0.25 : 0.8, now, 0.9);
+      this._amb.inside.gain.setTargetAtTime(v ? 0.9 : 0, now, 0.9);
+    }
   }
 
   async init() {
@@ -192,6 +197,43 @@ export class AudioSystem {
     this.buffers.crows = [];
     for (let i = 0; i < 4; i++) this.buffers.crows.push(await crowCall(sr));
     this._startWind();
+    this._loadRecordings();
+  }
+
+  // Opnames van Bas: deur, voetstappen (trap en straat) en sfeergeluid. Laden op de achtergrond;
+  // tot ze binnen zijn blijven de zelfgemaakte geluiden klinken.
+  async _loadRecordings() {
+    const split = (buf, slot, n) => {
+      const L = Math.floor(slot * buf.sampleRate), out = [];
+      for (let i = 0; i < n; i++) {
+        const b = this.ctx.createBuffer(1, L, buf.sampleRate);
+        b.copyToChannel(buf.getChannelData(0).subarray(i * L, (i + 1) * L), 0);
+        out.push(b);
+      }
+      return out;
+    };
+    try {
+      const [trap, straat, deur] = await Promise.all(['sounds/trap.ogg', 'sounds/straat.ogg', 'sounds/deur.ogg'].map((u) => this.loadBuffer(u)));
+      this.buffers.trapSteps = split(trap, 0.6, 10);
+      this.buffers.streetSteps = split(straat, 0.5, 11);
+      this.buffers.door = deur;
+      const [kraaien, binnen] = await Promise.all(['sounds/kraaien.ogg', 'sounds/binnen.ogg'].map((u) => this.loadBuffer(u)));
+      const start = (buf, dest, vol) => {
+        const src = this.ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+        const g = this.ctx.createGain(); g.gain.value = 0;
+        src.connect(g).connect(dest);
+        src.start(0, Math.random() * buf.duration * 0.5);
+        g.gain.setTargetAtTime(vol, this.ctx.currentTime, 1.5);
+        return g;
+      };
+      // kraaien lopen via het buitenkanaal (binnen gedempt), 'binnen' direct
+      this._amb = { crows: start(kraaien, this.outLp, this.indoor ? 0.25 : 0.8), inside: start(binnen, this.listener.getInput(), this.indoor ? 0.9 : 0) };
+      // de opgenomen kraaien vervangen de zelfgemaakte; de wind gaat wat zachter
+      this.recordedCrows = true;
+      this._windScale = 0.5;
+    } catch (e) {
+      console.warn('opnames niet geladen', e);
+    }
   }
 
   async loadBuffer(url) {
@@ -236,18 +278,21 @@ export class AudioSystem {
     return a;
   }
 
-  step() {
+  // surface: 'trap' (trap en overloop), 'straat' (buiten) of iets anders (binnen in huis)
+  step(surface) {
     const ctx = this.ctx;
     const s = ctx.createBufferSource();
-    const list = this.buffers.steps;
+    const rec = surface === 'trap' ? this.buffers.trapSteps : surface === 'straat' ? this.buffers.streetSteps : null;
+    const list = rec || this.buffers.steps;
     s.buffer = list[Math.floor(Math.random() * list.length)];
-    s.playbackRate.value = 0.9 + Math.random() * 0.2;
-    const g = ctx.createGain(); g.gain.value = 0.25 + Math.random() * 0.1;
+    s.playbackRate.value = rec ? 0.96 + Math.random() * 0.08 : 0.9 + Math.random() * 0.2;
+    const g = ctx.createGain(); g.gain.value = rec ? 0.55 + Math.random() * 0.15 : 0.25 + Math.random() * 0.1;
     s.connect(g).connect(this.listener.getInput());
     s.start();
   }
 
   crow(position) {
+    if (this.recordedCrows) return;
     const list = this.buffers.crows;
     if (!list || !list.length) return;
     const a = this.oneShot(list[Math.floor(Math.random() * list.length)], position, 0.9, 6, 0.92 + Math.random() * 0.16);
@@ -263,7 +308,7 @@ export class AudioSystem {
       this._gustT = 2 + Math.random() * 5;
       const now = this.ctx.currentTime;
       const strength = Math.random();
-      this._windGain.gain.setTargetAtTime(0.18 + strength * 0.45, now, 1.2);
+      this._windGain.gain.setTargetAtTime((0.18 + strength * 0.45) * (this._windScale ?? 1), now, 1.2);
       this._windLp.frequency.setTargetAtTime(300 + strength * 700, now, 1.5);
       this._windBp.frequency.setTargetAtTime(500 + Math.random() * 700, now, 2);
     }

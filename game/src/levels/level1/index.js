@@ -545,7 +545,11 @@ export class Level1 {
     // zoemende lamp
     this.hum = audio.loop(audio.buffers.hum, LIT_WINDOW, 1.5, 0);
     showMessage('Linkerduim: lopen\nRechterduim: rondkijken', 6);
-    this.engine.player.onStep = () => audio.step();
+    this.engine.player.onStep = (x, z) => {
+      // trap en overloop: opgenomen trapstappen; straat: opgenomen buitenstappen; in huis: zelfgemaakt
+      const inFlat = (this.state === 'inside' || this.state === 'opening') && x < -1.0 && z < H.doorZ1 + 0.2;
+      audio.step(inFlat ? 'binnen' : Math.abs(x) < 1.1 && z < 0.35 ? 'trap' : 'straat');
+    };
   }
 
   update(dt) {
@@ -661,7 +665,7 @@ export class Level1 {
     this._doorT = 0;
     hideMessage();
     const pos = new THREE.Vector3(-0.85, H.F1 + 1.2, (H.doorZ0 + H.doorZ1) / 2);
-    audio.oneShot(audio.buffers.creak, pos, 2.2, 2);
+    audio.oneShot(audio.buffers.door || audio.buffers.creak, pos, audio.buffers.door ? 1.6 : 2.2, 2);
     vibrate([60, 40, 120, 60, 200]);
     this.setColliders('inside');
   }
@@ -680,7 +684,7 @@ export class Level1 {
     }
     if (this.batt <= 0) k = 0.08;
     // binnen weerkaatst alles dichtbij: daar de lamp zachter
-    const indoor = this.state === 'inside' && player.pos.z > -8.85;
+    const indoor = (this.state === 'inside' || this.state === 'opening') && player.pos.z > -8.85;
     player.flashlight.intensity = player.flashBase * k * (indoor ? 0.6 : 1) * (this.ending && ['reveal', 'laugh', 'blink'].includes(this.ending.phase) ? 0.25 : 1);
     if (this.engine.audio) this.engine.audio.setIndoor(indoor);
     if (this._battEl) {
