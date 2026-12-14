@@ -2,13 +2,13 @@ import * as THREE from 'three';
 import { showMessage, hideMessage, vibrate } from '../../engine/ui.js';
 import { H } from './building.js';
 
-// Het einde van level 1: een huilende babykomode voor het raam in de kamer met de gitaren. Onder
-// het dekentje ligt geen baby maar het hoofd van de man, dat duivels lacht. Daarna knipperen je
+// Het einde van level 1: een huilend ledikant voor het raam in de kamer met de gitaren. Op het
+// kussen ligt geen baby maar het hoofd van de man, dat duivels lacht. Daarna knipperen je
 // oogleden dicht.
 
 const F = H.F1;
-const CRIB = new THREE.Vector3(-6.45, F, -8.15); // babykomode, rechts voor het raam als je binnenkomt
-const TOP = 0.92; // hoogte van het aankleedkussen
+const CRIB = new THREE.Vector3(-6.575, F, -8.1); // ledikant, rechts voor het raam als je binnenkomt
+const TOP = 0.5; // bovenkant van het kussentje in het bedje
 
 // 3D-hoofd: een vervormde bol (schedel, kaak, neus, oogkassen, oren) waarop de foto van voren
 // wordt geprojecteerd. Achter- en zijkant krijgen de kleur van pet en haar.
@@ -164,56 +164,71 @@ export class Ending {
     const M = level.apt.M;
     const g = new THREE.Group();
     g.position.copy(CRIB);
-    // witte babykomode met drie laden en een opstaand aankleedkussen; voorkant naar de kamer (+z)
-    const wood = new THREE.MeshStandardMaterial({ color: 0xd8d0c0, roughness: 0.6 });
-    const knob = new THREE.MeshStandardMaterial({ color: 0x8a7a60, roughness: 0.4, metalness: 0.4 });
-    const pad = new THREE.MeshStandardMaterial({ color: 0x8a9a8a, roughness: 0.8 });
+    // beukenhouten ledikant (zoals op Bas' foto): dichte kopschotten, spijlen aan de lange zijden,
+    // wit matras, dekbed met vrolijke dierenprint, kussen, knuffel en een slaapzak aan het hangertje
+    const wood = new THREE.MeshStandardMaterial({ color: 0xb07a48, roughness: 0.55 });
     const add = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
-    const L = 0.9, W = 0.55, y1 = 0.84;
-    add(new THREE.BoxGeometry(L, y1 - 0.06, W).translate(0, 0.06 + (y1 - 0.06) / 2, 0), wood);
-    add(new THREE.BoxGeometry(L + 0.02, 0.03, W + 0.02).translate(0, y1 + 0.015, 0), wood);
-    for (let i = 0; i < 3; i++) {
-      const y = 0.12 + i * 0.24;
-      add(new THREE.BoxGeometry(L - 0.06, 0.21, 0.015).translate(0, y + 0.105, W / 2 + 0.007), wood);
-      add(new THREE.SphereGeometry(0.018, 8, 6).translate(0, y + 0.12, W / 2 + 0.03), knob);
+    const L = 1.25, W = 0.66, top = 0.86, my = 0.36; // lengte (x), breedte (z), bovenkant, matrasbodem
+    for (const sx of [-1, 1]) {
+      const x = sx * (L / 2 - 0.025);
+      for (const sz of [-1, 1]) add(new THREE.BoxGeometry(0.05, top + 0.04, 0.05).translate(x, (top + 0.04) / 2, sz * (W / 2 - 0.025)), wood);
+      add(new THREE.BoxGeometry(0.025, top - 0.2, W - 0.06).translate(x, 0.2 + (top - 0.2) / 2, 0), wood); // dicht kopschot
+      add(new THREE.BoxGeometry(0.06, 0.04, W + 0.02).translate(x, top + 0.04, 0), wood);
+      for (const y of [0.4, 0.62]) add(new THREE.BoxGeometry(0.03, 0.006, W - 0.08).translate(x - sx * 0.012, y, 0), new THREE.MeshStandardMaterial({ color: 0x7a5030, roughness: 0.7 }));
     }
-    for (const [x, z] of [[-L / 2 + 0.03, -W / 2 + 0.03], [L / 2 - 0.03, -W / 2 + 0.03], [-L / 2 + 0.03, W / 2 - 0.03], [L / 2 - 0.03, W / 2 - 0.03]]) add(new THREE.BoxGeometry(0.05, 0.08, 0.05).translate(x, 0.04, z), wood);
-    // opstaande randjes van het aankleedblad
-    add(new THREE.BoxGeometry(L, 0.12, 0.02).translate(0, y1 + 0.09, -W / 2 + 0.01), wood);
-    for (const x of [-L / 2 + 0.01, L / 2 - 0.01]) add(new THREE.BoxGeometry(0.02, 0.12, W).translate(x, y1 + 0.09, 0), wood);
-    add(new THREE.BoxGeometry(L - 0.06, 0.06, W - 0.06).translate(0, y1 + 0.06, 0), pad);
-    // vies tuttelflesje en een knuffel naast het kussen
-    add(new THREE.CylinderGeometry(0.025, 0.025, 0.14, 10).rotateZ(Math.PI / 2).translate(0.32, y1 + 0.12, 0.15), new THREE.MeshStandardMaterial({ color: 0xc8c0a8, roughness: 0.3, transparent: true, opacity: 0.8 }));
-    add(new THREE.SphereGeometry(0.06, 10, 8).scale(1, 0.8, 1).translate(0.33, y1 + 0.14, -0.13), M.linen);
-    // het 3D-hoofd ligt op zijn achterhoofd op het kussen: gezicht omhoog, kruin naar het raam
+    for (const sz of [-1, 1]) {
+      const z = sz * (W / 2 - 0.02);
+      add(new THREE.BoxGeometry(L - 0.05, 0.05, 0.04).translate(0, top - 0.02, z), wood);
+      add(new THREE.BoxGeometry(L - 0.05, 0.05, 0.035).translate(0, 0.2, z), wood);
+      for (let x = -L / 2 + 0.1; x < L / 2 - 0.06; x += 0.07) add(new THREE.BoxGeometry(0.026, top - 0.24, 0.026).translate(x, 0.22 + (top - 0.24) / 2, z), wood);
+    }
+    add(new THREE.BoxGeometry(L - 0.08, 0.02, W - 0.08).translate(0, my, 0), wood); // lattenbodem
+    const white = new THREE.MeshStandardMaterial({ color: 0xd8d4cc, roughness: 0.95 });
+    add(new THREE.BoxGeometry(L - 0.1, 0.1, W - 0.1).translate(0, my + 0.06, 0), white);
+    // dekbed met dierenprint (getekende textuur), losjes over het voeteneind, vies en vergeeld
+    const printTex = (() => {
+      const c = document.createElement('canvas'); c.width = c.height = 256; const q = c.getContext('2d');
+      q.fillStyle = '#e8e0cc'; q.fillRect(0, 0, 256, 256);
+      const cols = ['#e07020', '#40a060', '#e04050', '#3070c0', '#e8c020', '#a050b0'];
+      for (let i = 0; i < 70; i++) { q.fillStyle = cols[i % cols.length]; const x = (i * 97) % 256, y = (i * 53) % 256, r = 6 + (i % 4) * 3; if (i % 3) { q.beginPath(); q.ellipse(x, y, r * 1.4, r, i, 0, Math.PI * 2); q.fill(); q.fillRect(x + r, y - r, 3, r); } else { q.beginPath(); for (let k = 0; k < 10; k++) { const a = k * Math.PI / 5, rr = k % 2 ? r * 0.5 : r; q.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } q.fill(); } }
+      for (let i = 0; i < 40; i++) { q.fillStyle = `rgba(90,70,30,${0.05 + (i % 5) * 0.03})`; q.beginPath(); q.arc((i * 61) % 256, (i * 113) % 256, 8 + (i % 7) * 4, 0, Math.PI * 2); q.fill(); }
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 2); return t;
+    })();
+    const duvet = new THREE.MeshStandardMaterial({ map: printTex, roughness: 1, side: THREE.DoubleSide });
+    {
+      const dg = new THREE.PlaneGeometry(0.7, W - 0.12, 20, 12);
+      const p = dg.attributes.position;
+      for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i); p.setZ(i, 0.05 + 0.04 * Math.sin(x * 9 + y * 4) + 0.03 * Math.sin(y * 13) + Math.max(0, x - 0.25) * 0.15); }
+      dg.computeVertexNormals();
+      const d = add(dg, duvet); d.rotation.x = -Math.PI / 2; d.position.set(0.22, my + 0.1, 0);
+    }
+    // kussentje aan het hoofdeinde, met rode bies
+    add(new THREE.BoxGeometry(0.34, 0.07, 0.42).translate(-0.4, my + 0.145, -0.02), white);
+    add(new THREE.BoxGeometry(0.35, 0.02, 0.43).translate(-0.4, my + 0.12, -0.02), new THREE.MeshStandardMaterial({ color: 0xa83224, roughness: 0.8 }));
+    // knuffel (schaapje) die tegen de spijlen is gezakt
+    const fluff = new THREE.MeshStandardMaterial({ color: 0xc8bca4, roughness: 1 });
+    add(new THREE.SphereGeometry(0.09, 10, 8).scale(1, 0.8, 1).translate(0.05, my + 0.2, -0.2), fluff);
+    add(new THREE.SphereGeometry(0.055, 10, 8).translate(0.0, my + 0.3, -0.24), fluff);
+    // slaapzak aan een hangertje over het kopschot
+    {
+      const sb = new THREE.CylinderGeometry(0.11, 0.16, 0.6, 12, 4); sb.scale(1, 1, 0.35);
+      const m = add(sb, new THREE.MeshStandardMaterial({ map: printTex, color: 0xf0e8d8, roughness: 1 }));
+      m.position.set(L / 2 + 0.04, top - 0.3, 0.12); m.rotation.y = Math.PI / 2;
+      add(new THREE.TorusGeometry(0.03, 0.005, 4, 10, Math.PI * 1.4).translate(L / 2 + 0.01, top + 0.06, 0.12), new THREE.MeshStandardMaterial({ color: 0x888888, metalness: 0.8, roughness: 0.3 }));
+    }
+    // het 3D-hoofd ligt open en bloot op het kussen: gezicht omhoog, kruin naar het raam
     const tex = new THREE.TextureLoader().load('ending/head.png');
     tex.colorSpace = THREE.SRGBColorSpace;
     this.headMat = headMaterial(tex);
     const head = new THREE.Mesh(headGeometry(), this.headMat);
     head.castShadow = true;
     const hp = new THREE.Group();
-    hp.position.set(-0.05, TOP + 0.07, -0.02);
+    hp.position.set(-0.4, TOP + 0.07, -0.02);
     hp.rotation.x = -Math.PI / 2 + 0.2;
     hp.add(head);
     g.add(hp);
     this.head = head; this.headPivot = hp;
-    // dekentje (lichtblauw, gebreid), plooit over het hoofd heen
-    const blanketMat = new THREE.MeshStandardMaterial({ color: 0x9ab0c8, roughness: 1, side: THREE.DoubleSide });
-    const bg = new THREE.PlaneGeometry(0.62, 0.95, 18, 24);
-    const p = bg.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i), yv = p.getY(i);
-      const bump = Math.exp(-Math.pow((x + 0.05) / 0.13, 2) - Math.pow((yv - 0.02) / 0.17, 2)) * 0.2 + Math.exp(-Math.pow(x / 0.25, 2) - Math.pow((yv + 0.25) / 0.2, 2)) * 0.05;
-      const drape = Math.max(0, Math.abs(x) - 0.25) * -1.4 + Math.max(0, yv - 0.34) * -1.2;
-      p.setZ(i, bump + drape + Math.sin(x * 23) * 0.006 + Math.sin(yv * 31) * 0.005);
-    }
-    bg.computeVertexNormals();
-    const blanket = new THREE.Mesh(bg, blanketMat);
-    blanket.rotation.x = -Math.PI / 2;
-    blanket.position.set(0, TOP + 0.02, 0);
-    blanket.castShadow = true;
-    const bp = new THREE.Group(); bp.add(blanket); g.add(bp);
-    this.blanket = bp;
+    this.headWorld = new THREE.Vector3(CRIB.x - 0.4, F + TOP + 0.07, CRIB.z - 0.02);
     // zwak lampje zodat je het wiegje vanuit de deur ziet staan
     const light = new THREE.PointLight(0xc8d8ff, 0.5, 2.5, 2);
     light.position.set(0, 1.5, 0.3); g.add(light);
@@ -223,7 +238,7 @@ export class Ending {
     this.meshes = [];
     g.traverse((o) => { if (o.isMesh) this.meshes.push(o); });
     // botsing
-    this.collider = { type: 'box', minX: CRIB.x - 0.47, maxX: CRIB.x + 0.47, minZ: CRIB.z - 0.4, maxZ: CRIB.z + 0.3 };
+    this.collider = { type: 'box', minX: CRIB.x - 0.66, maxX: CRIB.x + 0.66, minZ: CRIB.z - 0.35, maxZ: CRIB.z + 0.34 };
     // ogen dicht: twee zwarte "oogleden" over het scherm
     const lid = (top) => { const d = document.createElement('div'); d.style.cssText = `position:fixed;left:-10%;width:120%;height:0;${top ? 'top:0' : 'bottom:0'};background:#000;z-index:15;pointer-events:none;border-radius:${top ? '0 0 50% 50% / 0 0 30% 30%' : '50% 50% 0 0 / 30% 30% 0 0'}`; document.body.appendChild(d); return d; };
     this.lidTop = lid(true); this.lidBot = lid(false);
@@ -257,11 +272,12 @@ export class Ending {
     this.phase = 'reveal'; this.t = 0;
     hideMessage();
     player.frozen = true;
-    // de camera gaat boven de komode hangen en kijkt recht naar beneden, iets ingezoomd
-    player.turnTo(0, -1.25, 1.1, CRIB.x - 0.05, CRIB.z + 0.22);
+    // de camera gaat boven het bedje hangen en zoomt in op het hoofd; meteen klinkt de lach
+    player.turnTo(0, -1.25, 0.9, this.headWorld.x, this.headWorld.z + 0.3);
     this.fov0 = this.level.engine.camera.fov;
     if (this.cry) { this.cry.stop(); this.cry = null; }
-    if (audio) audio.oneShot(audio.buffers.creak, CRIB.clone().setY(F + 0.6), 0.3, 1, 2.2);
+    if (audio && this.laughBuf) audio.oneShot(this.laughBuf, this.headWorld.clone().setY(F + 0.7), 2.4, 2.5, this.recorded ? 1 : 0.92);
+    vibrate([200, 60, 200, 60, 400, 80, 600]);
   }
 
   update(dt) {
@@ -278,25 +294,23 @@ export class Ending {
     }
     if (this.phase === 'crying' || this.phase === 'ready') {
       const d = Math.hypot(player.pos.x - CRIB.x, player.pos.z - CRIB.z);
-      if (this.phase === 'crying' && d < 1.45) { this.phase = 'ready'; showMessage('Tik om in de komode te kijken'); vibrate(40); }
-      else if (this.phase === 'ready' && d > 1.8) { this.phase = 'crying'; hideMessage(); }
+      // zodra je dichtbij staat en in het bedje kijkt (naar beneden, richting het hoofd) begint het
+      if (d < 1.5) {
+        const hx = this.headWorld.x - player.pos.x, hz = this.headWorld.z - player.pos.z;
+        const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw);
+        const cos = (hx * fx + hz * fz) / (Math.hypot(hx, hz) || 1);
+        if (cos > 0.8 && player.pitch < -0.3) this._reveal();
+      }
     }
     if (this.fov0 && this.phase !== 'black') {
       const cam = this.level.engine.camera;
-      const z = Math.min(1, (this.phase === 'reveal' ? this.t : 9) / 1.2);
+      const z = Math.min(1, (this.phase === 'reveal' ? this.t : 9) / 0.9);
       cam.fov = this.fov0 + (34 - this.fov0) * z * z * (3 - 2 * z) - (this.phase === 'laugh' ? Math.min(6, this.t * 2) : 0);
       cam.updateProjectionMatrix();
     }
     if (this.phase === 'reveal') {
-      // dekentje wordt langzaam weggetrokken (eerst even wachten tot de camera erboven hangt)
-      const k = Math.max(0, Math.min(1, (this.t - 0.9) / 1.2));
-      const e = k * k * (3 - 2 * k);
-      this.blanket.position.set(0.15 * e, 0.3 * Math.sin(e * Math.PI), 0.7 * e);
-      this.blanket.rotation.x = 0.7 * e;
-      if (this.t > 2.3) {
+      if (this.t > 0.9) {
         this.phase = 'laugh'; this.t = 0;
-        if (audio && this.laughBuf) audio.oneShot(this.laughBuf, CRIB.clone().setY(F + 0.7), 2.4, 2.5, this.recorded ? 1 : 0.92);
-        vibrate([200, 60, 200, 60, 400, 80, 600]);
         this.light.color.set(0xff5030); this.light.intensity = 0.8;
       }
     }
