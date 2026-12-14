@@ -188,7 +188,8 @@ export function buildBlock(batch, ox, { lit = false } = {}) {
   // Portiek met trap
   const { rise, tread, stairZ0, steps, landingZ } = H;
   for (let i = 0; i < steps; i++) {
-    batch.box('concrete', X(-0.8), 0, stairZ0 - (i + 1) * tread, X(0.8), (i + 1) * rise, stairZ0 - i * tread);
+    batch.box('granite', X(-0.8), 0, stairZ0 - (i + 1) * tread, X(0.8), (i + 1) * rise, stairZ0 - i * tread);
+    batch.box('granite', X(-0.8), (i + 1) * rise - 0.012, stairZ0 - i * tread - 0.02, X(0.8), (i + 1) * rise + 0.004, stairZ0 - i * tread + 0.02); // neus van de trede
   }
   batch.box('concrete', X(-0.8), 0, landingZ, X(0.8), F1, H.stairTopZ);
   // wangen van de trap (buiten) en zijmuren (binnen)
@@ -214,22 +215,31 @@ export function buildBlock(batch, ox, { lit = false } = {}) {
   }
   batch.box('brick', X(0.8), F1, landingZ - 0.2, X(1.0), 5.0, 0);
   batch.box('brick', X(-0.8), 0, landingZ - 0.25, X(0.8), 5.0, landingZ);
-  // betonnen luifel boven de portiek
-  batch.box('concrete', X(-1.15), 5.0, landingZ, X(1.15), 5.25, 0.35);
+  // plafond van de portiek
+  batch.box('concrete', X(-1.0), 5.0, landingZ, X(1.0), 5.25, 0);
+  // bakstenen pijlers naast de ingang en een betonnen kader erover (zoals op de foto)
+  for (const [a, c] of [[-1.15, -0.8], [0.8, 1.15]]) batch.box('plinth', X(a), 0, 0, X(c), F1, 0.3);
+  batch.box('concrete', X(-1.3), F1 - 0.05, -0.05, X(1.3), F1 + 0.32, 0.42);
+  for (const [a, c] of [[-1.3, -1.12], [1.12, 1.3]]) batch.box('concrete', X(a), F1 - 0.5, 0, X(c), F1, 0.42);
+  // dichte gevel boven het kader met het hoge trappenhuisraam
+  wall(batch, 'brick', X(-0.8), X(0.8), F1 + 0.32, 5.0, [[X(-0.5), X(0.5), F1 + 0.5, 4.95]], 0.25);
+  windowOnSegment(batch, [X(-0.5), 0], [X(0.5), 0], F1 + 0.5, 4.95, { mullions: [0.5], inset: 0.1 });
+  // ventilatieroostertje
+  batch.box('frame', X(1.5), F1 + 0.6, 0, X(1.85), F1 + 0.8, 0.03);
   // leuningen
-  for (const sx of [-0.72, 0.72]) {
-    const a = new THREE.Vector3(X(sx), 0.95, stairZ0);
+  for (const sx of [-0.74, 0.74]) {
+    const a = new THREE.Vector3(X(sx), 0.85, stairZ0 - 0.3);
     const b = new THREE.Vector3(X(sx), F1 + 0.95, H.stairTopZ);
     const len = a.distanceTo(b);
-    const g = new THREE.CylinderGeometry(0.025, 0.025, len, 6);
+    const g = new THREE.CylinderGeometry(0.035, 0.035, len, 8);
     g.translate(0, len / 2, 0);
     g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, b.clone().sub(a).normalize()));
     g.translate(a.x, a.y, a.z);
-    batch.add('metal', g);
+    batch.add('wood', g);
   }
   // deuren op de overloop: links (het appartement), rechts, en achter (trappenhuis)
   if (!lit) batch.box('wood', X(-0.84), F1, H.doorZ0, X(-0.8), F1 + 2.1, H.doorZ1);
-  batch.box('wood', X(0.8), F1, H.doorZ0, X(0.84), F1 + 2.1, H.doorZ1);
+  if (!lit) batch.box('wood', X(0.8), F1, H.doorZ0, X(0.84), F1 + 2.1, H.doorZ1);
   batch.box('wood', X(-0.45), F1, landingZ - 0.02, X(0.45), F1 + 2.1, landingZ + 0.03);
 
   // Regenpijpen

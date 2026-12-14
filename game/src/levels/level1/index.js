@@ -83,6 +83,93 @@ function coneMaterial() {
   });
 }
 
+
+function canvasT(w, h, draw, repeat = false) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+function graniteTexture() {
+  return canvasT(128, 128, (g, w, h) => {
+    g.fillStyle = '#8a8884'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 4000; i++) { const v = Math.random() < 0.5 ? 40 + Math.random() * 40 : 170 + Math.random() * 60; g.fillStyle = `rgb(${v},${v},${v - 4})`; g.fillRect(Math.random() * w, Math.random() * h, 1.5, 1.5); }
+  }, true);
+}
+// Huisnummerbordje: wit emaille met zwarte cijfers
+function plateTexture(text) {
+  return canvasT(256, 100, (g, w, h) => {
+    g.fillStyle = '#1a1a1a'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#f2f0ea'; g.beginPath(); g.roundRect(4, 4, w - 8, h - 8, 14); g.fill();
+    g.fillStyle = '#111'; g.font = 'bold 66px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(text, w / 2, h / 2 + 4);
+    g.beginPath(); g.arc(18, h / 2, 5, 0, 7); g.arc(w - 18, h / 2, 5, 0, 7); g.fill();
+  });
+}
+// Rood-witte tegeltjes op de overloop (diagonaal geblokt)
+function checkerTexture() {
+  return canvasT(256, 256, (g, w, h) => {
+    const n = 8, s = w / n;
+    g.save(); g.translate(w / 2, h / 2); g.rotate(Math.PI / 4); g.translate(-w, -h);
+    for (let i = 0; i < n * 2; i++) for (let j = 0; j < n * 2; j++) {
+      const red = (i + j) % 2 === 0;
+      const v = Math.random() * 18 - 9;
+      g.fillStyle = red ? `rgb(${150 + v},${50 + v},${40 + v})` : `rgb(${215 + v},${205 + v},${190 + v})`;
+      g.fillRect(i * s + 1, j * s + 1, s - 2, s - 2);
+    }
+    g.restore();
+    for (let i = 0; i < 400; i++) { g.fillStyle = `rgba(40,30,20,${Math.random() * 0.2})`; g.fillRect(Math.random() * w, Math.random() * h, 4, 4); }
+  }, true);
+}
+function coirTexture(word) {
+  return canvasT(256, 160, (g, w, h) => {
+    g.fillStyle = '#a07a48'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 6000; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? 70 : 190},${Math.random() < 0.5 ? 50 : 140},${30},0.35)`; g.fillRect(Math.random() * w, Math.random() * h, 1, 3); }
+    if (word) { g.fillStyle = 'rgba(30,20,12,0.85)'; g.font = 'italic bold 44px Georgia, serif'; g.textAlign = 'center'; g.fillText(word, w / 2, h / 2 + 14); }
+    else { g.strokeStyle = 'rgba(30,20,12,0.7)'; g.lineWidth = 6; for (const x of [70, 186]) { g.beginPath(); g.ellipse(x, h / 2, 34, 22, 0, 0, 7); g.stroke(); } }
+  });
+}
+
+// Portiekdeur zoals op de foto: gelakt hout, smalle hoge matglasstrook, messing knop en brievenbus.
+// Lokaal: dikte langs x, breedte langs z (0..W), hoogte langs y.
+function portiekDoor(W, Hh, wood, glass, brass) {
+  const door = new THREE.Group();
+  const T = 0.05;
+  const part = (z0, y0, z1, y1, th, mat, x = 0) => {
+    const geo = new THREE.BoxGeometry(th, y1 - y0, z1 - z0);
+    geo.translate(x, (y0 + y1) / 2, (z0 + z1) / 2);
+    worldUV(geo, 0.9);
+    const m = new THREE.Mesh(geo, mat);
+    m.castShadow = m.receiveShadow = true;
+    door.add(m);
+    return m;
+  };
+  const st = 0.13, gz0 = W * 0.3, gz1 = gz0 + 0.17, gy0 = 0.95, gy1 = Hh - 0.25;
+  part(0, 0, st, Hh, T, wood); // stijlen
+  part(W - st, 0, W, Hh, T, wood);
+  part(st, Hh - 0.2, W - st, Hh, T, wood); // bovendorpel
+  part(st, 0, W - st, 0.32, T, wood); // onderdorpel
+  part(st, 0.32, W - st, gy0, T * 0.6, wood); // onderpaneel
+  part(st, 0.6, W - st, 0.64, T, wood); // regel
+  part(st, gy0, gz0, gy1, T, wood); // naast de glasstrook
+  part(gz1, gy0, W - st, gy1, T, wood);
+  part(gz0, gy0 - 0.04, gz1, gy0, T, wood);
+  part(gz0 - 0.02, gy0 - 0.06, gz1 + 0.02, gy0 - 0.03, T + 0.02, wood);
+  part(gz0, gy1, gz1, gy1 + 0.02, T, wood);
+  part(gz0, gy0, gz1, gy1, 0.012, glass);
+  // messing knop, sleutelgat en brievenbus
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), brass);
+  knob.position.set(T / 2 + 0.03, 1.0, W - 0.08); door.add(knob);
+  const knob2 = knob.clone(); knob2.position.x = -knob.position.x; door.add(knob2);
+  part(W - 0.1, 0.88, W - 0.06, 0.94, 0.01, brass, T / 2 + 0.004);
+  part(gz0 - 0.05, 0.72, gz1 + 0.05, 0.8, 0.012, brass, T / 2 + 0.004);
+  part(gz0 - 0.03, 0.74, gz1 + 0.03, 0.78, 0.014, new THREE.MeshBasicMaterial({ color: 0x050505 }), T / 2 + 0.006);
+  return door;
+}
+
 function signTexture() {
   const c = document.createElement('canvas');
   c.width = c.height = 128;
@@ -189,6 +276,8 @@ export class Level1 {
     b.material('glassCurtain', M.glassCurtain, { castShadow: false });
     b.material('glassLit', M.glassLit, { castShadow: false, receiveShadow: false });
     b.material('water', M.water, { castShadow: false, receiveShadow: false });
+    M.granite = new THREE.MeshStandardMaterial({ map: graniteTexture(), roughness: 0.55, envMap: env, envMapIntensity: 0.4 });
+    b.material('granite', M.granite, { tile: 0.8 });
 
     // De flat: drie portiekblokken op een rij, het eerste is "ons" blok
     BLOCKS.forEach((ox, i) => buildBlock(b, ox, { lit: i === 0 }));
@@ -348,43 +437,66 @@ export class Level1 {
     this.engine.player.colliders = this._colliderBase.concat(extra);
   }
 
+  // Overloop: tegelvloer, kokosmatten, deur van de buren, bovenlichten en huisnummers
+  _landing(scene, woodMat, frosted, brass) {
+    const { F1, doorZ0, doorZ1, landingZ, stairTopZ } = H;
+    const add = (geo, mat, cast = false) => { const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; m.castShadow = cast; scene.add(m); return m; };
+    // tegels
+    const tex = checkerTexture(); tex.repeat.set(3.2, 5.4);
+    const fl = new THREE.PlaneGeometry(1.6, stairTopZ - landingZ); fl.rotateX(-Math.PI / 2); fl.translate(0, F1 + 0.003, (landingZ + stairTopZ) / 2);
+    add(fl, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35, envMap: this.env, envMapIntensity: 0.5 }));
+    // kokosmatten voor beide deuren
+    for (const [x, word, r] of [[-0.52, null, 0.06], [0.52, 'welcome', -0.08]]) {
+      const g = new THREE.BoxGeometry(0.75, 0.018, 0.48); g.rotateY(Math.PI / 2 + r); g.translate(x, F1 + 0.01, (doorZ0 + doorZ1) / 2 + 0.05);
+      add(g, [null, null, new THREE.MeshStandardMaterial({ map: coirTexture(word), roughness: 1 }), null, null, null].map((m) => m || new THREE.MeshStandardMaterial({ color: 0x6a5030, roughness: 1 })));
+    }
+    // deur van de buren rechts (dicht)
+    const W = doorZ1 - doorZ0 - 0.02;
+    const d2 = portiekDoor(W, H.doorH, woodMat, frosted, brass);
+    d2.position.set(0.84, F1, doorZ1 - 0.01);
+    d2.rotation.y = Math.PI;
+    scene.add(d2);
+    // witte kozijnen met bovenlicht (links brandt er nog licht achter)
+    const white = new THREE.MeshStandardMaterial({ color: 0xd8d4c8, roughness: 0.5 });
+    const warm = new THREE.MeshStandardMaterial({ color: 0x302010, emissive: 0xffc060, emissiveIntensity: 0.7 });
+    for (const [sx, lit] of [[-0.79, true], [0.79, false]]) {
+      const n = Math.sign(-sx);
+      const z0 = doorZ0 - 0.07, z1 = doorZ1 + 0.07;
+      const fb = (y0, y1, za, zb) => add(new THREE.BoxGeometry(0.05, y1 - y0, zb - za).translate(sx + n * 0.02, (y0 + y1) / 2, (za + zb) / 2), white);
+      fb(F1, F1 + 2.72, z0, z0 + 0.07); fb(F1, F1 + 2.72, z1 - 0.07, z1);
+      fb(F1 + 2.1, F1 + 2.2, z0, z1); fb(F1 + 2.65, F1 + 2.72, z0, z1);
+      add(new THREE.PlaneGeometry(z1 - z0 - 0.14, 0.45).rotateY(n > 0 ? Math.PI / 2 : -Math.PI / 2).translate(sx + n * 0.012, F1 + 2.425, (z0 + z1) / 2), lit ? warm : this.M.glass);
+      // natuurstenen dorpel
+      add(new THREE.BoxGeometry(0.12, 0.04, z1 - z0).translate(sx + n * 0.04, F1 + 0.02, (z0 + z1) / 2), new THREE.MeshStandardMaterial({ color: 0x4a4c50, roughness: 0.4 }));
+    }
+    // huisnummers op de overloop en op de pijlers bij de ingang
+    const plate = (text, x, y, z, ry, w = 0.26, h = 0.1) => {
+      const g = new THREE.PlaneGeometry(w, h); g.rotateY(ry); g.translate(x, y, z);
+      add(g, new THREE.MeshStandardMaterial({ map: plateTexture(text), roughness: 0.3, envMap: this.env, envMapIntensity: 0.4 }));
+    };
+    plate('·120A·', -0.795, F1 + 1.75, doorZ0 - 0.25, Math.PI / 2, 0.2, 0.08);
+    plate('·122A·', 0.795, F1 + 1.75, doorZ0 - 0.25, -Math.PI / 2, 0.2, 0.08);
+    plate('·120A·', -0.975, 2.42, 0.305, 0);
+    plate('·120B·', -0.975, 2.3, 0.305, 0);
+    plate('·122A·', 0.975, 2.42, 0.305, 0);
+  }
+
   _buildFrontDoor(scene) {
     const { F1, doorZ0, doorZ1, doorH } = H;
     const W = doorZ1 - doorZ0 - 0.02;
     const pivot = new THREE.Group();
     pivot.position.set(-0.84, F1, doorZ0 + 0.01);
-    // houten deur, gevernist, met matglas bovenin (zoals de deuren in de portiek)
-    const woodMat = pbr('fine_grained_wood', this.engine.renderer.renderer, { color: 0xd08850, roughnessMap: null, aoMap: null, roughness: 0.35 });
-    const door = new THREE.Group();
-    const parts = [
-      [0, 0, W, 0.14, 0.05], [0, doorH - 0.12, W, doorH, 0.05], [0, 0, 0.12, doorH, 0.05], [W - 0.12, 0, W, doorH, 0.05], [0.12, 0.98, W - 0.12, 1.1, 0.05],
-      [0.12, 0.14, W - 0.12, 0.98, 0.022], // verdiept paneel
-    ];
-    for (const [z0, y0, z1, y1, th] of parts) {
-      const geo = new THREE.BoxGeometry(th, y1 - y0, z1 - z0);
-      geo.translate(0, (y0 + y1) / 2, (z0 + z1) / 2);
-      worldUV(geo, 0.9);
-      geo.translate(0, -(y0 + y1) / 2, -(z0 + z1) / 2);
-      const m = new THREE.Mesh(geo, woodMat);
-      m.position.set(0, (y0 + y1) / 2, (z0 + z1) / 2);
-      m.castShadow = m.receiveShadow = true;
-      door.add(m);
-    }
-    const glass = new THREE.Mesh(new THREE.BoxGeometry(0.02, doorH - 1.22, W - 0.24), this.M.glassCurtain);
-    glass.position.set(0, 1.1 + (doorH - 1.22) / 2, W / 2);
-    door.add(glass);
-    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), new THREE.MeshStandardMaterial({ color: 0x8a7040, metalness: 1, roughness: 0.3 }));
-    knob.position.set(0.05, 1.0, W - 0.08);
-    door.add(knob);
-    // brievenbus
-    const slot = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.05, 0.28), new THREE.MeshStandardMaterial({ color: 0x8a7040, metalness: 1, roughness: 0.4 }));
-    slot.position.set(0.025, 0.85, W / 2);
-    door.add(slot);
+    // gelakte houten deur met smalle matglasstrook, zoals op de overloop in het echt
+    const woodMat = pbr('fine_grained_wood', this.engine.renderer.renderer, { color: 0xe0a050, roughnessMap: null, aoMap: null, roughness: 0.22, envMap: this.env, envMapIntensity: 0.6 });
+    const brass = new THREE.MeshStandardMaterial({ color: 0xc8a050, metalness: 1, roughness: 0.3, envMap: this.env });
+    const frosted = new THREE.MeshStandardMaterial({ color: 0xb8b4a8, roughness: 0.35, transparent: true, opacity: 0.7, envMap: this.env, envMapIntensity: 1.2 });
+    const door = portiekDoor(W, doorH, woodMat, frosted, brass);
+    this._landing(scene, woodMat, frosted, brass);
     pivot.add(door);
     pivot.rotation.y = -0.38; // op een kier
     scene.add(pivot);
     this.door = pivot;
-    this.doorMeshes = door.children;
+    this.doorMeshes = door.children.filter((c) => c.isMesh);
 
     // warm schijnsel net achter de deur: valt door de kier op de overloop
     const gap = new THREE.PointLight(0xff9a48, 1.5, 3.2, 2);

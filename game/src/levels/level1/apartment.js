@@ -243,6 +243,65 @@ function stainTex(seed = 3) {
   return t;
 }
 
+
+// ---------- verval: vuil, schimmel, waterschade, spinrag ----------
+function grimeTex(seed, kind = 'wall') {
+  const R = rng(seed);
+  const W = kind === 'wall' ? 512 : 256, Hh = 256;
+  return canvasTex(W, Hh, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    const blob = (x, y, r, col, a) => { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(${col},${a})`); gr.addColorStop(1, `rgba(${col},0)`); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); };
+    if (kind === 'wall') {
+      // algemene vergrauwing
+      for (let i = 0; i < 60; i++) blob(R() * w, R() * h, 30 + R() * 90, '40,34,24', 0.08 + R() * 0.12);
+      // lekstrepen van boven
+      for (let i = 0; i < 26; i++) {
+        const x = R() * w, len = 40 + R() * 180, wd = 2 + R() * 10;
+        const gr = g.createLinearGradient(0, 0, 0, len); gr.addColorStop(0, `rgba(70,50,25,${0.35 + R() * 0.3})`); gr.addColorStop(1, 'rgba(70,50,25,0)');
+        g.fillStyle = gr; g.beginPath(); g.moveTo(x, 0); g.lineTo(x + wd, 0); g.lineTo(x + wd * 0.4 + (R() - 0.5) * 6, len); g.closePath(); g.fill();
+      }
+      // vochtrand en schimmel onderaan
+      for (let i = 0; i < 40; i++) blob(R() * w, h - R() * 70, 15 + R() * 50, '28,32,18', 0.25 + R() * 0.3);
+      for (let i = 0; i < 1500; i++) { g.fillStyle = `rgba(${10 + R() * 30},${20 + R() * 30},${10},${R() * 0.5})`; const y = h - Math.pow(R(), 2) * h * 0.5; g.fillRect(R() * w, y, 1 + R() * 2, 1 + R() * 2); }
+      // schimmel in de bovenhoeken
+      for (const cx of [0, w]) for (let i = 0; i < 25; i++) blob(cx + (cx ? -1 : 1) * R() * 90, R() * 70, 10 + R() * 35, '15,18,12', 0.3 + R() * 0.3);
+      // afgebladderde plekken (lichter) en krassen
+      for (let i = 0; i < 8; i++) { g.fillStyle = `rgba(210,200,180,${0.15 + R() * 0.2})`; g.beginPath(); const x = R() * w, y = R() * h * 0.8; g.moveTo(x, y); for (let k = 0; k < 7; k++) g.lineTo(x + (R() - 0.3) * 40, y + (R() - 0.3) * 30); g.fill(); }
+      for (let i = 0; i < 30; i++) { g.strokeStyle = `rgba(30,25,20,${R() * 0.4})`; g.lineWidth = 0.5 + R(); g.beginPath(); const x = R() * w, y = h * 0.3 + R() * h * 0.6; g.moveTo(x, y); g.lineTo(x + (R() - 0.5) * 40, y + (R() - 0.5) * 10); g.stroke(); }
+      // scheuren
+      for (let i = 0; i < 3; i++) { g.strokeStyle = 'rgba(20,16,12,0.6)'; g.lineWidth = 1; g.beginPath(); let x = R() * w, y = R() * h * 0.4; g.moveTo(x, y); for (let k = 0; k < 14; k++) { x += (R() - 0.5) * 18; y += R() * 12; g.lineTo(x, y); } g.stroke(); }
+    } else if (kind === 'ceiling') {
+      // waterkringen en schimmel
+      for (let i = 0; i < 5; i++) { const x = R() * w, y = R() * h, r = 20 + R() * 50; blob(x, y, r, '90,60,20', 0.35); g.strokeStyle = 'rgba(80,50,15,0.5)'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, r * 0.8, 0, 7); g.stroke(); }
+      for (let i = 0; i < 40; i++) blob(R() * w, R() * h, 8 + R() * 25, '20,22,14', 0.2 + R() * 0.3);
+    } else {
+      // vloer: stof, aangekoekt vuil, voetstappen, kruimels
+      for (let i = 0; i < 50; i++) blob(R() * w, R() * h, 15 + R() * 50, '50,42,30', 0.15 + R() * 0.25);
+      for (let i = 0; i < 2500; i++) { g.fillStyle = `rgba(${40 + R() * 40},${35 + R() * 30},${25},${R() * 0.6})`; g.fillRect(R() * w, R() * h, 1 + R() * 2, 1 + R() * 2); }
+      for (let i = 0; i < 6; i++) { g.fillStyle = 'rgba(30,24,16,0.25)'; g.beginPath(); g.ellipse(R() * w, R() * h, 6, 14, R() * 3, 0, 7); g.fill(); }
+    }
+  }, true);
+}
+
+function webTex() {
+  return canvasTex(128, 128, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(220,220,210,0.55)'; g.lineWidth = 0.8;
+    for (let i = 0; i < 9; i++) { const a = (i / 8) * Math.PI / 2; g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(a) * w * 1.2, Math.sin(a) * h * 1.2); g.stroke(); }
+    for (let r = 10; r < w; r += 9 + Math.random() * 6) { g.beginPath(); for (let i = 0; i <= 8; i++) { const a = (i / 8) * Math.PI / 2; const rr = r * (0.9 + Math.random() * 0.2); i ? g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr) : g.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); } g.stroke(); }
+    g.fillStyle = 'rgba(200,200,190,0.15)'; g.fillRect(0, 0, w * 0.3, h * 0.3);
+  }, false);
+}
+
+// Patchwork-body voor de linker gitaar (zoals op de foto: kleurvlakken)
+function patchworkTex() {
+  return canvasTex(128, 128, (g, w, h) => {
+    const cols = ['#d8b020', '#3a8a3a', '#b02a1a', '#1a1a1a', '#e8d8a0', '#2a5a8a'];
+    for (let i = 0; i < 14; i++) { g.fillStyle = cols[i % cols.length]; g.beginPath(); g.moveTo(Math.random() * w, Math.random() * h); for (let k = 0; k < 4; k++) g.lineTo(Math.random() * w, Math.random() * h); g.fill(); }
+    g.strokeStyle = '#111'; g.lineWidth = 2; for (let i = 0; i < 6; i++) { g.beginPath(); g.moveTo(Math.random() * w, 0); g.lineTo(Math.random() * w, h); g.stroke(); }
+  }, false);
+}
+
 // ---------- het appartement ----------
 
 export function buildApartment(level, scene) {
@@ -250,9 +309,9 @@ export function buildApartment(level, scene) {
   const env = level.env;
   const art = (kind, seed) => new THREE.MeshStandardMaterial({ map: artTex(kind, seed), roughness: 0.6 });
   const M = {
-    plaster: pbr('plastered_wall_02', r, { color: 0xbab2a2 }),
+    plaster: pbr('plastered_wall_02', r, { color: 0xa09684 }),
     plasterDirty: pbr('plastered_wall_02', r, { color: 0x9c9384 }),
-    red: pbr('plastered_wall_02', r, { color: 0x8a2a20 }),
+    red: pbr('plastered_wall_02', r, { color: 0xa83224 }),
     paintGrey: pbr('plastered_wall_02', r, { color: 0x6c6c68 }),
     ceiling: new THREE.MeshStandardMaterial({ color: 0xa8a294, roughness: 0.95 }),
     floor: pbr('laminate_floor_02', r, { color: 0x9a8a78, roughness: 0.75 }),
@@ -298,7 +357,18 @@ export function buildApartment(level, scene) {
     city1: art('city', 21), city2: art('city', 22), city3: art('city', 23), mountain: art('mountain', 24),
     ivy: new THREE.MeshStandardMaterial({ color: 0x2a3a1a, roughness: 1, side: THREE.DoubleSide }),
     underLight: new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffc070, emissiveIntensity: 0.6 }),
-    guitarSunburst: new THREE.MeshStandardMaterial({ color: 0x8a3a10, roughness: 0.25, envMap: env, envMapIntensity: 0.8 }),
+    grime1: new THREE.MeshStandardMaterial({ map: grimeTex(31), transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+    grime2: new THREE.MeshStandardMaterial({ map: grimeTex(32), transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+    grime3: new THREE.MeshStandardMaterial({ map: grimeTex(33), transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+    grimeCeil: new THREE.MeshStandardMaterial({ map: grimeTex(34, 'ceiling'), transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+    grimeFloor: new THREE.MeshStandardMaterial({ map: grimeTex(35, 'floor'), transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+    web: new THREE.MeshStandardMaterial({ map: webTex(), transparent: true, depthWrite: false, roughness: 1, side: THREE.DoubleSide }),
+    hole: new THREE.MeshBasicMaterial({ color: 0x050403 }),
+    patchwork: new THREE.MeshStandardMaterial({ map: patchworkTex(), roughness: 0.3, envMap: env, envMapIntensity: 0.6 }),
+    maple: new THREE.MeshStandardMaterial({ color: 0xc89a5a, roughness: 0.35 }),
+    amberGlass: new THREE.MeshStandardMaterial({ color: 0xd8b060, roughness: 0.3, transparent: true, opacity: 0.8, envMap: env, envMapIntensity: 1, side: THREE.DoubleSide }),
+    lampWarm: new THREE.MeshStandardMaterial({ color: 0x302010, emissive: 0xffa040, emissiveIntensity: 1.4, side: THREE.DoubleSide }),
+    guitarSunburst: new THREE.MeshStandardMaterial({ color: 0xa04812, roughness: 0.25, envMap: env, envMapIntensity: 0.8 }),
     guitarWhite: new THREE.MeshStandardMaterial({ color: 0xd8d4c8, roughness: 0.2, envMap: env, envMapIntensity: 0.8 }),
     guitarRed: new THREE.MeshStandardMaterial({ color: 0x6a1410, roughness: 0.25, envMap: env, envMapIntensity: 0.8 }),
     redTowel: new THREE.MeshStandardMaterial({ color: 0x8a1a18, roughness: 1 }),
@@ -314,10 +384,10 @@ export function buildApartment(level, scene) {
 
   const b = new Batch();
   const tiles = { plaster: 2.2, plasterDirty: 2.2, red: 2.2, paintGrey: 2.2, ceiling: 2, floor: 1.6, woodFloor: 1.2, tileFloor: 1.2, kitchenFloor: 1.8, tileWhite: 1.5, tileBeige: 1.2, tileDark: 1.2, wood: 1, woodDark: 1, blackWood: 1.2, marble: 0.8, sheet: 1.2, mattress: 1.4, brick: 1.5, concrete: 2, leather: 0.8, bedspread: 1.6, plaid: 0.8, linen: 1 };
-  const keepUV = new Set(['city1', 'city2', 'city3', 'mountain', 'rug', 'paper', 'art1', 'art2', 'art3', 'balloon', 'photo1', 'photo2', 'photo3', 'books', 'tv', 'record', 'stain']);
-  const noShadow = new Set(['underLight', 'ivy', 'glassFrost', 'glassClear', 'rug', 'paper', 'stain', 'slat', 'blind']);
+  const keepUV = new Set(['grime1', 'grime2', 'grime3', 'grimeCeil', 'grimeFloor', 'web', 'patchwork', 'city1', 'city2', 'city3', 'mountain', 'rug', 'paper', 'art1', 'art2', 'art3', 'balloon', 'photo1', 'photo2', 'photo3', 'books', 'tv', 'record', 'stain']);
+  const noShadow = new Set(['amberGlass', 'grime1', 'grime2', 'grime3', 'grimeCeil', 'grimeFloor', 'web', 'hole', 'lampWarm', 'underLight', 'ivy', 'glassFrost', 'glassClear', 'rug', 'paper', 'stain', 'slat', 'blind']);
   for (const [k, mat] of Object.entries(M)) {
-    b.material(k, mat, { tile: tiles[k] || 1, keepUV: keepUV.has(k), castShadow: !noShadow.has(k), receiveShadow: !(k === 'glassClear' || k === 'stain') });
+    b.material(k, mat, { tile: tiles[k] || 1, keepUV: keepUV.has(k), castShadow: !noShadow.has(k), receiveShadow: !(k === 'glassClear' || k === 'stain' || k === 'hole' || k === 'lampWarm') });
   }
 
   const colliders = [];
@@ -359,6 +429,8 @@ export function buildApartment(level, scene) {
     { id: 'raamBad', axis: 'z', c: -10.03, th: 0.07, s: [-2.6, -1.8], y: [F + 1.3, F + 2.2], window: true, outside: true, frost: true },
   ];
 
+  let grimeN = 0;
+  const webs = [];
   // ---- Kamer bouwen uit een veelhoek ----
   function room(poly, { floor = 'floor', wall = 'plaster', keys = {}, wainscot = null, ceil = C, diag = {}, skip = new Set(), trim = true } = {}) {
     let area = 0;
@@ -369,6 +441,23 @@ export function buildApartment(level, scene) {
     const fg = new THREE.ShapeGeometry(fs); fg.rotateX(-Math.PI / 2); fg.translate(0, F, 0); b.add(floor, fg);
     const cs = new THREE.Shape(poly.map(([x, z]) => new THREE.Vector2(x, z)));
     const cg = new THREE.ShapeGeometry(cs); cg.rotateX(Math.PI / 2); cg.translate(0, ceil, 0); b.add('ceiling', cg);
+    {
+      const fd = new THREE.ShapeGeometry(fs), cd = new THREE.ShapeGeometry(cs);
+      for (const g of [fd, cd]) { const uv = g.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) / 2.6, uv.getY(k) / 2.6); }
+      fd.rotateX(-Math.PI / 2); fd.translate(0, F + 0.002, 0); b.add('grimeFloor', fd);
+      cd.rotateX(Math.PI / 2); cd.translate(0, ceil - 0.002, 0); b.add('grimeCeil', cd);
+    }
+    // spinrag in de bolle bovenhoeken
+    for (let i = 0; i < poly.length; i++) {
+      const p = poly[i], a = poly[(i + poly.length - 1) % poly.length], c = poly[(i + 1) % poly.length];
+      const e1 = [a[0] - p[0], a[1] - p[1]], e2 = [c[0] - p[0], c[1] - p[1]];
+      const l1 = Math.hypot(...e1), l2 = Math.hypot(...e2);
+      const cross = e2[0] * e1[1] - e2[1] * e1[0];
+      if (cross * sgn <= 0 || l1 < 0.6 || l2 < 0.6) continue;
+      const s1 = 0.35 + ((i * 7) % 5) * 0.08;
+      const q1 = [p[0] + e1[0] / l1 * s1, p[1] + e1[1] / l1 * s1], q2 = [p[0] + e2[0] / l2 * s1, p[1] + e2[1] / l2 * s1];
+      webs.push([p, q1, q2, ceil, s1]);
+    }
     const edges = [];
     for (let i = 0; i < poly.length; i++) {
       const a = poly[i], c = poly[(i + 1) % poly.length];
@@ -406,6 +495,14 @@ export function buildApartment(level, scene) {
         shape.holes.push(p);
       }
       b.add(key, new THREE.ShapeGeometry(shape), m);
+      // vuil- en schimmellaag over de muur, met dezelfde gaten
+      {
+        const gg = new THREE.ShapeGeometry(shape);
+        const uv = gg.attributes.uv, pos = gg.attributes.position;
+        for (let k = 0; k < uv.count; k++) uv.setXY(k, pos.getX(k) / Math.max(len, 1.5), (pos.getY(k) - F) / (ceil - F));
+        gg.translate(0, 0, 0.003);
+        b.add('grime' + (1 + ((grimeN++) % 3)), gg, m);
+      }
       // stroken langs de muur, onderbroken bij deuren
       const segs = [];
       let u = 0;
@@ -472,7 +569,7 @@ export function buildApartment(level, scene) {
 
   // ================= Ruimtes =================
   const woon = room(R.woon, { keys: { 3: 'red' }, diag: { 1: [[0.06, 0.06, H.sill1, H.head1]] } });
-  const eet = room(R.eet, { keys: { 6: 'red' } });
+  const eet = room(R.eet, { keys: { 0: 'red', 1: 'red', 6: 'red' } });
   room(R.keuken, { floor: 'kitchenFloor' });
   room(R.slaap2, {});
   room(R.bad, { floor: 'tileFloor', wall: 'tileBeige', ceil: F + 2.4 });
@@ -632,13 +729,29 @@ export function buildApartment(level, scene) {
     lsolid(m, -1.75, 0.1, -1.35, 0.5);
   }
   // schouw (marmer) met zwarte houtkachel in de schuine hoek
-  function schouw(x, z, ry, ember) {
+  function schouw(x, z, ry, ember, white = false) {
     const m = at(x, z, ry);
     lbox('marble', m, -0.42, 0, 0, -0.27, 1.1, 0.26);
     lbox('marble', m, 0.27, 0, 0, 0.42, 1.1, 0.26);
     lbox('marble', m, -0.27, 0.86, 0, 0.27, 1.1, 0.24);
     lbox('marble', m, -0.5, 1.1, -0.02, 0.5, 1.17, 0.32);
     lbox('marble', m, -0.48, 0, 0.26, 0.48, 0.03, 0.62); // haardplaat
+    if (white) {
+      // eetkamer: witte plaat met rond ventilatieroostertje, geen kachel
+      lbox('whitePaint', m, -0.27, 0, 0, 0.27, 0.86, 0.05);
+      lgeo('trim', m, new THREE.CylinderGeometry(0.05, 0.05, 0.02, 14).rotateX(Math.PI / 2).translate(0, 0.62, 0.06));
+      lbox('woodDark', m, -0.38, 1.4, 0, 0.38, 2.1, 0.03);
+      lbox('art2', m, -0.35, 1.43, 0.03, 0.35, 2.07, 0.034);
+      // plant, houten vogeltje en tafellampje op de mantel
+      lgeo('ceramic', m, new THREE.CylinderGeometry(0.09, 0.07, 0.14, 12).translate(-0.33, 1.24, 0.15));
+      for (let i = 0; i < 8; i++) { const g = new THREE.PlaneGeometry(0.08, 0.3); g.translate(0, 0.15, 0); g.rotateZ((i % 2 ? 1 : -1) * (0.3 + i * 0.08)); g.rotateY(i * 0.8); g.translate(-0.33, 1.28, 0.15); lgeo('ivy', m, g); }
+      lbox('woodDark', m, -0.02, 1.17, 0.12, 0.02, 1.4, 0.16);
+      lgeo('woodDark', m, new THREE.SphereGeometry(0.06, 8, 6).scale(2.2, 0.6, 0.6).translate(0, 1.43, 0.14));
+      lgeo('chrome', m, new THREE.CylinderGeometry(0.01, 0.04, 0.2, 8).translate(0.36, 1.27, 0.15));
+      lgeo('lampWarm', m, new THREE.CylinderGeometry(0.05, 0.07, 0.1, 12, 1, true).translate(0.36, 1.42, 0.15));
+      lsolid(m, -0.5, 0, 0.5, 0.4);
+      return;
+    }
     lbox('blackMetal', m, -0.27, 0, 0, 0.27, 0.86, 0.04);
     // kachel
     lbox('blackMetal', m, -0.22, 0.03, 0.08, 0.22, 0.62, 0.45);
@@ -695,35 +808,42 @@ export function buildApartment(level, scene) {
     // één lijst is van de muur gevallen
     lbox('blackMetal', at(-8.35, -6.4, 0.6), -0.2, 0, 0, 0.2, 0.012, 0.3);
   }
-  schouw(-8.275, -5.02, facing(1 / s2, -1 / s2), false);
-  // houten eettafel met buisstoelen
+  schouw(-8.275, -5.02, facing(1 / s2, -1 / s2), false, true);
+  // houten eettafel met de kopse kant tegen de rode wand, buisstoelen, grijs hoogpolig kleed
   {
-    const tx = -7.0, tz = -6.7;
-    box('wood', tx - 0.45, F + 0.72, tz - 0.8, tx + 0.45, F + 0.76, tz + 0.8);
-    for (const [lx, lz] of [[-0.4, -0.75], [0.4, -0.75], [-0.4, 0.75], [0.4, 0.75]]) box('wood', tx + lx - 0.03, F, tz + lz - 0.03, tx + lx + 0.03, F + 0.72, tz + lz + 0.03);
-    solid(tx - 0.45, tz - 0.8, tx + 0.45, tz + 0.8);
+    const tx = -7.75, tz = -7.0, hl = 0.8, hw = 0.45;
+    { const g = new THREE.PlaneGeometry(2.7, 2.1); g.rotateX(-Math.PI / 2); g.translate(-7.55, F + 0.008, tz); b.add('fabricGrey', g); }
+    box('wood', tx - hl, F + 0.72, tz - hw, tx + hl, F + 0.78, tz + hw);
+    box('wood', tx - hl + 0.05, F + 0.6, tz - hw + 0.04, tx + hl - 0.05, F + 0.72, tz - hw + 0.08);
+    box('wood', tx - hl + 0.05, F + 0.6, tz + hw - 0.08, tx + hl - 0.05, F + 0.72, tz + hw - 0.04);
+    for (const [lx, lz] of [[-hl + 0.05, -hw + 0.05], [hl - 0.05, -hw + 0.05], [-hl + 0.05, hw - 0.05], [hl - 0.05, hw - 0.05]]) box('wood', tx + lx - 0.045, F, tz + lz - 0.045, tx + lx + 0.045, F + 0.72, tz + lz + 0.045);
+    box('wood', tx - hl + 0.1, F + 0.15, tz - 0.03, tx + hl - 0.1, F + 0.21, tz + 0.03);
+    solid(tx - hl, tz - hw, tx + hl, tz + hw);
     const tube = (m) => {
-      lbox('woodDark', m, -0.21, 0.44, -0.2, 0.21, 0.47, 0.2);
-      lbox('woodDark', m, -0.21, 0.62, -0.23, 0.21, 0.85, -0.2);
+      lbox('woodDark', m, -0.21, 0.44, -0.2, 0.21, 0.48, 0.2);
+      lbox('woodDark', m, -0.21, 0.6, -0.24, 0.21, 0.92, -0.2);
       for (const sx of [-0.2, 0.2]) {
-        lgeo('chrome', m, new THREE.CylinderGeometry(0.011, 0.011, 0.86, 6).translate(sx, 0.43, -0.22));
+        lgeo('chrome', m, new THREE.CylinderGeometry(0.011, 0.011, 0.9, 6).translate(sx, 0.45, -0.22));
         lgeo('chrome', m, new THREE.CylinderGeometry(0.011, 0.011, 0.44, 6).translate(sx, 0.22, 0.2));
         lgeo('chrome', m, new THREE.CylinderGeometry(0.011, 0.011, 0.42, 6).rotateX(Math.PI / 2).translate(sx, 0.005, 0));
         lgeo('chrome', m, new THREE.CylinderGeometry(0.011, 0.011, 0.42, 6).rotateX(Math.PI / 2).translate(sx, 0.44, 0));
       }
     };
-    for (const [x, z, ry] of [[tx - 0.62, tz - 0.4, Math.PI / 2], [tx - 0.62, tz + 0.4, Math.PI / 2 + 0.2], [tx + 0.62, tz - 0.35, -Math.PI / 2 - 0.15]]) { const m = at(x, z, ry); tube(m); lsolid(m, -0.24, -0.24, 0.24, 0.24); }
+    for (const [x, z, ry] of [[-8.05, -6.2, Math.PI + 0.1], [-7.35, -6.15, Math.PI - 0.15], [-7.45, -7.85, 0.1]]) { const m = at(x, z, ry); tube(m); lsolid(m, -0.24, -0.24, 0.24, 0.24); }
     // omgevallen stoel
-    const mf = at(tx + 0.9, tz + 0.55, -0.9).multiply(new THREE.Matrix4().makeTranslation(0, 0.22, 0)).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2));
-    tube(mf); solid(tx + 0.55, tz + 0.2, tx + 1.25, tz + 0.9);
-    // kaars en papieren op tafel
-    b.add('linen', new THREE.CylinderGeometry(0.025, 0.025, 0.14, 8).translate(tx, F + 0.83, tz - 0.1));
-    box('paper', tx - 0.25, F + 0.76, tz + 0.2, tx + 0.05, F + 0.765, tz + 0.55);
-    // hanglamp
+    const mf = at(-6.55, -6.4, -0.9).multiply(new THREE.Matrix4().makeTranslation(0, 0.22, 0)).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2));
+    tube(mf); solid(-6.9, -6.75, -6.2, -6.05);
+    // oude radio en een rode vaas met verdorde bloemen op tafel
+    box('woodDark', -8.45, F + 0.78, tz - 0.12, -8.0, F + 0.94, tz + 0.12);
+    box('blackMetal', -8.0, F + 0.8, tz - 0.1, -7.99, F + 0.92, tz + 0.1);
+    b.add('redTowel', new THREE.CylinderGeometry(0.06, 0.04, 0.25, 12).translate(-7.6, F + 0.905, tz + 0.05));
+    for (let i = 0; i < 7; i++) { const g = new THREE.CylinderGeometry(0.004, 0.004, 0.3, 3); g.rotateZ((i - 3) * 0.12); g.rotateY(i); g.translate(-7.6, F + 1.12, tz + 0.05); b.add('leaf', g); }
+    box('paper', -7.3, F + 0.78, tz - 0.3, -7.0, F + 0.785, tz);
+    // grote glazen hanglamp boven de tafel
     b.add('trim', new THREE.CylinderGeometry(0.1, 0.1, 0.03, 12).translate(tx, C - 0.015, tz));
-    b.add('blackMetal', new THREE.CylinderGeometry(0.005, 0.005, 0.8, 4).translate(tx, C - 0.4, tz));
-    b.add('glassFrost', new THREE.SphereGeometry(0.24, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2).translate(tx, C - 1.0, tz));
-    b.add('chrome', new THREE.CylinderGeometry(0.05, 0.05, 0.08, 10).translate(tx, C - 0.76, tz));
+    b.add('blackMetal', new THREE.CylinderGeometry(0.005, 0.005, 0.7, 4).translate(tx, C - 0.35, tz));
+    b.add('amberGlass', new THREE.SphereGeometry(0.4, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.4, 1).translate(tx, C - 0.85, tz));
+    b.add('chrome', new THREE.CylinderGeometry(0.05, 0.05, 0.08, 10).translate(tx, C - 0.72, tz));
   }
   // bureau met bureaustoel voor het achterraam
   {
@@ -763,40 +883,58 @@ export function buildApartment(level, scene) {
     lsolid(m, -hw, 0, hw, 0.37);
     for (let i = 0; i < 4; i++) lbox('books', at(-5.75 + i * 0.07, -6.0 - i * 0.12, i * 0.9), -0.1, 0, -0.07, 0.1, 0.035, 0.07);
   }
-  // drie elektrische gitaren aan de wand, met een wandlampje erboven
+  // drie elektrische gitaren aan de wand, zoals op de foto, met een warm wandlampje links
   {
-    const m = at(-5.38, -7.6, facing(-1, 0));
-    const guitar = (x, bodyKey, tilt) => {
-      const g = new THREE.Matrix4().makeTranslation(x, 1.05, 0.06).multiply(new THREE.Matrix4().makeRotationZ(tilt));
-      const mm = m.clone().multiply(g);
-      const s = new THREE.Shape();
-      s.moveTo(0, -0.24); s.bezierCurveTo(0.24, -0.26, 0.2, 0.02, 0.12, 0.06); s.bezierCurveTo(0.18, 0.14, 0.2, 0.26, 0.06, 0.26);
-      s.lineTo(-0.06, 0.26); s.bezierCurveTo(-0.2, 0.26, -0.18, 0.14, -0.12, 0.06); s.bezierCurveTo(-0.2, 0.02, -0.24, -0.26, 0, -0.24);
-      const body = new THREE.ExtrudeGeometry(s, { depth: 0.045, bevelEnabled: true, bevelSize: 0.01, bevelThickness: 0.01, bevelSegments: 1 });
-      lgeo(bodyKey, mm, body);
-      lgeo('blackMetal', mm, new THREE.BoxGeometry(0.1, 0.12, 0.004).translate(0.04, -0.06, 0.058)); // slagplaat
-      lgeo('chrome', mm, new THREE.BoxGeometry(0.09, 0.02, 0.01).translate(0, -0.15, 0.06));
-      lgeo('woodDark', mm, new THREE.BoxGeometry(0.05, 0.5, 0.025).translate(0, 0.5, 0.03)); // hals
-      lgeo('woodDark', mm, new THREE.BoxGeometry(0.07, 0.16, 0.02).translate(0.01, 0.82, 0.03)); // kop
-      for (let k = 0; k < 6; k++) lgeo('chrome', mm, new THREE.CylinderGeometry(0.006, 0.006, 0.03, 4).rotateZ(Math.PI / 2).translate(0.05, 0.76 + k * 0.022, 0.03));
-      lgeo('blackMetal', mm, new THREE.BoxGeometry(0.04, 0.04, 0.06).translate(0, 0.88, -0.02)); // ophanghaak
+    const m = at(-5.38, -7.55, facing(-1, 0));
+    const shapes = {
+      // strat: dubbele cutaway, asymmetrisch
+      strat: [[0, -0.24], [0.17, -0.22], [0.2, -0.08], [0.14, 0.04], [0.19, 0.14], [0.16, 0.24], [0.1, 0.17], [0.05, 0.12], [-0.05, 0.12], [-0.09, 0.2], [-0.15, 0.27], [-0.19, 0.17], [-0.14, 0.04], [-0.2, -0.08], [-0.17, -0.22]],
+      // sg: dunne body met twee spitse hoorns
+      sg: [[0, -0.22], [0.17, -0.2], [0.19, -0.05], [0.15, 0.08], [0.17, 0.2], [0.13, 0.25], [0.08, 0.12], [-0.08, 0.12], [-0.13, 0.25], [-0.17, 0.2], [-0.15, 0.08], [-0.19, -0.05], [-0.17, -0.2]],
+      // semi-hollow met één cutaway
+      lp: [[0, -0.25], [0.19, -0.22], [0.22, -0.06], [0.15, 0.06], [0.18, 0.16], [0.12, 0.24], [0.06, 0.14], [-0.06, 0.14], [-0.12, 0.2], [-0.18, 0.12], [-0.17, 0.04], [-0.22, -0.06], [-0.19, -0.22]],
     };
-    guitar(-0.55, 'guitarSunburst', 0.05);
-    guitar(0.0, 'guitarWhite', -0.03);
-    guitar(0.55, 'guitarRed', 0.04);
-    lsolid(m, -0.8, 0, 0.8, 0.15);
-    // wandlampje
-    lbox('chrome', m, -0.04, 2.0, 0, 0.04, 2.08, 0.1);
-    lgeo('linen', m, new THREE.CylinderGeometry(0.06, 0.1, 0.14, 12, 1, true).translate(0, 2.12, 0.12));
+    const guitar = (x, y, kind, bodyKey, neckKey, guardKey, tilt) => {
+      const mm = m.clone().multiply(new THREE.Matrix4().makeTranslation(x, y, 0.05)).multiply(new THREE.Matrix4().makeRotationZ(tilt));
+      const s = new THREE.Shape(shapes[kind].map(([a, c]) => new THREE.Vector2(a, c)));
+      const body = new THREE.ExtrudeGeometry(s, { depth: 0.045, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.01, bevelSegments: 2, curveSegments: 4 });
+      const bb = new THREE.Box3().setFromBufferAttribute(body.attributes.position);
+      const uv = body.attributes.uv, pos = body.attributes.position;
+      for (let k = 0; k < uv.count; k++) uv.setXY(k, (pos.getX(k) - bb.min.x) / (bb.max.x - bb.min.x), (pos.getY(k) - bb.min.y) / (bb.max.y - bb.min.y));
+      lgeo(bodyKey, mm, body);
+      if (guardKey) lgeo(guardKey, mm, new THREE.ShapeGeometry(new THREE.Shape([[0.12, -0.12], [0.1, 0.1], [-0.02, 0.1], [-0.1, 0.0], [-0.06, -0.16]].map(([a, c]) => new THREE.Vector2(a, c)))).translate(0, 0, 0.058));
+      const pu = kind === 'strat' ? [[-0.12, 0.02], [-0.04, 0.02], [0.06, 0.02]] : [[-0.07, 0.05], [0.06, 0.05]];
+      for (const [py, w] of pu) lgeo('chrome', mm, new THREE.BoxGeometry(0.085, kind === 'strat' ? 0.022 : 0.045, 0.012).translate(0, py, 0.06));
+      lgeo('chrome', mm, new THREE.BoxGeometry(0.1, 0.02, 0.012).translate(0, -0.17, 0.06));
+      for (let k = 0; k < (kind === 'strat' ? 3 : 4); k++) lgeo('blackMetal', mm, new THREE.CylinderGeometry(0.012, 0.012, 0.02, 8).rotateX(Math.PI / 2).translate(0.09 + (k % 2) * 0.04, -0.13 - Math.floor(k / 2) * 0.05 - (kind === 'strat' ? k * 0.02 : 0), 0.065));
+      lgeo(neckKey, mm, new THREE.BoxGeometry(0.05, 0.55, 0.025).translate(0, 0.42, 0.03));
+      lgeo('blackMetal', mm, new THREE.BoxGeometry(0.048, 0.5, 0.004).translate(0, 0.42, 0.044)); // toets
+      const head = kind === 'strat' ? new THREE.BoxGeometry(0.06, 0.18, 0.018).translate(0.015, 0.78, 0.03) : new THREE.BoxGeometry(0.08, 0.16, 0.018).translate(0, 0.77, 0.03);
+      lgeo(neckKey, mm, head);
+      for (let k = 0; k < 6; k++) lgeo('chrome', mm, new THREE.CylinderGeometry(0.006, 0.006, 0.03, 4).rotateZ(Math.PI / 2).translate(kind === 'strat' ? 0.05 : (k < 3 ? -0.05 : 0.05), kind === 'strat' ? 0.72 + k * 0.022 : 0.72 + (k % 3) * 0.04, 0.03));
+      for (let k = 0; k < 6; k++) lgeo('chrome', mm, new THREE.BoxGeometry(0.0015, 0.62, 0.002).translate(-0.016 + k * 0.0064, 0.36, 0.05)); // snaren
+      // muurhaak
+      lgeo('blackMetal', m, new THREE.BoxGeometry(0.05, 0.04, 0.08).translate(x, y + 0.86, 0.04));
+    };
+    guitar(-0.6, 1.02, 'strat', 'patchwork', 'maple', 'ceramic', 0.06);
+    guitar(-0.02, 1.0, 'sg', 'guitarWhite', 'woodDark', 'blackMetal', -0.02);
+    guitar(0.55, 1.0, 'lp', 'guitarSunburst', 'woodDark', null, 0.07);
+    lsolid(m, -0.85, 0, 0.8, 0.15);
+    // wandlampje links naast de gitaren, op heuphoogte, warm licht
+    lbox('blackMetal', m, -1.02, 1.0, 0, -0.94, 1.08, 0.06);
+    lgeo('lampWarm', m, new THREE.CylinderGeometry(0.08, 0.08, 0.2, 14, 1, true, 0, Math.PI).translate(-0.98, 1.12, 0.06));
+    const wl = new THREE.PointLight(0xffa050, 0.9, 3.2, 2);
+    wl.position.copy(new THREE.Vector3(-0.98, 1.15, 0.2).applyMatrix4(m));
+    scene.add(wl);
   }
   // resonatorgitaar tegen de rode muur
   {
-    const m = at(-8.45, -7.9, facing(1, 0)).multiply(new THREE.Matrix4().makeRotationX(-0.25));
+    const m = at(-8.42, -5.95, facing(1, 0)).multiply(new THREE.Matrix4().makeRotationX(-0.25));
     lgeo('woodDark', m, new THREE.CylinderGeometry(0.2, 0.2, 0.09, 18).rotateX(Math.PI / 2).translate(0, 0.22, 0.12));
     lgeo('woodDark', m, new THREE.CylinderGeometry(0.16, 0.16, 0.09, 18).rotateX(Math.PI / 2).translate(0, 0.48, 0.12));
     lgeo('chrome', m, new THREE.CylinderGeometry(0.12, 0.12, 0.01, 18).rotateX(Math.PI / 2).translate(0, 0.24, 0.17));
     lgeo('woodDark', m, new THREE.BoxGeometry(0.05, 0.55, 0.03).translate(0, 0.86, 0.12));
-    solid(-8.6, -8.15, -8.2, -7.65);
+    solid(-8.6, -6.2, -8.2, -5.7);
   }
   // grote kamerplant in de hoek bij het raam (half verdord)
   {
@@ -1052,6 +1190,57 @@ export function buildApartment(level, scene) {
       g.applyMatrix4(at(x + nx * 0.004, z + nz * 0.004, facing(nx, nz), F + 0.65));
       b.add('stain', g);
     }
+  }
+
+
+  // ================= Jaren van verval =================
+  {
+    const R3 = rng(99);
+    // spinrag: driehoek van de hoek naar beide muren en een stukje omlaag
+    for (const [p, q1, q2, ceil, s1] of webs) {
+      const g = new THREE.BufferGeometry();
+      const yc = ceil - 0.01;
+      g.setAttribute('position', new THREE.Float32BufferAttribute([p[0], yc - s1 * 1.2, p[1], q1[0], yc, q1[1], q2[0], yc, q2[1], p[0], yc, p[1], q1[0], yc, q1[1], p[0], yc - s1 * 1.2, p[1]], 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 1, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], 2));
+      g.computeVertexNormals();
+      b.add('web', g);
+    }
+    // gat in het plafond van de woonkamer, met naar beneden gevallen stukken
+    {
+      const hx = -7.4, hz = -1.2;
+      const s = new THREE.Shape();
+      for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2, rr = 0.45 + R3() * 0.3; i ? s.lineTo(hx + Math.cos(a) * rr, hz + Math.sin(a) * rr * 0.8) : s.moveTo(hx + Math.cos(a) * rr, hz + Math.sin(a) * rr * 0.8); }
+      const g = new THREE.ShapeGeometry(s); g.rotateX(Math.PI / 2); g.translate(0, C - 0.004, 0); b.add('hole', g);
+      // latten die uit het gat hangen
+      for (let i = 0; i < 5; i++) { const lx = hx - 0.3 + i * 0.15; const lg = new THREE.BoxGeometry(0.03, 0.02, 0.7); lg.rotateX(0.5 + R3() * 0.5); lg.translate(lx, C - 0.2, hz + 0.1); b.add('wood', lg); }
+      for (let i = 0; i < 22; i++) { const x = hx + (R3() - 0.5) * 1.6, z = hz + (R3() - 0.5) * 1.4, w = 0.05 + R3() * 0.22; const g2 = new THREE.BoxGeometry(w, 0.02 + R3() * 0.04, w * (0.5 + R3())); g2.rotateY(R3() * 3); g2.rotateX((R3() - 0.5) * 0.4); g2.translate(x, F + 0.02, z); b.add('plaster', g2); }
+    }
+    // stukken pleisterwerk die van de muren zijn gevallen: baksteen erachter, brokken op de grond
+    const patches = [[-8.6, -6.0, 1, 0, 1.6], [-5.02, -0.9, -1, 0, 1.2], [-4.9, -4.5, 1, 0, 0.9], [-1.68, -2.3, -1, 0, 1.9], [-3.29, -7.3, -1, 0, 0.6], [-5.38, -8.2, -1, 0, 1.4], [-3.17, -8.3, 1, 0, 1.0]];
+    for (const [x, z, nx, nz, y] of patches) {
+      const s = new THREE.Shape(), rr = 0.25 + R3() * 0.3;
+      for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2, q = rr * (0.6 + R3() * 0.6); i ? s.lineTo(Math.cos(a) * q * 1.3, Math.sin(a) * q) : s.moveTo(Math.cos(a) * q * 1.3, Math.sin(a) * q); }
+      const g = new THREE.ShapeGeometry(s);
+      g.applyMatrix4(at(x + nx * 0.006, z + nz * 0.006, facing(nx, nz), F + y));
+      b.add('brick', g);
+      for (let i = 0; i < 6; i++) { const w = 0.04 + R3() * 0.12; const g2 = new THREE.BoxGeometry(w, 0.02, w); g2.rotateY(R3() * 3); g2.translate(x + nx * (0.1 + R3() * 0.4) + nz * (R3() - 0.5) * 0.6, F + 0.01, z + nz * (0.1 + R3() * 0.4) + nx * (R3() - 0.5) * 0.6); b.add('plaster', g2); }
+    }
+    // dode bladeren die door de balkondeur naar binnen zijn gewaaid, en overal rommel
+    for (let i = 0; i < 60; i++) {
+      const g = new THREE.PlaneGeometry(0.06 + R3() * 0.05, 0.09 + R3() * 0.05); g.rotateX(-Math.PI / 2); g.rotateY(R3() * 6);
+      const cx = i < 35 ? -7.6 + R3() * 1.8 : -6.8 + (R3() - 0.5) * 3, cz = i < 35 ? -8.3 + R3() * 1.6 : -2 + (R3() - 0.5) * 3;
+      g.translate(cx, F + 0.004 + R3() * 0.004, cz); b.add('leaf', g);
+    }
+    // glasscherven onder het raam van de grote slaapkamer en kapotte fles in de keuken
+    for (let i = 0; i < 14; i++) { const g = new THREE.CircleGeometry(0.03 + R3() * 0.05, 3); g.rotateX(-Math.PI / 2); g.rotateY(R3() * 6); g.translate(-2.6 + (R3() - 0.5) * 1.2, F + 0.005, -0.6 - R3() * 0.6); b.add('glassClear', g); }
+    // scheef hangende en gevallen lijsten
+    lbox('blackMetal', at(-8.45, -2.4, facing(1, 0) + 0.15).multiply(new THREE.Matrix4().makeRotationX(-1.3)), -0.3, 0, 0, 0.3, 0.02, 0.4);
+    // omgevallen plantenpot met aarde
+    { const m = at(-6.3, -0.4, 0.8).multiply(new THREE.Matrix4().makeRotationZ(Math.PI / 2)); lgeo('pot', m, new THREE.CylinderGeometry(0.12, 0.09, 0.25, 12).translate(0, 0.13, 0)); }
+    { const g = new THREE.CircleGeometry(0.35, 10); g.rotateX(-Math.PI / 2); g.scale(1.4, 1, 0.8); g.translate(-6.0, F + 0.006, -0.45); b.add('woodDark', g); }
+    // vuilniszakken en dozen in de gang
+    for (const [x, z, sd] of [[-4.6, -4.6, 141], [-4.5, -4.2, 142], [-1.5, -5.5, 143]]) { const g = sheetedGeo(0.45, 0.5, 0.4, sd); g.translate(x, F, z); b.add('blackMetal', g); solid(x - 0.25, z - 0.25, x + 0.25, z + 0.25); }
+    for (const [x, z, r] of [[-2.0, -5.4, 0.3], [-4.6, -5.4, 0.5]]) { const m = at(x, z, r); lbox('wood', m, -0.25, 0, -0.2, 0.25, 0.35, 0.2); lsolid(m, -0.25, -0.2, 0.25, 0.2); }
   }
 
   const meshes = b.build(scene);
