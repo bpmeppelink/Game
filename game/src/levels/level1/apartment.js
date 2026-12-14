@@ -831,8 +831,9 @@ export function buildApartment(level, scene) {
     };
     for (const [x, z, ry] of [[-8.05, -6.2, Math.PI + 0.1], [-7.35, -6.15, Math.PI - 0.15], [-7.45, -7.85, 0.1]]) { const m = at(x, z, ry); tube(m); lsolid(m, -0.24, -0.24, 0.24, 0.24); }
     // omgevallen stoel
-    const mf = at(-6.55, -6.4, -0.9).multiply(new THREE.Matrix4().makeTranslation(0, 0.22, 0)).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2));
-    tube(mf); solid(-6.9, -6.75, -6.2, -6.05);
+    // omgevallen stoel in de hoek bij het balkon, uit het looppad (geen botsing nodig)
+    const mf = at(-8.2, -8.05, -0.9).multiply(new THREE.Matrix4().makeTranslation(0, 0.22, 0)).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2));
+    tube(mf);
     // oude radio en een rode vaas met verdorde bloemen op tafel
     box('woodDark', -8.45, F + 0.78, tz - 0.12, -8.0, F + 0.94, tz + 0.12);
     box('blackMetal', -8.0, F + 0.8, tz - 0.1, -7.99, F + 0.92, tz + 0.1);
@@ -1089,7 +1090,7 @@ export function buildApartment(level, scene) {
     box('woodDark', -3.98, F + 1.72, -5.82, -3.12, F + 1.82, -5.8);
     for (let i = 0; i < 5; i++) box('chrome', -3.9 + i * 0.18, F + 1.7, -5.8, -3.88 + i * 0.18, F + 1.76, -5.72);
     for (const [x, sd] of [[-3.8, 52], [-3.45, 53]]) { const coat = sheetedGeo(0.38, 1.05, 0.16, sd); coat.translate(x, F + 0.62, -5.68); b.add('fabric', coat); }
-    solid(-4.0, -5.82, -3.1, -5.55);
+    solid(-4.0, -5.82, -3.1, -5.74); // dun gehouden: de gang is maar 90 cm breed
     // zwart-wit foto's aan de wand
     const m = at(-4.9, -4.35, facing(1, 0));
     lbox('blackMetal', m, -0.35, 1.45, 0, 0.0, 1.9, 0.02); lbox('photo1', m, -0.32, 1.48, 0.02, -0.03, 1.87, 0.024);
