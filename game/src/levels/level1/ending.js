@@ -382,7 +382,8 @@ export class Ending {
     }
     if (this.phase === 'black') {
       this._setLids(1);
-      if (this.t > 2.5 && !this._shown) { this._shown = true; document.getElementById('message').style.zIndex = '20'; showMessage('…\n\nJe wordt wakker.\n\n(level 2 volgt)'); }
+      if (this.t > 2.5 && !this._shown) { this._shown = true; document.getElementById('message').style.zIndex = '20'; showMessage('…\n\nJe wordt wakker.'); }
+      if (this.t > 6.5 && !this._next) { this._next = true; const eng = this.level.engine; if (eng.onLevelComplete) eng.onLevelComplete(); }
     }
   }
 }

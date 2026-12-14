@@ -6,6 +6,10 @@ import { AudioSystem } from './engine/audio.js';
 import { loadingManager } from './engine/textures.js';
 import { goFullscreenLandscape } from './engine/ui.js';
 import { Level1 } from './levels/level1/index.js';
+import { Level2 } from './levels/level2/index.js';
+
+// ?level=2 in de adresbalk = meteen naar level 2 (handig om te testen)
+const START_LEVEL = new URLSearchParams(location.search).get('level') === '2' ? 2 : 1;
 
 const container = document.getElementById('game');
 const startEl = document.getElementById('start');
@@ -19,18 +23,35 @@ const player = new Player(camera);
 const input = new Input(container);
 const engine = { renderer, scene, camera, player, input, audio: null };
 
-const level = new Level1(engine);
-level.build();
+const level = START_LEVEL === 1 ? new Level1(engine) : null;
+if (level) level.build();
 renderer.setScene(scene, camera);
 
-let loaded = false;
+// ---- level 2 ----
+let level2 = null;
+function startLevel2() {
+  if (level2) return;
+  running = false;
+  if (engine.audio && engine.audio.ctx) engine.audio.ctx.suspend().catch(() => {});
+  for (const id of ['cam', 'battery', 'message']) { const el = document.getElementById(id); if (el) el.style.display = 'none'; }
+  renderer.renderer.domElement.style.display = 'none';
+  level2 = new Level2(input);
+  level2.build();
+  level2.mount(container);
+  level2.start();
+  window.__level2 = level2;
+}
+engine.onLevelComplete = startLevel2;
+
+let loaded = START_LEVEL === 2;
 loadingManager.onProgress = (_url, done, total) => { startText.textContent = `Laden… ${Math.round((done / total) * 100)}%`; };
 loadingManager.onLoad = () => { loaded = true; startText.textContent = 'Tik om te beginnen'; };
 // als alles al in de cache zat
+if (START_LEVEL === 2) startText.textContent = 'Tik om te beginnen';
 setTimeout(() => { if (!loaded && loadingManager.itemsLoaded >= loadingManager.itemsTotal) loadingManager.onLoad(); }, 50);
 
 // Een eerste beeld renderen (shaders compileren) achter het startscherm
-renderer.renderer.compile(scene, camera);
+if (level) renderer.renderer.compile(scene, camera);
 
 let running = false, starting = false;
 async function begin() {
@@ -38,6 +59,11 @@ async function begin() {
   starting = true;
   startText.textContent = '…';
   await goFullscreenLandscape();
+  if (START_LEVEL === 2) {
+    startEl.classList.add('hidden');
+    startLevel2();
+    return;
+  }
   engine.audio = new AudioSystem(camera, scene);
   await engine.audio.init();
   level.start();
@@ -57,6 +83,8 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
+  if (level2) { level2.update(dt); level2.render(); return; }
+  if (!level) return;
   clock.t += dt;
   if (running) {
     const inp = input.read();
