@@ -448,6 +448,60 @@ export function buildSurroundings(level, b, scene, colliders) {
     }
   }
 
+
+  // ================= Achterkant: tuinen en de rij huizen die je vanaf het balkon ziet =================
+  {
+    const zr = -29; // voorgevel van de overburen aan de achterkant (kijkt naar +z)
+    box('grass', -90, -0.05, zr + 0.5, 70, 0.02, -8.9);
+    // schuttingen tussen de tuinen en schuurtjes achterin
+    for (let x = -40; x <= 60; x += 6) {
+      box('cabinWood', x - 0.03, 0, -21, x + 0.03, 1.8, -9.2);
+      if ((x / 6) % 2 === 0) { box('cabinWood', x + 0.6, 0, -20.6, x + 3.2, 2.2, -18.4); box('roofDark', x + 0.5, 2.2, -20.7, x + 3.3, 2.3, -18.3); }
+    }
+    box('cabinWood', -40, 0, -21.05, 60, 1.9, -20.95);
+    // de overburen hebben ook tuinen tot aan die schutting
+    for (let x = -37; x < 60; x += 6) box('cabinWood', x - 0.03, 0, zr, x + 0.03, 1.8, -21);
+    // kale bomen in de tuinen
+    // een paar buitenlampen bij de overburen werpen wat licht op hun achtergevel en de tuinen
+    for (const x of [-22, 2, 26]) { const pl = new THREE.PointLight(0xffc890, 14, 16, 1.6); pl.position.set(x, 2.4, zr + 1.0); scene.add(pl); }
+    for (const x of [-22, -6, 9, 23, 41]) { const t = new THREE.Mesh(treeGeometry(x * 17 + 3), M.bark); t.position.set(x, 0, -16 - (x % 3)); t.rotation.y = x; scene.add(t); }
+    // rij van drie lagen: rode baksteen, witte kozijnen, betonnen balkonbanden, leien dak met dakkapellen
+    mat.facBack = facade(6, 3, 19, 0xb85a42, { lit: 0.32 });
+    b.material('facBack', mat.facBack, { tile: 9, castShadow: false });
+    b.material('slate', new THREE.MeshStandardMaterial({ color: 0x3a3e44, roughness: 0.7 }));
+    for (let x0 = -40, k = 0; x0 < 60; x0 += 12, k++) {
+      const x1 = x0 + 12, h = 9;
+      box('facBack', x0, 0, zr - 10, x1, h, zr);
+      // betonnen balkonbanden met witte borstwering op de eerste en tweede verdieping
+      for (const y of [3.0, 6.0]) {
+        box('concrete', x0, y - 0.18, zr, x1, y, zr + 1.2);
+        box('white', x0, y, zr + 1.15, x1, y + 0.9, zr + 1.2);
+        box('cabinWhite', x0 + 0.05, y, zr + 0.02, x0 + 0.2, y + 2.6, zr + 1.15);
+      }
+      if (k % 3 === 1) {
+        // opgetopt: witte bovenverdieping met grote ramen in plaats van een kap
+        box('cabinWhite', x0, h, zr - 9, x1, h + 3, zr - 0.5);
+        for (let x = x0 + 1; x < x1 - 1; x += 2.6) box((x * 7) % 5 < 1 ? 'warmWin' : 'glass', x, h + 0.6, zr - 0.52, x + 1.4, h + 2.4, zr - 0.49);
+        box('roofDark', x0 - 0.1, h + 3, zr - 9.1, x1 + 0.1, h + 3.2, zr - 0.4);
+      } else {
+        // leien schilddak met een paar dakkapellen
+        const roof = new THREE.BufferGeometry();
+        const p = [x0, h, zr + 0.3, x1, h, zr + 0.3, x1, h + 4, zr - 5, x0, h + 4, zr - 5, x0, h, zr - 10.3, x1, h, zr - 10.3];
+        roof.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); roof.setIndex([0, 1, 2, 0, 2, 3, 3, 2, 5, 3, 5, 4, 0, 3, 4, 1, 5, 2]); roof.computeVertexNormals();
+        add('slate', roof);
+        for (let x = x0 + 1.5; x < x1 - 2; x += 4) {
+          box('cabinWhite', x, h + 0.6, zr - 1.4, x + 2.2, h + 2.0, zr - 0.6);
+          box('roofDark', x - 0.1, h + 2.0, zr - 1.5, x + 2.3, h + 2.15, zr - 0.5);
+          box((x * 3) % 4 < 1 ? 'warmWin' : 'glass', x + 0.2, h + 0.8, zr - 0.59, x + 2.0, h + 1.8, zr - 0.57);
+        }
+      }
+      // buitenlampje naast de tuindeur
+      add('poleLamp', new THREE.BoxGeometry(0.15, 0.22, 0.1).translate(x0 + 6, 2.2, zr + 0.06));
+      // schoorsteentje
+      box('facOld', x0 + 3, h + 2, zr - 6, x0 + 3.6, h + 5.2, zr - 5.4);
+    }
+  }
+
   // ---- grenzen van het speelveld ----
   solid(XL, L.quay - 0.3, BX - BW - 0.2, 200);
   solid(BX + BW + 0.2, L.quay - 0.3, XR, 200);
