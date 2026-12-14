@@ -330,7 +330,7 @@ export class Level1 {
       if (x <= -0.85 && z < 0) return H.F1; // binnen
       return (z < 3.05 || z > 11.95) ? 0.12 : 0;
     };
-    player.place(-2.5, 9.8, 0.12);
+    player.place(-2.5, 6.0, 0.12);
     player.pitch = 0.16;
   }
 

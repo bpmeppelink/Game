@@ -14,7 +14,7 @@ export const LAYOUT = {
   path: [16.55, 18.8], // stoep langs het water
   quay: 18.8, // rand van de kade
   far: 38.2, // overkant
-  bridgeX: 42, bridgeW: 6.5,
+  bridgeX: -2.5, bridgeW: 6.5,
   waterY: -1.15,
 };
 
@@ -256,7 +256,7 @@ export function buildSurroundings(level, b, scene, colliders) {
   for (let x = -58; x < 100; x += 11) { if (Math.abs(x - BX) < BW + 3) continue; const t = new THREE.Mesh(treeGeometry(x * 31 + 7), M.bark); t.position.set(x, 0.3, L.far + 2.2); t.rotation.y = x; t.scale.setScalar(1.3); scene.add(t); }
 
   // ---- woonboten aan de overkant ----
-  const boats = [[-38, 16, 0], [-18, 20, 1], [3, 14, 2], [22, 18, 0], [66, 16, 1]];
+  const boats = [[-44, 16, 0], [-24, 20, 1], [16, 14, 2], [34, 18, 0], [58, 16, 1]];
   for (const [bx, len, kind] of boats) {
     const z = L.far - 2.6, w = 4.0, y0 = L.waterY - 0.3, y1 = L.waterY + 0.9;
     const s = new THREE.Shape();
@@ -280,22 +280,22 @@ export function buildSurroundings(level, b, scene, colliders) {
   // ---- bebouwing aan de overkant ----
   const Z = L.far + 15;
   // hoge toren (lichte baksteen met balkons)
-  box('facTower', -48, 0, Z + 4, -33, 44, Z + 18);
-  box('roofDark', -48.3, 44, Z + 3.7, -32.7, 44.6, Z + 18.3);
-  for (let y = 3; y < 44; y += 3) box('concrete', -47, y - 0.15, Z + 3.2, -34, y, Z + 4);
+  box('facTower', -58, 0, Z + 4, -43, 44, Z + 18);
+  box('roofDark', -58.3, 44, Z + 3.7, -42.7, 44.6, Z + 18.3);
+  for (let y = 3; y < 44; y += 3) box('concrete', -57, y - 0.15, Z + 3.2, -44, y, Z + 4);
   // donker appartementenblok van 6 lagen, met balkons
-  box('facDark', -32, 0, Z + 1, -4, 19, Z + 14);
-  box('roofDark', -32.3, 19, Z + 0.7, -3.7, 19.4, Z + 14.3);
-  for (let y = 3.2; y < 19; y += 3.2) for (let x = -31; x < -5; x += 4) { box('concrete', x, y - 0.12, Z + 0.2, x + 3, y, Z + 1); box('metal', x, y, Z + 0.2, x + 3, y + 1.0, Z + 0.25); }
+  box('facDark', -42, 0, Z + 1, -16, 19, Z + 14);
+  box('roofDark', -42.3, 19, Z + 0.7, -15.7, 19.4, Z + 14.3);
+  for (let y = 3.2; y < 19; y += 3.2) for (let x = -41; x < -17; x += 4) { box('concrete', x, y - 0.12, Z + 0.2, x + 3, y, Z + 1); box('metal', x, y, Z + 0.2, x + 3, y + 1.0, Z + 0.25); }
   // nieuwe rijtjeshuizen met platte daken
-  for (let x = -3; x < 34; x += 6.2) {
+  for (let x = 14; x < 60; x += 6.2) {
     const h = 9 + ((x * 13) % 3);
     box('facRow', x, 0, Z, x + 6, h, Z + 10);
     box('roofDark', x - 0.1, h, Z - 0.1, x + 6.1, h + 0.25, Z + 10.1);
   }
   // oud portiekblok uit de jaren dertig naast de brug, met donker schilddak
   {
-    const x0 = 48, x1 = 72, h = 9.5;
+    const x0 = -13, x1 = 11, h = 9.5;
     box('facOld', x0, 0, Z - 2, x1, h, Z + 9);
     const roof = new THREE.BufferGeometry();
     const p = [x0, h, Z - 2.3, x1, h, Z - 2.3, x1 - 4, h + 4.5, Z + 3.5, x0 + 4, h + 4.5, Z + 3.5, x0, h, Z + 9.3, x1, h, Z + 9.3];
@@ -304,7 +304,7 @@ export function buildSurroundings(level, b, scene, colliders) {
     add('roofDark', roof);
   }
   // nog wat verder weg: een paar donkere silhouetten tegen de lucht
-  for (const [x, w, h, d] of [[78, 14, 14, 12], [-70, 18, 22, 14], [95, 10, 30, 10]]) box('facDark', x, 0, Z + 10, x + w, h, Z + 10 + d);
+  for (const [x, w, h, d] of [[66, 14, 14, 12], [-76, 18, 22, 14], [85, 10, 30, 10]]) box('facDark', x, 0, Z + 10, x + w, h, Z + 10 + d);
 
   // ---- grenzen van het speelveld ----
   solid(XL, L.quay - 0.3, BX - BW - 0.2, 200);
