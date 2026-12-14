@@ -2,11 +2,48 @@ import * as THREE from 'three';
 import { showMessage, hideMessage, vibrate } from '../../engine/ui.js';
 import { H } from './building.js';
 
-// Het einde van level 1: een huilend wiegje in de kamer met de gitaren. Onder het dekentje ligt
-// geen baby maar het hoofd van de man, dat duivels lacht. Daarna knipperen je oogleden dicht.
+// Het einde van level 1: een huilende babykomode voor het raam in de kamer met de gitaren. Onder
+// het dekentje ligt geen baby maar het hoofd van de man, dat duivels lacht. Daarna knipperen je
+// oogleden dicht.
 
 const F = H.F1;
-const CRIB = new THREE.Vector3(-6.65, F, -5.2);
+const CRIB = new THREE.Vector3(-6.45, F, -8.15); // babykomode, rechts voor het raam als je binnenkomt
+const TOP = 0.92; // hoogte van het aankleedkussen
+
+// 3D-hoofd: een vervormde bol (schedel, kaak, neus, oogkassen, oren) waarop de foto van voren
+// wordt geprojecteerd. Achter- en zijkant krijgen de kleur van pet en haar.
+function headGeometry() {
+  const g = new THREE.SphereGeometry(1, 48, 40);
+  const p = g.attributes.position;
+  const jaw = new Float32Array(p.count);
+  const v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    let { x, y, z } = v;
+    // smaller naar de kin toe, platter gezicht
+    const w = y < 0 ? 1 - 0.32 * y * y : 1 - 0.08 * y * y;
+    x *= w; z *= y < 0 ? 1 - 0.18 * y * y : 1;
+    const front = Math.max(0, z);
+    // neus
+    z += 0.24 * Math.exp(-(x * x) / 0.012 - ((y + 0.08) ** 2) / 0.04) * front;
+    // oogkassen en wenkbrauwboog
+    for (const ex of [-0.33, 0.33]) z -= 0.1 * Math.exp(-((x - ex) ** 2) / 0.02 - ((y - 0.14) ** 2) / 0.012) * front;
+    z += 0.05 * Math.exp(-((y - 0.27) ** 2) / 0.006) * Math.exp(-(x * x) / 0.3) * front;
+    // jukbeenderen en kin
+    for (const cx of [-0.45, 0.45]) z += 0.05 * Math.exp(-((x - cx) ** 2) / 0.03 - ((y + 0.05) ** 2) / 0.03) * front;
+    z += 0.06 * Math.exp(-(x * x) / 0.03 - ((y + 0.78) ** 2) / 0.02) * front;
+    // oren
+    for (const sx of [-1, 1]) { const d = Math.exp(-((y - 0.02) ** 2) / 0.04 - (z * z) / 0.03); x += sx * 0.16 * d * Math.max(0, sx * x); }
+    // pet: platte, brede bovenkant die iets naar voren steekt
+    if (y > 0.42) { const k = (y - 0.42) / 0.58; x *= 1 + 0.25 * k; z = z * (1 + 0.2 * k) + 0.12 * k; y = 0.42 + (y - 0.42) * 0.75; }
+    p.setXYZ(i, x * 0.085, y * 0.125, z * 0.1);
+    // onderkaak: gaat open bij het lachen
+    jaw[i] = Math.max(0, Math.min(1, (-0.38 - y) / 0.15)) * (z > -0.2 ? 1 : 0.3);
+  }
+  g.setAttribute('jaw', new THREE.BufferAttribute(jaw, 1));
+  g.computeVertexNormals();
+  return g;
+}
 
 // ---- geluid (zelf gesynthetiseerd) ----
 async function cryBuffer(sr) {
@@ -68,38 +105,51 @@ async function laughBuffer(sr) {
   return ctx.startRendering();
 }
 
-// Hoofd: foto met zachte rand; tijdens het lachen schudt het, rekt de mond en gloeien de ogen rood.
+// Hoofd: de foto wordt van voren op het 3D-hoofd geprojecteerd; tijdens het lachen zakt de kaak,
+// schudt het hoofd en gloeien de ogen rood.
 function headMaterial(tex) {
   return new THREE.ShaderMaterial({
-    transparent: true,
     uniforms: { map: { value: tex }, uLaugh: { value: 0 }, uTime: { value: 0 }, uLight: { value: 1 } },
     vertexShader: /* glsl */ `
-      varying vec2 vUv;
-      void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+      attribute float jaw;
+      uniform float uLaugh; uniform float uTime;
+      varying vec2 vUv; varying vec3 vN; varying float vJaw; varying vec3 vP;
+      void main() {
+        vec3 p = position;
+        // projectie van voren: gezicht in de foto loopt van u .17-.83 en v .22-.95
+        vUv = vec2(0.505 + p.x / 0.085 * 0.33, 0.585 + p.y / 0.125 * 0.37);
+        float open = uLaugh * (0.55 + 0.45 * sin(uTime * 26.0));
+        p.y -= jaw * open * 0.03;
+        p.z -= jaw * open * 0.008;
+        vJaw = jaw * open; vN = normalize(normalMatrix * normal); vP = position;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+      }
     `,
     fragmentShader: /* glsl */ `
       uniform sampler2D map; uniform float uLaugh; uniform float uTime; uniform float uLight;
-      varying vec2 vUv;
+      varying vec2 vUv; varying vec3 vN; varying float vJaw; varying vec3 vP;
       void main() {
         vec2 uv = vUv;
-        // mond en kaak bewegen op en neer met het lachen
-        float mouth = smoothstep(0.32, 0.5, 1.0 - uv.y) * smoothstep(0.85, 0.55, 1.0 - uv.y) * smoothstep(0.3, 0.0, abs(uv.x - 0.5));
-        uv.y += mouth * uLaugh * 0.035 * (0.5 + 0.5 * sin(uTime * 26.0));
-        // trillen
-        uv.x += uLaugh * 0.004 * sin(uTime * 61.0);
-        vec4 c = texture2D(map, uv);
-        // hard, ziekelijk licht van onderen
-        float lum = dot(c.rgb, vec3(0.3, 0.59, 0.11));
-        vec3 sick = mix(c.rgb, vec3(lum) * vec3(1.1, 0.95, 0.8), 0.45);
-        sick = (sick - 0.5) * (1.0 + uLaugh * 0.6) + 0.5;
+        vec4 c = texture2D(map, clamp(uv, 0.0, 1.0));
+        // achter- en zijkant: grijze pet bovenop, bruin haar eronder
+        float back = smoothstep(0.35, -0.15, vP.z / 0.1);
+        vec3 hair = vP.y > 0.05 ? vec3(0.42, 0.42, 0.42) : vec3(0.22, 0.15, 0.1);
+        vec3 col = mix(c.rgb, hair, back);
+        // open mond: donkere holte tussen de lippen
+        float mouth = smoothstep(0.08, 0.0, abs(vUv.x - 0.5) - 0.05) * smoothstep(0.03, 0.0, abs(vUv.y - 0.37));
+        col = mix(col, vec3(0.08, 0.0, 0.0), clamp(mouth * vJaw * 1.4 + vJaw * 0.25 * mouth, 0.0, 0.95));
+        // hard, ziekelijk licht
+        float lum = dot(col, vec3(0.3, 0.59, 0.11));
+        vec3 sick = mix(col, vec3(lum) * vec3(1.1, 0.95, 0.8), 0.45);
+        sick = (sick - 0.5) * (1.0 + uLaugh * 0.35) + 0.45;
         // ogen gloeien rood
-        vec2 e1 = vec2(0.41, 0.60), e2 = vec2(0.60, 0.595);
-        float eye = exp(-pow(length((vUv - e1) * vec2(1.0, 1.6)) / 0.035, 2.0)) + exp(-pow(length((vUv - e2) * vec2(1.0, 1.6)) / 0.035, 2.0));
+        vec2 e1 = vec2(0.414, 0.604), e2 = vec2(0.596, 0.594);
+        float eye = (exp(-pow(length((vUv - e1) * vec2(1.0, 1.6)) / 0.035, 2.0)) + exp(-pow(length((vUv - e2) * vec2(1.0, 1.6)) / 0.035, 2.0))) * (1.0 - back);
         sick = mix(sick, vec3(0.0), clamp(eye * uLaugh * 1.4, 0.0, 0.85));
         sick += vec3(1.6, 0.05, 0.0) * pow(eye, 3.0) * uLaugh * (0.7 + 0.3 * sin(uTime * 9.0));
-        // donkere randen in de schaduw van de wieg
-        float edge = smoothstep(0.75, 0.25, length(vUv - vec2(0.5, 0.52)));
-        gl_FragColor = vec4(sick * mix(0.35, 1.0, edge) * uLight, c.a);
+        // eenvoudige belichting van boven/voren zodat de vorm leest
+        float l = 0.45 + 0.55 * max(0.0, dot(vN, normalize(vec3(0.2, 0.6, 0.8))));
+        gl_FragColor = vec4(max(sick, 0.0) * l * uLight * 0.72, 1.0);
       }
     `,
   });
@@ -114,54 +164,66 @@ export class Ending {
     const M = level.apt.M;
     const g = new THREE.Group();
     g.position.copy(CRIB);
-    g.rotation.y = 0.25;
-    // houten wiegje op pootjes, met spijlen
+    // witte babykomode met drie laden en een opstaand aankleedkussen; voorkant naar de kamer (+z)
     const wood = new THREE.MeshStandardMaterial({ color: 0xd8d0c0, roughness: 0.6 });
+    const knob = new THREE.MeshStandardMaterial({ color: 0x8a7a60, roughness: 0.4, metalness: 0.4 });
+    const pad = new THREE.MeshStandardMaterial({ color: 0x8a9a8a, roughness: 0.8 });
     const add = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
-    const L = 0.95, W = 0.5, y0 = 0.35, y1 = 0.85;
-    add(new THREE.BoxGeometry(L, 0.04, W).translate(0, y0, 0), wood);
-    for (const [x, z] of [[-L / 2, -W / 2], [L / 2, -W / 2], [-L / 2, W / 2], [L / 2, W / 2]]) add(new THREE.BoxGeometry(0.05, y1 + 0.05, 0.05).translate(x, (y1 + 0.05) / 2, z), wood);
-    for (const z of [-W / 2, W / 2]) { add(new THREE.BoxGeometry(L, 0.04, 0.04).translate(0, y1, z), wood); for (let x = -L / 2 + 0.08; x < L / 2 - 0.04; x += 0.075) add(new THREE.CylinderGeometry(0.012, 0.012, y1 - y0, 5).translate(x, (y0 + y1) / 2, z), wood); }
-    for (const x of [-L / 2, L / 2]) add(new THREE.BoxGeometry(0.04, y1 - y0 + 0.15, W).translate(x, (y0 + y1 + 0.15) / 2, 0), wood);
-    // matrasje en kussentje
-    add(new THREE.BoxGeometry(L - 0.06, 0.08, W - 0.06).translate(0, y0 + 0.06, 0), M.mattress);
-    add(new THREE.BoxGeometry(0.3, 0.06, 0.32).translate(-0.28, y0 + 0.13, 0), M.linen);
-    // het hoofd ligt op het kussentje, iets omhoog gericht
+    const L = 0.9, W = 0.55, y1 = 0.84;
+    add(new THREE.BoxGeometry(L, y1 - 0.06, W).translate(0, 0.06 + (y1 - 0.06) / 2, 0), wood);
+    add(new THREE.BoxGeometry(L + 0.02, 0.03, W + 0.02).translate(0, y1 + 0.015, 0), wood);
+    for (let i = 0; i < 3; i++) {
+      const y = 0.12 + i * 0.24;
+      add(new THREE.BoxGeometry(L - 0.06, 0.21, 0.015).translate(0, y + 0.105, W / 2 + 0.007), wood);
+      add(new THREE.SphereGeometry(0.018, 8, 6).translate(0, y + 0.12, W / 2 + 0.03), knob);
+    }
+    for (const [x, z] of [[-L / 2 + 0.03, -W / 2 + 0.03], [L / 2 - 0.03, -W / 2 + 0.03], [-L / 2 + 0.03, W / 2 - 0.03], [L / 2 - 0.03, W / 2 - 0.03]]) add(new THREE.BoxGeometry(0.05, 0.08, 0.05).translate(x, 0.04, z), wood);
+    // opstaande randjes van het aankleedblad
+    add(new THREE.BoxGeometry(L, 0.12, 0.02).translate(0, y1 + 0.09, -W / 2 + 0.01), wood);
+    for (const x of [-L / 2 + 0.01, L / 2 - 0.01]) add(new THREE.BoxGeometry(0.02, 0.12, W).translate(x, y1 + 0.09, 0), wood);
+    add(new THREE.BoxGeometry(L - 0.06, 0.06, W - 0.06).translate(0, y1 + 0.06, 0), pad);
+    // vies tuttelflesje en een knuffel naast het kussen
+    add(new THREE.CylinderGeometry(0.025, 0.025, 0.14, 10).rotateZ(Math.PI / 2).translate(0.32, y1 + 0.12, 0.15), new THREE.MeshStandardMaterial({ color: 0xc8c0a8, roughness: 0.3, transparent: true, opacity: 0.8 }));
+    add(new THREE.SphereGeometry(0.06, 10, 8).scale(1, 0.8, 1).translate(0.33, y1 + 0.14, -0.13), M.linen);
+    // het 3D-hoofd ligt op zijn achterhoofd op het kussen: gezicht omhoog, kruin naar het raam
     const tex = new THREE.TextureLoader().load('ending/head.png');
     tex.colorSpace = THREE.SRGBColorSpace;
     this.headMat = headMaterial(tex);
-    const head = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.5), this.headMat);
-    head.rotation.set(-Math.PI / 2 + 0.55, 0, -Math.PI / 2);
-    head.position.set(-0.2, y0 + 0.28, 0);
-    g.add(head);
-    this.head = head;
+    const head = new THREE.Mesh(headGeometry(), this.headMat);
+    head.castShadow = true;
+    const hp = new THREE.Group();
+    hp.position.set(-0.05, TOP + 0.07, -0.02);
+    hp.rotation.x = -Math.PI / 2 + 0.2;
+    hp.add(head);
+    g.add(hp);
+    this.head = head; this.headPivot = hp;
     // dekentje (lichtblauw, gebreid), plooit over het hoofd heen
     const blanketMat = new THREE.MeshStandardMaterial({ color: 0x9ab0c8, roughness: 1, side: THREE.DoubleSide });
-    const bg = new THREE.PlaneGeometry(0.95, 0.62, 24, 14);
+    const bg = new THREE.PlaneGeometry(0.62, 0.95, 18, 24);
     const p = bg.attributes.position;
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), yv = p.getY(i);
-      const bump = Math.exp(-Math.pow((x + 0.2) / 0.22, 2) - Math.pow(yv / 0.2, 2)) * 0.2 + Math.exp(-Math.pow((x - 0.15) / 0.3, 2) - Math.pow(yv / 0.18, 2)) * 0.06;
-      const drape = Math.max(0, Math.abs(yv) - 0.22) * -0.9;
+      const bump = Math.exp(-Math.pow((x + 0.05) / 0.13, 2) - Math.pow((yv - 0.02) / 0.17, 2)) * 0.2 + Math.exp(-Math.pow(x / 0.25, 2) - Math.pow((yv + 0.25) / 0.2, 2)) * 0.05;
+      const drape = Math.max(0, Math.abs(x) - 0.25) * -1.4 + Math.max(0, yv - 0.34) * -1.2;
       p.setZ(i, bump + drape + Math.sin(x * 23) * 0.006 + Math.sin(yv * 31) * 0.005);
     }
     bg.computeVertexNormals();
     const blanket = new THREE.Mesh(bg, blanketMat);
     blanket.rotation.x = -Math.PI / 2;
-    blanket.position.set(0, y0 + 0.12, 0);
+    blanket.position.set(0, TOP + 0.02, 0);
     blanket.castShadow = true;
     const bp = new THREE.Group(); bp.add(blanket); g.add(bp);
     this.blanket = bp;
     // zwak lampje zodat je het wiegje vanuit de deur ziet staan
     const light = new THREE.PointLight(0xc8d8ff, 0.5, 2.5, 2);
-    light.position.set(0, 1.4, 0); g.add(light);
+    light.position.set(0, 1.5, 0.3); g.add(light);
     this.light = light;
     scene.add(g);
     this.group = g;
     this.meshes = [];
     g.traverse((o) => { if (o.isMesh) this.meshes.push(o); });
     // botsing
-    this.collider = { type: 'circle', x: CRIB.x, z: CRIB.z, r: 0.5 };
+    this.collider = { type: 'box', minX: CRIB.x - 0.47, maxX: CRIB.x + 0.47, minZ: CRIB.z - 0.4, maxZ: CRIB.z + 0.3 };
     // ogen dicht: twee zwarte "oogleden" over het scherm
     const lid = (top) => { const d = document.createElement('div'); d.style.cssText = `position:fixed;left:-10%;width:120%;height:0;${top ? 'top:0' : 'bottom:0'};background:#000;z-index:15;pointer-events:none;border-radius:${top ? '0 0 50% 50% / 0 0 30% 30%' : '50% 50% 0 0 / 30% 30% 0 0'}`; document.body.appendChild(d); return d; };
     this.lidTop = lid(true); this.lidBot = lid(false);
@@ -193,13 +255,9 @@ export class Ending {
     this.phase = 'reveal'; this.t = 0;
     hideMessage();
     player.frozen = true;
-    // kijk naar het wiegje
-    // een stap dichterbij, op ongeveer 85 cm van het wiegje, en naar beneden kijken
-    let dx = CRIB.x - player.pos.x, dz = CRIB.z - player.pos.z;
-    const d = Math.hypot(dx, dz) || 1;
-    dx /= d; dz /= d;
-    const tx = CRIB.x - dx * 0.85, tz = CRIB.z - dz * 0.85;
-    player.turnTo(Math.atan2(-dx, -dz), -0.95, 0.9, tx, tz);
+    // de camera gaat boven de komode hangen en kijkt recht naar beneden, iets ingezoomd
+    player.turnTo(0, -1.25, 1.1, CRIB.x - 0.05, CRIB.z + 0.22);
+    this.fov0 = this.level.engine.camera.fov;
     if (this.cry) { this.cry.stop(); this.cry = null; }
     if (audio) audio.oneShot(audio.buffers.creak, CRIB.clone().setY(F + 0.6), 0.3, 1, 2.2);
   }
@@ -218,16 +276,22 @@ export class Ending {
     }
     if (this.phase === 'crying' || this.phase === 'ready') {
       const d = Math.hypot(player.pos.x - CRIB.x, player.pos.z - CRIB.z);
-      if (this.phase === 'crying' && d < 1.45) { this.phase = 'ready'; showMessage('Schuif het dekentje opzij'); vibrate(40); }
+      if (this.phase === 'crying' && d < 1.45) { this.phase = 'ready'; showMessage('Tik om in de komode te kijken'); vibrate(40); }
       else if (this.phase === 'ready' && d > 1.8) { this.phase = 'crying'; hideMessage(); }
     }
+    if (this.fov0 && this.phase !== 'black') {
+      const cam = this.level.engine.camera;
+      const z = Math.min(1, (this.phase === 'reveal' ? this.t : 9) / 1.2);
+      cam.fov = this.fov0 + (34 - this.fov0) * z * z * (3 - 2 * z) - (this.phase === 'laugh' ? Math.min(6, this.t * 2) : 0);
+      cam.updateProjectionMatrix();
+    }
     if (this.phase === 'reveal') {
-      // dekentje wordt langzaam weggetrokken
-      const k = Math.min(1, this.t / 1.4);
+      // dekentje wordt langzaam weggetrokken (eerst even wachten tot de camera erboven hangt)
+      const k = Math.max(0, Math.min(1, (this.t - 0.9) / 1.2));
       const e = k * k * (3 - 2 * k);
-      this.blanket.position.set(0.55 * e, 0.05 * Math.sin(e * Math.PI), 0.15 * e);
-      this.blanket.rotation.z = -0.5 * e;
-      if (this.t > 1.5) {
+      this.blanket.position.set(0.15 * e, 0.3 * Math.sin(e * Math.PI), 0.7 * e);
+      this.blanket.rotation.x = 0.7 * e;
+      if (this.t > 2.3) {
         this.phase = 'laugh'; this.t = 0;
         if (audio && this.laughBuf) audio.oneShot(this.laughBuf, CRIB.clone().setY(F + 0.7), 2.4, 2.5, 0.92);
         vibrate([200, 60, 200, 60, 400, 80, 600]);
@@ -236,16 +300,14 @@ export class Ending {
     }
     if (this.phase === 'laugh') {
       this.headMat.uniforms.uLaugh.value = Math.min(1, this.t / 0.4);
-      // het hoofd komt omhoog en draait naar je toe
-      const cam = this.level.engine.camera;
-      const camPos = new THREE.Vector3(); cam.getWorldPosition(camPos);
-      const local = this.group.worldToLocal(camPos.clone());
+      // het hoofd draait langzaam naar je toe, komt een stukje omhoog en schudt van het lachen
       const rise = Math.min(1, this.t / 2.5);
-      const base = new THREE.Vector3(-0.2, 0.63, 0);
-      this.head.position.copy(base).lerp(local, rise * 0.35);
-      this.head.position.y += Math.sin(this.t * 22) * 0.01;
-      this.head.lookAt(camPos);
-      this.head.scale.setScalar(1 + rise * 0.25);
+      const e = rise * rise * (3 - 2 * rise);
+      this.headPivot.position.y = TOP + 0.07 + e * 0.12 + Math.sin(this.t * 22) * 0.006;
+      this.headPivot.rotation.x = -Math.PI / 2 + 0.2 + e * 0.5;
+      this.head.rotation.z = Math.sin(this.t * 3.1) * 0.18 * e + Math.sin(this.t * 31) * 0.02;
+      this.head.rotation.y = Math.sin(this.t * 1.7) * 0.25 * e;
+      this.headPivot.scale.setScalar(1 + e * 0.15);
       this.light.intensity = 0.6 + Math.random() * 0.6;
       const glitch = this.level.engine.renderer.grainPass;
       if (glitch) glitch.uniforms.uGlitch.value = Math.random() < 0.15 ? 0.5 : 0.05;
@@ -270,6 +332,7 @@ export class Ending {
         const glitch = this.level.engine.renderer.grainPass;
         if (glitch) glitch.uniforms.uGlitch.value = 0;
         if (audio) audio.setIndoor(true);
+        const cam = this.level.engine.camera; if (this.fov0) { cam.fov = this.fov0; cam.updateProjectionMatrix(); }
       }
     }
     if (this.phase === 'black') {

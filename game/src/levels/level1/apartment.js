@@ -845,23 +845,8 @@ export function buildApartment(level, scene) {
     b.add('amberGlass', new THREE.SphereGeometry(0.4, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.4, 1).translate(tx, C - 0.85, tz));
     b.add('chrome', new THREE.CylinderGeometry(0.05, 0.05, 0.08, 10).translate(tx, C - 0.72, tz));
   }
-  // bureau met bureaustoel voor het achterraam
+  // radiator onder het achterraam (de babykomode ervoor staat in ending.js)
   {
-    const m = at(-6.4, -8.54, 0);
-    lbox('wood', m, -0.7, 0.72, 0, 0.7, 0.75, 0.65);
-    for (const x of [-0.66, 0.62]) lbox('blackMetal', m, x, 0, 0.03, x + 0.04, 0.72, 0.62);
-    lbox('blackMetal', m, -0.4, 0.75, 0.08, 0.1, 1.08, 0.11); // beeldscherm
-    lbox('blackMetal', m, -0.18, 0.75, 0.1, -0.12, 0.85, 0.18);
-    lbox('paper', m, 0.2, 0.75, 0.2, 0.5, 0.755, 0.5);
-    lgeo('blackMetal', m, new THREE.CylinderGeometry(0.01, 0.01, 0.4, 6).translate(0.55, 0.95, 0.12));
-    lgeo('chrome', m, new THREE.ConeGeometry(0.08, 0.12, 12, 1, true).translate(0.55, 1.15, 0.18));
-    lsolid(m, -0.7, 0, 0.7, 0.65);
-    const c = at(-6.25, -7.55, Math.PI + 0.5);
-    for (let i = 0; i < 5; i++) lgeo('blackMetal', c, new THREE.BoxGeometry(0.03, 0.03, 0.3).translate(0, 0.05, 0.15).rotateY((i / 5) * Math.PI * 2));
-    lgeo('chrome', c, new THREE.CylinderGeometry(0.025, 0.025, 0.4, 8).translate(0, 0.25, 0));
-    lbox('fabric', c, -0.24, 0.45, -0.24, 0.24, 0.53, 0.24);
-    lbox('fabric', c, -0.22, 0.6, -0.28, 0.22, 1.1, -0.22);
-    lsolid(c, -0.3, -0.3, 0.3, 0.3);
     // radiator onder het raam
     for (let i = 0; i < 14; i++) box('whitePaint', -7.1 + i * 0.1, F + 0.12, -8.54, -7.07 + i * 0.1, F + 0.62, -8.46);
   }

@@ -59,7 +59,7 @@ function windowTextures(cols, rows, seed, { lit = 0.12, balcony = false } = {}) 
 export function buildSurroundings(level, b, scene, colliders) {
   const { M, env } = level;
   const L = LAYOUT;
-  const XL = -80, XR = 110;
+  const XL = -160, XR = 110;
   const BX = L.bridgeX, BW = L.bridgeW / 2;
 
   // ---- extra materialen ----
@@ -99,6 +99,7 @@ export function buildSurroundings(level, b, scene, colliders) {
   b.material('redWhite', mat.redWhite, { tile: 1.6 });
   b.material('redLamp', mat.redLamp, { castShadow: false });
   b.material('poleLamp', mat.poleLamp, { castShadow: false });
+  b.material('tire', new THREE.MeshStandardMaterial({ color: 0x0c0c0c, roughness: 0.8 }));
   b.material('facTower', mat.facTower, { tile: 12, castShadow: false });
   b.material('facDark', mat.facDark, { tile: 12, castShadow: false });
   b.material('facRow', mat.facRow, { tile: 9, castShadow: false });
@@ -141,7 +142,7 @@ export function buildSurroundings(level, b, scene, colliders) {
 
   // ---- bomen in de grasstrook en langs het water ----
   const trees = [];
-  for (let x = -60, i = 0; x < 100; x += 9 + ((i * 37) % 5), i++) {
+  for (let x = -120, i = 0; x < 100; x += 9 + ((i * 37) % 5), i++) {
     if (Math.abs(x - BX) < BW + 3) continue;
     trees.push([x, (L.grass[0] + L.grass[1]) / 2, i]);
   }
@@ -155,7 +156,7 @@ export function buildSurroundings(level, b, scene, colliders) {
   }
 
   // ---- hoge straatlantaarns langs de weg (grijze paal met klein lampkopje) ----
-  for (let x = -54; x < 100; x += 22) {
+  for (let x = -120; x < 100; x += 22) {
     if (Math.abs(x - BX) < BW + 2) continue;
     const z = L.road[1] + 0.25;
     add('metal', new THREE.CylinderGeometry(0.06, 0.09, 8, 8).translate(x, 4, z));
@@ -288,7 +289,7 @@ export function buildSurroundings(level, b, scene, colliders) {
   box('roofDark', -42.3, 19, Z + 0.7, -15.7, 19.4, Z + 14.3);
   for (let y = 3.2; y < 19; y += 3.2) for (let x = -41; x < -17; x += 4) { box('concrete', x, y - 0.12, Z + 0.2, x + 3, y, Z + 1); box('metal', x, y, Z + 0.2, x + 3, y + 1.0, Z + 0.25); }
   // nieuwe rijtjeshuizen met platte daken
-  for (let x = 14; x < 60; x += 6.2) {
+  for (let x = 14; x < 22; x += 6.2) {
     const h = 9 + ((x * 13) % 3);
     box('facRow', x, 0, Z, x + 6, h, Z + 10);
     box('roofDark', x - 0.1, h, Z - 0.1, x + 6.1, h + 0.25, Z + 10.1);
@@ -305,6 +306,147 @@ export function buildSurroundings(level, b, scene, colliders) {
   }
   // nog wat verder weg: een paar donkere silhouetten tegen de lucht
   for (const [x, w, h, d] of [[66, 14, 14, 12], [-76, 18, 22, 14], [85, 10, 30, 10]]) box('facDark', x, 0, Z + 10, x + w, h, Z + 10 + d);
+
+
+  // ================= Links: nieuwbouwrij met rode uitkragende balkons =================
+  {
+    const x0 = -80, x1 = -9.6, zf = -0.3, h = 12.4;
+    mat.redBalc = new THREE.MeshStandardMaterial({ color: 0x9a2a1c, roughness: 0.6 });
+    mat.facNew = facade(5, 4, 15, 0x9a4632, { lit: 0.1 });
+    b.material('redBalc', mat.redBalc);
+    b.material('facNew', mat.facNew, { tile: 12.4, castShadow: false });
+    box('facNew', x0, 0, zf - 11, x1, h, zf);
+    box('roofDark', x0 - 0.1, h, zf - 11.1, x1 + 0.1, h + 0.3, zf + 0.1);
+    box('plinth', x0, 0, zf - 0.02, x1, 0.6, zf + 0.04);
+    // rode balkons op de bovenste twee lagen, en Franse balkons eronder
+    for (let x = x1 - 2.4; x > x0 + 2; x -= 5.0) {
+      for (const y of [6.3, 9.4]) {
+        box('redBalc', x - 1.4, y - 0.25, zf, x + 1.4, y, zf + 1.4);
+        box('redBalc', x - 1.4, y - 0.25, zf, x - 1.35, y + 1.0, zf + 1.4);
+        box('redBalc', x + 1.35, y - 0.25, zf, x + 1.4, y + 1.0, zf + 1.4);
+        box('metal', x - 1.35, y + 0.95, zf + 1.36, x + 1.35, y + 1.0, zf + 1.4);
+        for (let k = -1.3; k <= 1.3; k += 0.12) box('metal', x + k - 0.01, y, zf + 1.37, x + k + 0.01, y + 0.95, zf + 1.39);
+      }
+      box('metal', x - 0.9, 3.2, zf, x + 0.9, 3.25, zf + 0.15);
+      for (let k = -0.85; k <= 0.85; k += 0.12) box('metal', x + k - 0.01, 3.25, zf + 0.12, x + k + 0.01, 4.1, zf + 0.14);
+      box('metal', x - 0.9, 4.1, zf + 0.1, x + 0.9, 4.15, zf + 0.16);
+      // voordeurtje met lampje
+      box('cabinWhite', x + 1.8, 0.1, zf - 0.05, x + 2.6, 2.3, zf + 0.02);
+      add('poleLamp', new THREE.BoxGeometry(0.12, 0.2, 0.06).translate(x + 2.2, 2.55, zf + 0.05));
+    }
+    // zwart hekje langs de voortuintjes
+    for (let x = x0; x < x1; x += 0.15) box('metal', x - 0.012, 0.12, 0.55, x + 0.012, 0.95, 0.58);
+    box('metal', x0, 0.9, 0.54, x1, 0.95, 0.59);
+    box('grass', x0, 0.08, zf, x1, 0.14, 0.55);
+    // geparkeerde auto's op de klinkerstraat
+    const carCols = [0x1a1c20, 0x3a3e44, 0x5a1a18, 0xb8b8b0, 0x22303a];
+    [-15, -23.5, -31, -43, -55].forEach((cx, i) => {
+      const key = 'car' + i;
+      b.material(key, new THREE.MeshStandardMaterial({ color: carCols[i], roughness: 0.3, metalness: 0.6, envMap: env, envMapIntensity: 0.8 }));
+      const z = L.street[0] + 1.0;
+      box(key, cx - 2.1, 0.3, z - 0.85, cx + 2.1, 0.95, z + 0.85);
+      box(key, cx - 1.1, 0.95, z - 0.75, cx + 1.0, 1.45, z + 0.75);
+      box('glass', cx - 1.0, 1.0, z - 0.76, cx + 0.9, 1.4, z + 0.76);
+      for (const wx of [-1.35, 1.35]) for (const wz of [-0.78, 0.78]) add('tire', new THREE.CylinderGeometry(0.32, 0.32, 0.22, 12).rotateX(Math.PI / 2).translate(cx + wx, 0.32, z + wz));
+      solid(cx - 2.15, z - 0.9, cx + 2.15, z + 0.9);
+    });
+    // fietsenrek bij de bomenstrook
+    for (let k = 0; k < 6; k++) add('metal', new THREE.TorusGeometry(0.35, 0.02, 4, 10, Math.PI).translate(-19 + k * 0.5, 0.12, L.grass[0] - 0.05));
+    // hoge torens in de verte, aan het eind van de straat
+    for (const [x, w, hh, z, d] of [[-125, 16, 38, -18, 16], [-112, 12, 26, 48, 12], [-140, 20, 22, 44, 18]]) box('facTower', x, 0, z, x + w, hh, z + d);
+  }
+
+
+  // ================= Rechts: einde van de straat =================
+  {
+    // rood-roestbruine kubusvormige nieuwbouw aan het eind van de straat
+    mat.facRust = facade(4, 3, 16, 0x8a3a24, { lit: 0.16, balcony: true });
+    mat.facRed = facade(2, 5, 17, 0x6a1c18, { lit: 0.12 });
+    b.material('facRust', mat.facRust, { tile: 9, castShadow: false });
+    b.material('facRed', mat.facRed, { tile: 16, castShadow: false });
+    const blocks = [[50, -10, 59, 0.2, 9.2], [59.6, -8, 66, 1.5, 7.4], [66.6, -9, 76, -0.5, 10.5]];
+    for (const [x0, z0, x1, z1, h] of blocks) {
+      box('facRust', x0, 0, z0, x1, h, z1);
+      box('roofDark', x0 - 0.1, h, z0 - 0.1, x1 + 0.1, h + 0.3, z1 + 0.1);
+      // ingesneden loggia's: donkere vlakken met witte randen en glazen balustrade
+      for (let y = 3.0; y < h - 1; y += 3.0) for (let x = x0 + 0.8; x < x1 - 2.5; x += 4.2) {
+        box('roofDark', x, y, z1 - 0.02, x + 2.6, y + 2.3, z1 + 0.02);
+        box('white', x - 0.1, y - 0.12, z1, x + 2.7, y, z1 + 0.35);
+        box('glass', x, y, z1 + 0.3, x + 2.6, y + 1.0, z1 + 0.33);
+      }
+    }
+    // hoog smal donkerrood blok dat de straat afsluit
+    box('facRed', 69, 0, 2.5, 74.5, 15.5, 8.8);
+    box('roofDark', 68.9, 15.5, 2.4, 74.6, 15.8, 8.9);
+    box('roofDark', 68.4, 10.5, 2.0, 75.0, 13.5, 2.5);
+    box('glass', 68.5, 10.8, 2.0, 74.9, 13.2, 2.05);
+    // flat loopt door tot de hoek; daar een dichte kopgevel met regenpijp
+    box('metal', 44.55, 0, 0.0, 44.7, 9.5, 0.15);
+    // bouwhekken dwars over de straat, met knipperlichtjes
+    const fence = (xa, za, xb, zb) => {
+      const len = Math.hypot(xb - xa, zb - za), ang = Math.atan2(zb - za, xb - xa);
+      for (let t = 0; t < len - 0.1; t += 2.0) {
+        const cx = xa + Math.cos(ang) * (t + 1), cz = za + Math.sin(ang) * (t + 1);
+        for (const y of [0.45, 0.9]) add('redWhite', new THREE.BoxGeometry(1.9, 0.18, 0.04).rotateY(-ang).translate(cx, y, cz));
+        for (const s of [-0.9, 0.9]) {
+          const px = cx + Math.cos(ang) * s, pz = cz + Math.sin(ang) * s;
+          add('metal', new THREE.CylinderGeometry(0.025, 0.025, 1.0, 5).translate(px, 0.5, pz));
+          add('tire', new THREE.BoxGeometry(0.5, 0.12, 0.25).rotateY(-ang).translate(px, 0.06, pz));
+        }
+        if (Math.floor(t / 2) % 2 === 0) add('redLamp', new THREE.SphereGeometry(0.06, 6, 4).translate(cx, 1.08, cz));
+      }
+      solid(Math.min(xa, xb) - 0.15, Math.min(za, zb) - 0.15, Math.max(xa, xb) + 0.15, Math.max(za, zb) + 0.15);
+    };
+    fence(51, 2.2, 51, L.street[1]);
+    // bouwlamp die de hekken en de gevels aan het eind van de straat aanlicht
+    { const bl = new THREE.PointLight(0xffb070, 18, 24, 1.6); bl.position.set(49.5, 4.5, 4.5); scene.add(bl); add('poleLamp', new THREE.BoxGeometry(0.3, 0.2, 0.2).translate(49.5, 4.5, 4.5)); add('metal', new THREE.CylinderGeometry(0.04, 0.04, 4.4, 6).translate(49.5, 2.2, 4.7)); }
+    fence(54, 1.0, 58, 1.8);
+    fence(58.5, 2.0, 62, 4.5);
+    // waarschuwingsbord "werk in uitvoering" op de bomenstrook
+    {
+      const sx = 46.5, sz = L.street[1] + 0.4;
+      add('metal', new THREE.CylinderGeometry(0.03, 0.03, 2.2, 6).translate(sx, 1.1, sz));
+      const tri = new THREE.CircleGeometry(0.42, 3).rotateZ(Math.PI / 2).rotateY(Math.PI / 2).translate(sx - 0.03, 2.35, sz);
+      add('redLamp', tri);
+      add('white', new THREE.CircleGeometry(0.3, 3).rotateZ(Math.PI / 2).rotateY(Math.PI / 2).translate(sx - 0.05, 2.33, sz));
+      add('roofDark', new THREE.BoxGeometry(0.02, 0.2, 0.08).translate(sx - 0.06, 2.3, sz));
+      colliders.push({ type: 'circle', x: sx, z: sz, r: 0.1 });
+    }
+    // geparkeerde auto's vlak voor de bouwhekken
+    [[47.5, 1], [43.5, 3]].forEach(([cx, ci], i) => {
+      const key = 'carR' + i;
+      b.material(key, new THREE.MeshStandardMaterial({ color: [0x1a1c20, 0x2a3a5a, 0x22303a, 0x3a3e44][ci], roughness: 0.3, metalness: 0.6, envMap: env, envMapIntensity: 0.8 }));
+      const z = L.street[0] + 1.0;
+      box(key, cx - 2.1, 0.3, z - 0.85, cx + 2.1, 0.95, z + 0.85);
+      box(key, cx - 1.1, 0.95, z - 0.75, cx + 1.0, 1.5, z + 0.75);
+      box('glass', cx - 1.0, 1.0, z - 0.76, cx + 0.9, 1.45, z + 0.76);
+      for (const wx of [-1.35, 1.35]) for (const wz of [-0.78, 0.78]) add('tire', new THREE.CylinderGeometry(0.32, 0.32, 0.22, 12).rotateX(Math.PI / 2).translate(cx + wx, 0.32, z + wz));
+      solid(cx - 2.15, z - 0.9, cx + 2.15, z + 0.9);
+    });
+    // zwart-wit paaltje en rood-wit hek bij de vangrail, vlak rechts van de flat
+    {
+      const px = 5.5, pz = L.street[1] + 0.6;
+      for (let k = 0; k < 6; k++) add(k % 2 ? 'white' : 'roofDark', new THREE.CylinderGeometry(0.07, 0.07, 0.3, 8).translate(px, 0.25 + k * 0.3, pz));
+      add('roofDark', new THREE.BoxGeometry(0.22, 0.4, 0.18).translate(px, 2.1, pz));
+      colliders.push({ type: 'circle', x: px, z: pz, r: 0.1 });
+      fence(7.5, L.grass[1] - 0.3, 9.6, L.grass[1] - 0.2);
+      // betonnen kastje met graffiti-vlekken
+      box('concrete', 11.2, 0, L.grass[1] - 0.6, 11.9, 1.4, L.grass[1] - 0.1);
+    }
+    // laag jaren-zestig blok van vier lagen met doorlopende balkons, aan de overkant
+    {
+      const x0 = 22, x1 = 72, z0 = L.far + 16, h = 12;
+      mat.fac60 = facade(6, 4, 18, 0xb8ab94, { lit: 0.14 });
+      b.material('fac60', mat.fac60, { tile: 12, castShadow: false });
+      box('fac60', x0, 0, z0, x1, h, z0 + 11);
+      box('roofDark', x0 - 0.2, h, z0 - 0.2, x1 + 0.2, h + 0.35, z0 + 11.2);
+      for (let y = 3; y < h; y += 3) {
+        box('concrete', x0, y - 0.2, z0 - 1.3, x1, y, z0);
+        box('white', x0, y, z0 - 1.32, x1, y + 0.9, z0 - 1.25);
+        for (let x = x0 + 4; x < x1; x += 4.2) box('concrete', x, y, z0 - 1.3, x + 0.15, y + 2.8, z0);
+      }
+    }
+  }
 
   // ---- grenzen van het speelveld ----
   solid(XL, L.quay - 0.3, BX - BW - 0.2, 200);

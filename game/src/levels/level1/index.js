@@ -284,19 +284,6 @@ export class Level1 {
     BLOCKS.forEach((ox, i) => buildBlock(b, ox, { lit: i === 0 }));
     buildRoof(b, ROW_X0, ROW_X1);
 
-    // Buurgebouw links (modern, iets naar achteren)
-    b.box('brick', -26, 0, -14, -10, 13.5, -1.5);
-    for (let fl = 0; fl < 4; fl++) {
-      for (let x = -24.5; x < -11; x += 2.6) {
-        const y0 = 0.9 + fl * 3.2;
-        const g = new THREE.PlaneGeometry(1.4, 1.8);
-        g.translate(x, y0 + 0.9, -1.48);
-        b.add(fl === 0 ? 'glassCurtain' : 'glass', g);
-        b.box('concrete', x - 0.75, y0 - 0.08, -1.5, x + 0.75, y0, -1.38);
-      }
-    }
-    b.box('wood', -10, 0, -1.6, -8.35, 1.8, -1.5);
-
     // Straat, bomenstrook, weg, kanaal, ophaalbrug, woonboten, overkant
     const colliders = [];
     buildSurroundings(this, b, scene, colliders);
@@ -373,11 +360,11 @@ export class Level1 {
 
     // Botsingen en grens van het speelveld
     colliders.push(
-      { type: 'box', minX: -26, maxX: -10, minZ: -15, maxZ: -1.5 },
-      { type: 'box', minX: -10, maxX: -9.25, minZ: -1.7, maxZ: -1.4 },
-      { type: 'box', minX: -80, maxX: -22, minZ: -20, maxZ: 30 },
-      { type: 'box', minX: 49, maxX: 120, minZ: -20, maxZ: 60 },
-      { type: 'box', minX: ROW_X1 + 1, maxX: 49, minZ: -20, maxZ: 0 },
+      { type: 'box', minX: -90, maxX: -9.25, minZ: -15, maxZ: 0.75 }, // nieuwbouwrij links
+
+      { type: 'box', minX: -90, maxX: -45, minZ: -20, maxZ: 30 },
+      { type: 'box', minX: 51.2, maxX: 120, minZ: -20, maxZ: 60 },
+      { type: 'box', minX: ROW_X1 + 1, maxX: 51.2, minZ: -20, maxZ: 0 },
       { type: 'box', minX: 0.8, maxX: ROW_X1 + 1, minZ: -12, maxZ: 0 }, // gebouw rechts van de portiek
       { type: 'box', minX: -1.05, maxX: -0.8, minZ: 0, maxZ: H.stairZ0 }, // wangen van de trap
       { type: 'box', minX: 0.8, maxX: 1.05, minZ: 0, maxZ: H.stairZ0 },
@@ -694,7 +681,7 @@ export class Level1 {
     if (this.batt <= 0) k = 0.08;
     // binnen weerkaatst alles dichtbij: daar de lamp zachter
     const indoor = this.state === 'inside' && player.pos.z > -8.85;
-    player.flashlight.intensity = player.flashBase * k * (indoor ? 0.6 : 1);
+    player.flashlight.intensity = player.flashBase * k * (indoor ? 0.6 : 1) * (this.ending && ['reveal', 'laugh', 'blink'].includes(this.ending.phase) ? 0.25 : 1);
     if (this.engine.audio) this.engine.audio.setIndoor(indoor);
     if (this._battEl) {
       this._battEl.style.width = `${Math.round(this.batt * 100)}%`;
