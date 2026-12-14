@@ -34,7 +34,7 @@ export class Player {
     fl.target.position.set(0.0, -0.05, -5);
     camera.add(fl.target);
     this.flashlight = fl;
-    this.flashBase = 26;
+    this.flashBase = 17;
     this._sway = new THREE.Vector2();
   }
 

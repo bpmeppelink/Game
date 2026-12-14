@@ -16,6 +16,8 @@ export class Input {
 
     this.joyBase = document.getElementById('joy-base');
     this.joyKnob = document.getElementById('joy-knob');
+    this._hideJoy();
+    window.addEventListener('resize', () => { if (!this._joy) this._hideJoy(); });
 
     el.addEventListener('pointerdown', (e) => this._down(e));
     el.addEventListener('pointermove', (e) => this._moveEv(e));
@@ -73,8 +75,13 @@ export class Input {
     this.joyBase.style.opacity = '1';
     this.joyKnob.style.transform = 'translate(0,0)';
   }
+  // Loopcirkel staat standaard linksonder zichtbaar (op touchscreens); bij aanraken springt hij naar je duim
   _hideJoy() {
-    this.joyBase.style.opacity = '0';
+    const touch = window.matchMedia('(pointer: coarse)').matches;
+    this.joyBase.style.left = `${Math.max(90, window.innerWidth * 0.12)}px`;
+    this.joyBase.style.top = `${window.innerHeight - Math.max(90, window.innerHeight * 0.26)}px`;
+    this.joyKnob.style.transform = 'translate(0,0)';
+    this.joyBase.style.opacity = touch ? '0.55' : '0';
   }
 
   // Geeft de beweging van dit frame terug en reset de kijk-opslag.

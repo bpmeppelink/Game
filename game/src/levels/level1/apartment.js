@@ -143,6 +143,23 @@ function artTex(kind, seed = 1) {
       }
       g.globalAlpha = 0.9; g.strokeStyle = '#141414'; g.lineWidth = 3 + R() * 4;
       g.beginPath(); g.moveTo(R() * w, 0); g.bezierCurveTo(R() * w, h * 0.4, R() * w, h * 0.6, R() * w, h); g.stroke();
+    } else if (kind === 'city') {
+      // blauwe stadsprint: skyline weerspiegeld in water
+      const sky = g.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, '#9ec4e0'); sky.addColorStop(0.55, '#3a6a9a'); sky.addColorStop(1, '#1a2c48');
+      g.fillStyle = sky; g.fillRect(0, 0, w, h);
+      let x = 0;
+      while (x < w) { const bw = 10 + R() * 26, bh = 30 + R() * 90; g.fillStyle = `rgba(20,40,70,${0.7 + R() * 0.3})`; g.fillRect(x, h * 0.58 - bh, bw, bh); g.globalAlpha = 0.35; g.fillRect(x, h * 0.58, bw, bh * 0.6); g.globalAlpha = 1; x += bw + R() * 4; }
+      for (let i = 0; i < 40; i++) { g.fillStyle = 'rgba(255,230,160,0.7)'; g.fillRect(R() * w, h * 0.3 + R() * h * 0.25, 2, 3); }
+    } else if (kind === 'mountain') {
+      // panorama van bergen met sneeuw
+      const sky = g.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, '#5a7a9a'); sky.addColorStop(1, '#d8d0c0');
+      g.fillStyle = sky; g.fillRect(0, 0, w, h);
+      for (const [base, col, amp] of [[0.55, '#4a5a6a', 0.35], [0.7, '#2a3a3a', 0.25], [0.85, '#1a2418', 0.15]]) {
+        g.fillStyle = col; g.beginPath(); g.moveTo(0, h);
+        for (let xx = 0; xx <= w; xx += 8) g.lineTo(xx, h * base - Math.abs(Math.sin(xx * 0.03 + base * 9) + Math.sin(xx * 0.011)) * h * amp * 0.6);
+        g.lineTo(w, h); g.fill();
+        if (base < 0.6) { g.fillStyle = 'rgba(240,240,235,0.8)'; for (let xx = 0; xx <= w; xx += 8) { const y = h * base - Math.abs(Math.sin(xx * 0.03 + base * 9) + Math.sin(xx * 0.011)) * h * amp * 0.6; if (y < h * 0.36) g.fillRect(xx, y, 8, 6); } }
+      }
     } else if (kind === 'balloon') {
       // luchtballon boven een landschap
       const sky = g.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, '#6f9cc4'); sky.addColorStop(1, '#e8d6b0');
@@ -278,6 +295,13 @@ export function buildApartment(level, scene) {
     tv: new THREE.MeshStandardMaterial({ map: artTex('tv', 9), roughness: 0.05, envMap: env, envMapIntensity: 1 }),
     record: new THREE.MeshStandardMaterial({ map: artTex('record', 10), roughness: 0.5 }),
     art1: art('abstract', 0), art2: art('abstract', 1), art3: art('abstract', 2),
+    city1: art('city', 21), city2: art('city', 22), city3: art('city', 23), mountain: art('mountain', 24),
+    ivy: new THREE.MeshStandardMaterial({ color: 0x2a3a1a, roughness: 1, side: THREE.DoubleSide }),
+    underLight: new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffc070, emissiveIntensity: 0.6 }),
+    guitarSunburst: new THREE.MeshStandardMaterial({ color: 0x8a3a10, roughness: 0.25, envMap: env, envMapIntensity: 0.8 }),
+    guitarWhite: new THREE.MeshStandardMaterial({ color: 0xd8d4c8, roughness: 0.2, envMap: env, envMapIntensity: 0.8 }),
+    guitarRed: new THREE.MeshStandardMaterial({ color: 0x6a1410, roughness: 0.25, envMap: env, envMapIntensity: 0.8 }),
+    redTowel: new THREE.MeshStandardMaterial({ color: 0x8a1a18, roughness: 1 }),
     balloon: art('balloon', 3),
     photo1: art('photo', 11), photo2: art('photo', 12), photo3: art('photo', 13),
     stain: new THREE.MeshStandardMaterial({ map: stainTex(4), transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 }),
@@ -290,8 +314,8 @@ export function buildApartment(level, scene) {
 
   const b = new Batch();
   const tiles = { plaster: 2.2, plasterDirty: 2.2, red: 2.2, paintGrey: 2.2, ceiling: 2, floor: 1.6, woodFloor: 1.2, tileFloor: 1.2, kitchenFloor: 1.8, tileWhite: 1.5, tileBeige: 1.2, tileDark: 1.2, wood: 1, woodDark: 1, blackWood: 1.2, marble: 0.8, sheet: 1.2, mattress: 1.4, brick: 1.5, concrete: 2, leather: 0.8, bedspread: 1.6, plaid: 0.8, linen: 1 };
-  const keepUV = new Set(['rug', 'paper', 'art1', 'art2', 'art3', 'balloon', 'photo1', 'photo2', 'photo3', 'books', 'tv', 'record', 'stain']);
-  const noShadow = new Set(['glassFrost', 'glassClear', 'rug', 'paper', 'stain', 'slat', 'blind']);
+  const keepUV = new Set(['city1', 'city2', 'city3', 'mountain', 'rug', 'paper', 'art1', 'art2', 'art3', 'balloon', 'photo1', 'photo2', 'photo3', 'books', 'tv', 'record', 'stain']);
+  const noShadow = new Set(['underLight', 'ivy', 'glassFrost', 'glassClear', 'rug', 'paper', 'stain', 'slat', 'blind']);
   for (const [k, mat] of Object.entries(M)) {
     b.material(k, mat, { tile: tiles[k] || 1, keepUV: keepUV.has(k), castShadow: !noShadow.has(k), receiveShadow: !(k === 'glassClear' || k === 'stain') });
   }
@@ -562,6 +586,9 @@ export function buildApartment(level, scene) {
     // speakers
     for (const x of [-1.25, 1.2]) { lbox('woodDark', m, x - 0.14, 0, 0.05, x + 0.14, 0.95, 0.35); lgeo('blackMetal', m, new THREE.CylinderGeometry(0.08, 0.08, 0.01, 16).rotateX(Math.PI / 2).translate(x, 0.65, 0.355)); lgeo('blackMetal', m, new THREE.CylinderGeometry(0.045, 0.045, 0.01, 12).rotateX(Math.PI / 2).translate(x, 0.85, 0.355)); }
     lsolid(m, -1.4, 0, 1.35, 0.47);
+    // groot berglandschap boven de tv
+    lbox('blackMetal', m, -0.95, 1.6, 0, 0.95, 2.3, 0.03);
+    lbox('mountain', m, -0.92, 1.63, 0.03, 0.92, 2.27, 0.034);
     // platen tegen het dressoir
     for (let i = 0; i < 4; i++) lbox('record', m, -0.7 + i * 0.03, 0, 0.5 + i * 0.01, -0.69 + i * 0.03 + 0.01, 0.31, 0.8 + i * 0.01);
   }
@@ -574,6 +601,13 @@ export function buildApartment(level, scene) {
       lbox('chrome', m, x + (x < 0 ? 0.17 : -0.2), 1.2, 0.05, x + (x < 0 ? 0.2 : -0.17), 1.32, 0.07);
     }
     lbox('woodDark', m, -0.003, 0, 0.03, 0.003, 2.6, 0.035);
+    // hangplant boven op de kast, ranken naar beneden
+    lgeo('pot', m, new THREE.CylinderGeometry(0.13, 0.1, 0.18, 12).translate(-0.3, 2.69, -0.15));
+    for (let i = 0; i < 14; i++) {
+      const len = 0.4 + ((i * 37) % 10) / 10 * 0.9;
+      const g = new THREE.PlaneGeometry(0.09, len); g.translate(0, -len / 2, 0); g.rotateY(i * 0.6);
+      g.translate(-0.45 + (i % 7) * 0.05, 2.72, 0.03 + (i % 3) * 0.03); lgeo('ivy', m, g);
+    }
   }
   // westwand: cognac leren bank met hocker, drie doeken erboven
   {
@@ -589,7 +623,7 @@ export function buildApartment(level, scene) {
     lbox('leather', m, -0.75, 0.1, 1.2, -0.05, 0.42, 1.75);
     lsolid(m, -0.75, 1.2, -0.05, 1.75);
     // doeken
-    const arts = [['art1', -0.95, 0.62, 0.8], ['art2', 0, 0.8, 1.0], ['art3', 0.95, 0.62, 0.8]];
+    const arts = [['city1', -0.85, 0.55, 0.75], ['city2', 0, 0.7, 0.75], ['city3', 0.85, 0.55, 0.75]];
     for (const [k, x, w, h] of arts) { lbox('woodDark', m, x - w / 2, 1.75 - h / 2, 0, x + w / 2, 1.75 + h / 2, 0.035); lbox(k, m, x - w / 2 + 0.01, 1.75 - h / 2 + 0.01, 0.035, x + w / 2 - 0.01, 1.75 + h / 2 - 0.01, 0.04); }
     // staande lamp in de hoek bij het raam
     lgeo('blackMetal', m, new THREE.CylinderGeometry(0.15, 0.17, 0.03, 16).translate(-1.55, 0.015, 0.3));
@@ -635,8 +669,9 @@ export function buildApartment(level, scene) {
     const m = at(-5.95, -0.95, facing(-0.6, -0.8));
     lgeo('blackMetal', m, new THREE.CylinderGeometry(0.28, 0.3, 0.04, 16).translate(0, 0.02, 0));
     lgeo('blackMetal', m, new THREE.CylinderGeometry(0.03, 0.03, 0.3, 8).translate(0, 0.17, 0));
-    lgeo('fabricGrey', m, new THREE.CylinderGeometry(0.4, 0.36, 0.14, 20).translate(0, 0.38, 0));
-    lgeo('fabricGrey', m, new THREE.CylinderGeometry(0.42, 0.4, 0.5, 20, 1, true, Math.PI * 0.55, Math.PI * 0.9).translate(0, 0.65, 0));
+    lgeo('leather', m, new THREE.CylinderGeometry(0.4, 0.36, 0.14, 20).translate(0, 0.38, 0));
+    lgeo('leather', m, new THREE.CylinderGeometry(0.42, 0.4, 0.5, 20, 1, true, Math.PI * 0.55, Math.PI * 0.9).translate(0, 0.65, 0));
+    lgeo('leather', m, new THREE.CylinderGeometry(0.38, 0.38, 0.5, 20, 1, true, Math.PI * 0.55, Math.PI * 0.9).translate(0, 0.65, 0));
     lsolid(m, -0.42, -0.42, 0.42, 0.42);
   }
   // dode kamerplanten bij het raam
@@ -687,7 +722,8 @@ export function buildApartment(level, scene) {
     // hanglamp
     b.add('trim', new THREE.CylinderGeometry(0.1, 0.1, 0.03, 12).translate(tx, C - 0.015, tz));
     b.add('blackMetal', new THREE.CylinderGeometry(0.005, 0.005, 0.8, 4).translate(tx, C - 0.4, tz));
-    b.add('blackMetal', new THREE.CylinderGeometry(0.06, 0.28, 0.22, 18, 1, true).translate(tx, C - 0.9, tz));
+    b.add('glassFrost', new THREE.SphereGeometry(0.24, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2).translate(tx, C - 1.0, tz));
+    b.add('chrome', new THREE.CylinderGeometry(0.05, 0.05, 0.08, 10).translate(tx, C - 0.76, tz));
   }
   // bureau met bureaustoel voor het achterraam
   {
@@ -709,20 +745,65 @@ export function buildApartment(level, scene) {
     // radiator onder het raam
     for (let i = 0; i < 14; i++) box('whitePaint', -7.1 + i * 0.1, F + 0.12, -8.54, -7.07 + i * 0.1, F + 0.62, -8.46);
   }
-  // houten boekenkast bij de deur naar de entree
+  // smalle houten boekenkast bij de deur naar de entree
   {
-    const m = at(-5.38, -6.85, facing(-1, 0));
-    lbox('wood', m, -0.7, 0, 0, -0.67, 2.0, 0.34);
-    lbox('wood', m, 0.67, 0, 0, 0.7, 2.0, 0.34);
-    lbox('wood', m, -0.7, 0, 0, 0.7, 2.0, 0.02);
+    const m = at(-5.38, -6.2, facing(-1, 0));
+    const hw = 0.4;
+    lbox('wood', m, -hw, 0, 0, -hw + 0.03, 2.0, 0.36);
+    lbox('wood', m, hw - 0.03, 0, 0, hw, 2.0, 0.36);
+    lbox('wood', m, -hw, 0, 0, hw, 2.0, 0.02);
+    lbox('wood', m, -hw, 1.97, 0, hw, 2.0, 0.36);
     for (let i = 0; i < 5; i++) {
       const y = 0.05 + i * 0.48;
-      lbox('wood', m, -0.67, y, 0.02, 0.67, y + 0.03, 0.34);
-      if (i < 4) lbox('books', m, -0.66, y + 0.03, 0.04, i === 2 ? 0.2 : 0.66, y + 0.36, 0.3);
+      lbox('wood', m, -hw + 0.03, y, 0.02, hw - 0.03, y + 0.03, 0.36);
+      if (i > 0 && i < 4) lbox('books', m, -hw + 0.04, y + 0.03, 0.04, i === 2 ? 0.05 : hw - 0.04, y + 0.36, 0.3);
     }
-    lsolid(m, -0.7, 0, 0.7, 0.34);
-    // boeken op de grond gevallen
-    for (let i = 0; i < 5; i++) lbox('books', at(-5.9 + i * 0.07, -6.5 - i * 0.11, i * 0.9), -0.1, 0, -0.07, 0.1, 0.035, 0.07);
+    // onderin laatjes
+    for (const y of [0.1, 0.3]) { lbox('wood', m, -hw + 0.05, y, 0.36, hw - 0.05, y + 0.17, 0.37); lbox('chrome', m, -0.05, y + 0.07, 0.37, 0.05, y + 0.09, 0.39); }
+    lsolid(m, -hw, 0, hw, 0.37);
+    for (let i = 0; i < 4; i++) lbox('books', at(-5.75 + i * 0.07, -6.0 - i * 0.12, i * 0.9), -0.1, 0, -0.07, 0.1, 0.035, 0.07);
+  }
+  // drie elektrische gitaren aan de wand, met een wandlampje erboven
+  {
+    const m = at(-5.38, -7.6, facing(-1, 0));
+    const guitar = (x, bodyKey, tilt) => {
+      const g = new THREE.Matrix4().makeTranslation(x, 1.05, 0.06).multiply(new THREE.Matrix4().makeRotationZ(tilt));
+      const mm = m.clone().multiply(g);
+      const s = new THREE.Shape();
+      s.moveTo(0, -0.24); s.bezierCurveTo(0.24, -0.26, 0.2, 0.02, 0.12, 0.06); s.bezierCurveTo(0.18, 0.14, 0.2, 0.26, 0.06, 0.26);
+      s.lineTo(-0.06, 0.26); s.bezierCurveTo(-0.2, 0.26, -0.18, 0.14, -0.12, 0.06); s.bezierCurveTo(-0.2, 0.02, -0.24, -0.26, 0, -0.24);
+      const body = new THREE.ExtrudeGeometry(s, { depth: 0.045, bevelEnabled: true, bevelSize: 0.01, bevelThickness: 0.01, bevelSegments: 1 });
+      lgeo(bodyKey, mm, body);
+      lgeo('blackMetal', mm, new THREE.BoxGeometry(0.1, 0.12, 0.004).translate(0.04, -0.06, 0.058)); // slagplaat
+      lgeo('chrome', mm, new THREE.BoxGeometry(0.09, 0.02, 0.01).translate(0, -0.15, 0.06));
+      lgeo('woodDark', mm, new THREE.BoxGeometry(0.05, 0.5, 0.025).translate(0, 0.5, 0.03)); // hals
+      lgeo('woodDark', mm, new THREE.BoxGeometry(0.07, 0.16, 0.02).translate(0.01, 0.82, 0.03)); // kop
+      for (let k = 0; k < 6; k++) lgeo('chrome', mm, new THREE.CylinderGeometry(0.006, 0.006, 0.03, 4).rotateZ(Math.PI / 2).translate(0.05, 0.76 + k * 0.022, 0.03));
+      lgeo('blackMetal', mm, new THREE.BoxGeometry(0.04, 0.04, 0.06).translate(0, 0.88, -0.02)); // ophanghaak
+    };
+    guitar(-0.55, 'guitarSunburst', 0.05);
+    guitar(0.0, 'guitarWhite', -0.03);
+    guitar(0.55, 'guitarRed', 0.04);
+    lsolid(m, -0.8, 0, 0.8, 0.15);
+    // wandlampje
+    lbox('chrome', m, -0.04, 2.0, 0, 0.04, 2.08, 0.1);
+    lgeo('linen', m, new THREE.CylinderGeometry(0.06, 0.1, 0.14, 12, 1, true).translate(0, 2.12, 0.12));
+  }
+  // resonatorgitaar tegen de rode muur
+  {
+    const m = at(-8.45, -7.9, facing(1, 0)).multiply(new THREE.Matrix4().makeRotationX(-0.25));
+    lgeo('woodDark', m, new THREE.CylinderGeometry(0.2, 0.2, 0.09, 18).rotateX(Math.PI / 2).translate(0, 0.22, 0.12));
+    lgeo('woodDark', m, new THREE.CylinderGeometry(0.16, 0.16, 0.09, 18).rotateX(Math.PI / 2).translate(0, 0.48, 0.12));
+    lgeo('chrome', m, new THREE.CylinderGeometry(0.12, 0.12, 0.01, 18).rotateX(Math.PI / 2).translate(0, 0.24, 0.17));
+    lgeo('woodDark', m, new THREE.BoxGeometry(0.05, 0.55, 0.03).translate(0, 0.86, 0.12));
+    solid(-8.6, -8.15, -8.2, -7.65);
+  }
+  // grote kamerplant in de hoek bij het raam (half verdord)
+  {
+    const x = -5.7, z = -8.2;
+    b.add('pot', new THREE.CylinderGeometry(0.2, 0.15, 0.4, 14).translate(x, F + 0.2, z));
+    for (let i = 0; i < 16; i++) { const g = new THREE.PlaneGeometry(0.16, 0.9); g.translate(0, 0.45, 0); g.rotateZ((i % 2 ? 1 : -1) * (0.2 + (i * 0.31) % 0.7)); g.rotateY(i * 0.83); g.translate(x, F + 0.35 + (i % 4) * 0.2, z); b.add(i % 3 ? 'ivy' : 'leaf', g); }
+    solid(x - 0.25, z - 0.25, x + 0.25, z + 0.25);
   }
   // klein kastje in de eetkamer
   {
@@ -765,6 +846,15 @@ export function buildApartment(level, scene) {
     box('whitePaint', kx1 - 0.35, F + 1.5, -6.7, kx1, F + 2.3, -7.93);
     for (let z = -6.7; z > -7.9; z -= 0.41) box('trim', kx1 - 0.36, F + 1.53, z - 0.39, kx1 - 0.35, F + 2.27, z - 0.02);
     box('tileWhite', kx1 - 0.01, F + 0.9, -6.01, kx1, F + 1.5, -7.93);
+    // lichtstrip onder de bovenkastjes (brandt nog zwak)
+    box('underLight', kx1 - 0.3, F + 1.49, -6.75, kx1 - 0.25, F + 1.5, -7.9);
+    // ophangrail met keukengerei
+    box('chrome', kx1 - 0.04, F + 1.35, -6.9, kx1 - 0.02, F + 1.37, -7.6);
+    for (let i = 0; i < 6; i++) { const z = -6.98 - i * 0.11; box('chrome', kx1 - 0.05, F + 1.08 + (i % 3) * 0.04, z - 0.01, kx1 - 0.04, F + 1.36, z + 0.01); box(i % 2 ? 'blackMetal' : 'chrome', kx1 - 0.06, F + 1.02 + (i % 3) * 0.04, z - 0.03, kx1 - 0.035, F + 1.12 + (i % 3) * 0.04, z + 0.03); }
+    // koffiezetapparaat en voorraadpotten
+    box('blackMetal', kx1 - 0.45, F + 0.9, -7.62, kx1 - 0.15, F + 1.28, -7.86);
+    box('chrome', kx1 - 0.47, F + 1.0, -7.68, kx1 - 0.44, F + 1.12, -7.8);
+    for (let i = 0; i < 3; i++) b.add('glassFrost', new THREE.CylinderGeometry(0.06, 0.06, 0.2 - i * 0.03, 12).translate(-5.1, F + 1.0 - i * 0.015, -6.8 - i * 0.16));
     // afzuigkap boven het fornuis
     box('chrome', kx1 - 0.5, F + 1.65, -6.05, kx1, F + 1.75, -6.6);
     box('chrome', kx1 - 0.25, F + 1.75, -6.2, kx1, C, -6.45);
@@ -776,6 +866,8 @@ export function buildApartment(level, scene) {
     box('whitePaint', kx0, F + 1.5, -6.6, kx0 + 0.33, F + 2.3, -8.0);
     box('tileWhite', kx0, F + 0.9, -6.6, kx0 + 0.01, F + 1.5, -8.0);
     for (let z = -6.62; z > -7.95; z -= 0.46) box('trim', kx0 + 0.42, F + 0.1, z - 0.44, kx0 + 0.43, F + 0.82, z - 0.02);
+    // rood-witte theedoek aan het aanrecht
+    box('redTowel', kx0 + 0.45, F + 0.45, -7.2, kx0 + 0.46, F + 0.85, -7.5);
     // één kastdeurtje hangt open
     { const m = at(kx0 + 0.33, -7.06, 0.9); lbox('whitePaint', m, 0, F + 1.52 - F, 0, 0.018, F + 2.28 - F, -0.44); }
     solid(kx0, -6.6, kx0 + 0.45, -8.0);

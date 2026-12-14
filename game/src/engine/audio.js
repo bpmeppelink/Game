@@ -166,6 +166,20 @@ export class AudioSystem {
     this.buffers = {};
     this._windGain = null;
     this._gustT = 0;
+    // buitengeluid (wind, kraaien) loopt via een eigen kanaal dat binnen gedempt wordt
+    this.outLp = this.ctx.createBiquadFilter(); this.outLp.type = 'lowpass'; this.outLp.frequency.value = 18000;
+    this.outGain = this.ctx.createGain(); this.outGain.gain.value = 1;
+    this.outLp.connect(this.outGain).connect(this.listener.getInput());
+    this.indoor = false;
+  }
+
+  // Binnen: buitengeluid zachter en doffer (alsof het door de muren komt)
+  setIndoor(v) {
+    if (v === this.indoor) return;
+    this.indoor = v;
+    const now = this.ctx.currentTime;
+    this.outGain.gain.setTargetAtTime(v ? 0.3 : 1, now, 0.6);
+    this.outLp.frequency.setTargetAtTime(v ? 650 : 18000, now, 0.6);
   }
 
   async init() {
@@ -196,7 +210,7 @@ export class AudioSystem {
     const g = ctx.createGain(); g.gain.value = 0.35;
     src.connect(lp).connect(g);
     src.connect(bp).connect(whistle).connect(g);
-    g.connect(this.listener.getInput());
+    g.connect(this.outLp);
     src.start();
     this._windGain = g; this._windLp = lp; this._windBp = bp;
   }
@@ -236,7 +250,9 @@ export class AudioSystem {
   crow(position) {
     const list = this.buffers.crows;
     if (!list || !list.length) return;
-    this.oneShot(list[Math.floor(Math.random() * list.length)], position, 0.9, 6, 0.92 + Math.random() * 0.16);
+    const a = this.oneShot(list[Math.floor(Math.random() * list.length)], position, 0.9, 6, 0.92 + Math.random() * 0.16);
+    a.gain.disconnect();
+    a.gain.connect(this.outLp);
   }
 
   // Windvlagen: langzaam wisselend volume en kleur.

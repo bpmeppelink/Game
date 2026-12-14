@@ -5,6 +5,7 @@ import { showMessage, hideMessage, vibrate } from '../../engine/ui.js';
 import { H, buildBlock, buildRoof } from './building.js';
 import { bikeGeometry, treeGeometry, lanternGeometry } from './props.js';
 import { buildApartment } from './apartment.js';
+import { buildSurroundings } from './surroundings.js';
 
 // Level 1 — de flat. Fase 1: de straat bij nacht.
 
@@ -134,7 +135,7 @@ export class Level1 {
   build() {
     const { scene, renderer } = this.engine;
     const r = renderer.renderer;
-    scene.fog = new THREE.FogExp2(0x0b0d12, 0.045);
+    scene.fog = new THREE.FogExp2(0x0b0d12, 0.026);
     scene.background = new THREE.Color(0x0b0d12);
 
     // lucht + omgevingsreflectie voor glas en water
@@ -206,33 +207,13 @@ export class Level1 {
     }
     b.box('wood', -10, 0, -1.6, -8.35, 1.8, -1.5);
 
-    // Straat, stoepen, kademuur, water
-    const XL = -70, XR = 90;
-    b.box('sidewalk', XL, 0, 0, XR, 0.12, 3.0);
-    b.box('concrete', XL, 0, 3.0, XR, 0.14, 3.2);
-    b.box('street', XL, -0.1, 3.2, XR, 0, 11.8);
-    b.box('concrete', XL, 0, 11.8, XR, 0.14, 12.0);
-    b.box('sidewalk', XL, 0, 12.0, XR, 0.12, 14.6);
-    b.box('plinth', XL, -1.6, 14.6, XR, 0.12, 14.9);
-    b.box('plinth', XL, -1.6, 44, XR, 0.12, 46);
-    const water = new THREE.PlaneGeometry(XR - XL, 30);
-    water.rotateX(-Math.PI / 2);
-    water.translate((XL + XR) / 2, -1.15, 29.5);
-    b.add('water', water);
-    // vangrail langs het water
-    for (let x = XL; x < XR; x += 2.5) b.box('metal', x - 0.05, 0.12, 14.3, x + 0.05, 1.0, 14.4);
-    b.box('metal', XL, 0.85, 14.32, XR, 0.98, 14.38);
-    b.box('metal', XL, 0.45, 14.32, XR, 0.55, 14.38);
-
-    // Bolder
-    const bol = new THREE.CylinderGeometry(0.11, 0.13, 0.85, 8);
-    bol.translate(-1.5, 0.12 + 0.42, 12.7);
-    b.add('concrete', bol);
+    // Straat, bomenstrook, weg, kanaal, ophaalbrug, woonboten, overkant
+    const colliders = [];
+    buildSurroundings(this, b, scene, colliders);
 
     this.meshes = b.build(scene);
 
     // Fietsen tegen de gevel
-    const colliders = [];
     const bikes = [bikeGeometry(0), bikeGeometry(1)];
     const frameMats = [0x1a1a1c, 0x2b3240, 0x40261c, 0x2c2c2c, 0x3d3f35].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.5, metalness: 0.4, envMap: env, envMapIntensity: 0.5 }));
     const bikeSpots = [[-7.7, 1.05, 1], [-6.6, 1.08, 0], [-4.9, 0.42, 0], [-2.1, 0.42, 1], [1.8, 0.42, 0], [2.8, 0.45, 1], [5.2, 0.95, 0], [6.4, 0.98, 1], [12.5, 1.05, 0], [13.6, 1.05, 1], [19.7, 0.42, 0], [23.3, 0.95, 1]];
@@ -291,16 +272,6 @@ export class Level1 {
     scene.add(sg);
     colliders.push({ type: 'circle', x: 3.7, z: 2.7, r: 0.08 });
 
-    // Kale bomen aan de overkant
-    [[-14, 1], [-3.5, 2], [8, 3], [19, 4], [30, 5]].forEach(([x, seed]) => {
-      const t = new THREE.Mesh(treeGeometry(seed * 7919), M.bark);
-      t.position.set(x, 0.12, 13.3);
-      t.rotation.y = seed;
-      t.scale.setScalar(1.2);
-      scene.add(t);
-      colliders.push({ type: 'circle', x, z: 13.3, r: 0.3 });
-    });
-
     // Het verlichte appartement (woonkamer achter de erker links op de eerste verdieping)
     this._buildLitRoom(scene);
 
@@ -315,8 +286,8 @@ export class Level1 {
       { type: 'box', minX: -26, maxX: -10, minZ: -15, maxZ: -1.5 },
       { type: 'box', minX: -10, maxX: -9.25, minZ: -1.7, maxZ: -1.4 },
       { type: 'box', minX: -80, maxX: -22, minZ: -20, maxZ: 30 },
-      { type: 'box', minX: 34, maxX: 90, minZ: -20, maxZ: 30 },
-      { type: 'box', minX: -80, maxX: 90, minZ: 14.15, maxZ: 30 },
+      { type: 'box', minX: 49, maxX: 120, minZ: -20, maxZ: 60 },
+      { type: 'box', minX: ROW_X1 + 1, maxX: 49, minZ: -20, maxZ: 0 },
       { type: 'box', minX: 0.8, maxX: ROW_X1 + 1, minZ: -12, maxZ: 0 }, // gebouw rechts van de portiek
       { type: 'box', minX: -1.05, maxX: -0.8, minZ: 0, maxZ: H.stairZ0 }, // wangen van de trap
       { type: 'box', minX: 0.8, maxX: 1.05, minZ: 0, maxZ: H.stairZ0 },
@@ -604,7 +575,10 @@ export class Level1 {
       if (this._flickT < 0) this._flickT += 0; // wacht
     }
     if (this.batt <= 0) k = 0.08;
-    player.flashlight.intensity = player.flashBase * k;
+    // binnen weerkaatst alles dichtbij: daar de lamp zachter
+    const indoor = this.state === 'inside' && player.pos.z > -8.85;
+    player.flashlight.intensity = player.flashBase * k * (indoor ? 0.6 : 1);
+    if (this.engine.audio) this.engine.audio.setIndoor(indoor);
     if (this._battEl) {
       this._battEl.style.width = `${Math.round(this.batt * 100)}%`;
       this._battEl.style.background = this.batt < 0.15 ? '#c0392b' : this.batt < 0.4 ? '#d4a017' : '#cfc6b2';
