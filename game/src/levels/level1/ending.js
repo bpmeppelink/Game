@@ -196,19 +196,19 @@ export class Ending {
     })();
     const duvet = new THREE.MeshStandardMaterial({ map: printTex, roughness: 1, side: THREE.DoubleSide });
     {
-      const dg = new THREE.PlaneGeometry(0.7, W - 0.12, 20, 12);
+      const dg = new THREE.PlaneGeometry(0.32, W - 0.12, 12, 12);
       const p = dg.attributes.position;
-      for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i); p.setZ(i, 0.05 + 0.04 * Math.sin(x * 9 + y * 4) + 0.03 * Math.sin(y * 13) + Math.max(0, x - 0.25) * 0.15); }
+      for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i); p.setZ(i, 0.05 + 0.04 * Math.sin(x * 9 + y * 4) + 0.03 * Math.sin(y * 13) + Math.max(0, x - 0.08) * 0.3); }
       dg.computeVertexNormals();
-      const d = add(dg, duvet); d.rotation.x = -Math.PI / 2; d.position.set(0.22, my + 0.1, 0);
+      const d = add(dg, duvet); d.rotation.x = -Math.PI / 2; d.position.set(0.42, my + 0.1, 0);
     }
     // kussentje aan het hoofdeinde, met rode bies
     add(new THREE.BoxGeometry(0.34, 0.07, 0.42).translate(-0.4, my + 0.145, -0.02), white);
     add(new THREE.BoxGeometry(0.35, 0.02, 0.43).translate(-0.4, my + 0.12, -0.02), new THREE.MeshStandardMaterial({ color: 0xa83224, roughness: 0.8 }));
     // knuffel (schaapje) die tegen de spijlen is gezakt
     const fluff = new THREE.MeshStandardMaterial({ color: 0xc8bca4, roughness: 1 });
-    add(new THREE.SphereGeometry(0.09, 10, 8).scale(1, 0.8, 1).translate(0.05, my + 0.2, -0.2), fluff);
-    add(new THREE.SphereGeometry(0.055, 10, 8).translate(0.0, my + 0.3, -0.24), fluff);
+    add(new THREE.SphereGeometry(0.09, 10, 8).scale(1, 0.8, 1).translate(0.4, my + 0.2, -0.22), fluff);
+    add(new THREE.SphereGeometry(0.055, 10, 8).translate(0.35, my + 0.3, -0.25), fluff);
     // slaapzak aan een hangertje over het kopschot
     {
       const sb = new THREE.CylinderGeometry(0.11, 0.16, 0.6, 12, 4); sb.scale(1, 1, 0.35);
@@ -223,12 +223,41 @@ export class Ending {
     const head = new THREE.Mesh(headGeometry(), this.headMat);
     head.castShadow = true;
     const hp = new THREE.Group();
-    hp.position.set(-0.4, TOP + 0.07, -0.02);
-    hp.rotation.x = -Math.PI / 2 + 0.2;
-    hp.add(head);
+    // kruin naar het hoofdeinde (-x), gezicht omhoog, kin naar het lijfje
+    hp.position.set(-0.4, TOP + 0.07, 0);
+    { const a = 0.2; hp.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, -1), new THREE.Vector3(-Math.cos(a), Math.sin(a), 0), new THREE.Vector3(Math.sin(a), Math.cos(a), 0))); }
+    const tilt = new THREE.Group(); tilt.add(head); hp.add(tilt);
     g.add(hp);
-    this.head = head; this.headPivot = hp;
-    this.headWorld = new THREE.Vector3(CRIB.x - 0.4, F + TOP + 0.07, CRIB.z - 0.02);
+    this.head = head; this.headPivot = hp; this.headTilt = tilt;
+    // babylijfje (zelf gemodelleerd, foto alleen als voorbeeld): rompertje met stipjes, mollige armpjes en beentjes in kikkerhouding
+    {
+      const romperTex = (() => {
+        const c = document.createElement('canvas'); c.width = c.height = 128; const q = c.getContext('2d');
+        q.fillStyle = '#ece6dc'; q.fillRect(0, 0, 128, 128);
+        const cols = ['#e89a7a', '#d8b060', '#c87a8a', '#9ab0c0'];
+        for (let i = 0; i < 90; i++) { q.fillStyle = cols[i % 4]; q.beginPath(); q.arc((i * 37) % 128, (i * 71 + (i % 3) * 9) % 128, 2.2, 0, Math.PI * 2); q.fill(); }
+        for (let i = 0; i < 20; i++) { q.fillStyle = `rgba(110,90,50,${0.06 + (i % 4) * 0.03})`; q.beginPath(); q.arc((i * 53) % 128, (i * 29) % 128, 6 + (i % 5) * 3, 0, Math.PI * 2); q.fill(); }
+        const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 2); return t;
+      })();
+      const romper = new THREE.MeshStandardMaterial({ map: romperTex, roughness: 0.95 });
+      const skin = new THREE.MeshStandardMaterial({ color: 0xd8a890, roughness: 0.7 });
+      const by = my + 0.2;
+      const limb = (r, len, x, y, z, rz, ry, mat) => { const m = add(new THREE.CapsuleGeometry(r, len, 4, 10).rotateZ(Math.PI / 2), mat); m.position.set(x, y, z); m.rotation.set(0, ry, rz); return m; };
+      add(new THREE.SphereGeometry(1, 20, 14).scale(0.17, 0.085, 0.12).translate(-0.12, by, 0), romper); // romp
+      add(new THREE.SphereGeometry(1, 14, 10).scale(0.07, 0.06, 0.11).translate(-0.255, by + 0.005, 0), romper); // schoudertjes/kraag
+      add(new THREE.SphereGeometry(1, 14, 10).scale(0.09, 0.075, 0.1).translate(0.04, by - 0.01, 0), romper); // luier
+      for (const s of [-1, 1]) {
+        // bovenarm (mouw) en onderarm met vuistje, opgetrokken naast het hoofd
+        limb(0.035, 0.08, -0.25, by + 0.02, s * 0.15, 0, s * 0.6, romper);
+        limb(0.03, 0.07, -0.33, by + 0.05, s * 0.19, 0.4, s * 1.2, skin);
+        add(new THREE.SphereGeometry(0.03, 10, 8).translate(-0.38, by + 0.08, s * 0.21), skin);
+        // dijbeen naar buiten en omhoog, onderbeen terug naar binnen, voetje
+        limb(0.045, 0.09, 0.11, by + 0.04, s * 0.12, 0.5, -s * 0.7, skin);
+        limb(0.036, 0.08, 0.2, by + 0.07, s * 0.1, -0.3, s * 0.9, skin);
+        add(new THREE.SphereGeometry(1, 10, 8).scale(0.06, 0.03, 0.035).translate(0.25, by + 0.1, s * 0.04), skin);
+      }
+    }
+    this.headWorld = new THREE.Vector3(CRIB.x - 0.4, F + TOP + 0.07, CRIB.z);
     // zwak lampje zodat je het wiegje vanuit de deur ziet staan
     const light = new THREE.PointLight(0xc8d8ff, 0.5, 2.5, 2);
     light.position.set(0, 1.5, 0.3); g.add(light);
@@ -273,7 +302,7 @@ export class Ending {
     hideMessage();
     player.frozen = true;
     // de camera gaat boven het bedje hangen en zoomt in op het hoofd; meteen klinkt de lach
-    player.turnTo(0, -1.25, 0.9, this.headWorld.x, this.headWorld.z + 0.3);
+    player.turnTo(Math.PI / 2, -1.25, 0.9, this.headWorld.x + 0.3, this.headWorld.z);
     this.fov0 = this.level.engine.camera.fov;
     if (this.cry) { this.cry.stop(); this.cry = null; }
     if (audio && this.laughBuf) audio.oneShot(this.laughBuf, this.headWorld.clone().setY(F + 0.7), 2.4, 2.5, this.recorded ? 1 : 0.92);
@@ -320,7 +349,7 @@ export class Ending {
       const rise = Math.min(1, this.t / 2.5);
       const e = rise * rise * (3 - 2 * rise);
       this.headPivot.position.y = TOP + 0.07 + e * 0.12 + Math.sin(this.t * 22) * 0.006;
-      this.headPivot.rotation.x = -Math.PI / 2 + 0.2 + e * 0.5;
+      this.headTilt.rotation.x = e * 0.5;
       this.head.rotation.z = Math.sin(this.t * 3.1) * 0.18 * e + Math.sin(this.t * 31) * 0.02;
       this.head.rotation.y = Math.sin(this.t * 1.7) * 0.25 * e;
       this.headPivot.scale.setScalar(1 + e * 0.15);

@@ -654,7 +654,7 @@ export class Level1 {
     if (best) {
       best.toggle();
       const pos = best.pivot.position.clone().setY(H.F1 + 1.2);
-      audio.oneShot(audio.buffers.creak, pos, 0.5, 1.5, 1.25 + Math.random() * 0.3);
+      audio.oneShot(audio.buffers.door || audio.buffers.creak, pos, audio.buffers.door ? 1.2 : 0.5, 1.5, audio.buffers.door ? 0.95 + Math.random() * 0.1 : 1.25 + Math.random() * 0.3);
       vibrate(25);
     }
   }
