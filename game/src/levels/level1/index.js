@@ -6,6 +6,7 @@ import { H, buildBlock, buildRoof } from './building.js';
 import { bikeGeometry, treeGeometry, lanternGeometry } from './props.js';
 import { buildApartment } from './apartment.js';
 import { buildSurroundings } from './surroundings.js';
+import { Ending } from './ending.js';
 
 // Level 1 — de flat. Fase 1: de straat bij nacht.
 
@@ -409,6 +410,8 @@ export class Level1 {
     this._buildFrontDoor(scene);
     this.apt = buildApartment(this, scene);
     this.colliderSets.inside.push(...this.apt.colliders);
+    this.ending = new Ending(this, scene);
+    this.colliderSets.inside.push(this.ending.collider);
 
     const player = this.engine.player;
     player.groundAt = (x, z) => {
@@ -592,6 +595,7 @@ export class Level1 {
       let moved = false;
       for (const d of this.apt.doors) moved = d.update(dt) || moved;
       this.apt.update(dt);
+      this.ending.update(dt);
       if (moved || !this._doorInit) { this._doorInit = true; this._refreshDoorColliders(); }
     }
     this._battery(dt);
@@ -640,6 +644,7 @@ export class Level1 {
   }
 
   onTap(x, y) {
+    if (this.ending && this.state === 'inside' && this.ending.onTap()) return;
     const { camera, audio } = this.engine;
     const ray = new THREE.Raycaster();
     ray.setFromCamera(new THREE.Vector2((x / window.innerWidth) * 2 - 1, -(y / window.innerHeight) * 2 + 1), camera);

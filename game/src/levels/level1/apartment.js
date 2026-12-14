@@ -1239,8 +1239,8 @@ export function buildApartment(level, scene) {
     { const m = at(-6.3, -0.4, 0.8).multiply(new THREE.Matrix4().makeRotationZ(Math.PI / 2)); lgeo('pot', m, new THREE.CylinderGeometry(0.12, 0.09, 0.25, 12).translate(0, 0.13, 0)); }
     { const g = new THREE.CircleGeometry(0.35, 10); g.rotateX(-Math.PI / 2); g.scale(1.4, 1, 0.8); g.translate(-6.0, F + 0.006, -0.45); b.add('woodDark', g); }
     // vuilniszakken en dozen in de gang
-    for (const [x, z, sd] of [[-4.6, -4.6, 141], [-4.5, -4.2, 142], [-1.5, -5.5, 143]]) { const g = sheetedGeo(0.45, 0.5, 0.4, sd); g.translate(x, F, z); b.add('blackMetal', g); solid(x - 0.25, z - 0.25, x + 0.25, z + 0.25); }
-    for (const [x, z, r] of [[-2.0, -5.4, 0.3], [-4.6, -5.4, 0.5]]) { const m = at(x, z, r); lbox('wood', m, -0.25, 0, -0.2, 0.25, 0.35, 0.2); lsolid(m, -0.25, -0.2, 0.25, 0.2); }
+    // (tegen de muren, zodat je er langs kunt)
+    for (const [x, z, sd] of [[-4.72, -4.55, 141], [-4.72, -4.15, 142], [-1.2, -5.62, 143]]) { const g = sheetedGeo(0.32, 0.45, 0.3, sd); g.translate(x, F, z); b.add('blackMetal', g); colliders.push({ type: 'circle', x, z, r: 0.17 }); }
   }
 
   const meshes = b.build(scene);
@@ -1280,7 +1280,7 @@ export function buildApartment(level, scene) {
   mk([-4.78, -2.755], [-4.03, -2.755], [0, 1], 0); // slaapkamer voor
   mk([-3.795, -3.73], [-3.795, -3.22], [-1, 0], 0); // kast
   mk([-3.5, -4.83], [-2.9, -4.83], [0, -1], 0, 'glassTop'); // toilet
-  mk([-5.32, -5.7], [-5.32, -5.03], [-1, 0], 0.25); // eetkamer
+  mk([-5.32, -5.7], [-5.32, -5.03], [-1, 0], 1.3); // eetkamer (open: het huilen komt hierachter vandaan)
   mk([-4.7, -5.915], [-4.15, -5.915], [0, -1], 1.3); // keuken (open)
   mk([-2.32, -5.91], [-2.99, -5.91], [0, -1], 0); // slaapkamer achter
   mk([-2.07, -8.715], [-2.83, -8.715], [0, 1], 0, 'glassTop', M.doorPaint, 2.05); // badkamer
