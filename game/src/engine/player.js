@@ -22,7 +22,7 @@ export class Player {
     camera.rotation.order = 'YXZ';
 
     // Zaklampje: smalle, gelige bundel met schaduw. Hangt iets rechtsonder, zoals in een hand.
-    const fl = new THREE.SpotLight(0xffd9a0, 70, 24, 0.3, 0.6, 2);
+    const fl = new THREE.SpotLight(0xffd9a0, 30, 24, 0.34, 0.8, 2);
     fl.castShadow = true;
     fl.shadow.mapSize.set(512, 512);
     fl.shadow.camera.near = 0.2;
@@ -34,7 +34,7 @@ export class Player {
     fl.target.position.set(0.0, -0.05, -5);
     camera.add(fl.target);
     this.flashlight = fl;
-    this.flashBase = 70;
+    this.flashBase = 30;
     this._sway = new THREE.Vector2();
   }
 
@@ -44,11 +44,12 @@ export class Player {
     this._y = this.groundAt(x, z);
   }
 
-  turnTo(yaw, pitch = 0, duration = 1.2) {
+  turnTo(yaw, pitch = 0, duration = 1.2, toX = null, toZ = null) {
     // kortste draairichting
     let d = yaw - this.yaw;
     d = Math.atan2(Math.sin(d), Math.cos(d));
-    this._turn = { fromYaw: this.yaw, toYaw: this.yaw + d, fromPitch: this.pitch, toPitch: pitch, t: 0, dur: duration };
+    this._turn = { fromYaw: this.yaw, toYaw: this.yaw + d, fromPitch: this.pitch, toPitch: pitch, t: 0, dur: duration,
+      fromX: this.pos.x, fromZ: this.pos.z, toX: toX ?? this.pos.x, toZ: toZ ?? this.pos.z };
   }
 
   _collide(p) {
@@ -91,6 +92,13 @@ export class Player {
       const e = k * k * (3 - 2 * k);
       this.yaw = t.fromYaw + (t.toYaw - t.fromYaw) * e;
       this.pitch = t.fromPitch + (t.toPitch - t.fromPitch) * e;
+      const nx = t.fromX + (t.toX - t.fromX) * e, nz = t.fromZ + (t.toZ - t.fromZ) * e;
+      if (nx !== this.pos.x || nz !== this.pos.z) {
+        const dd = Math.hypot(nx - this.pos.x, nz - this.pos.z);
+        this.pos.x = nx; this.pos.z = nz;
+        this._stepDist += dd; this._bob += dd * 4.2;
+        if (this._stepDist > 0.72) { this._stepDist = 0; if (this.onStep) this.onStep(nx, nz); }
+      }
       if (k >= 1) this._turn = null;
     } else {
       this.yaw -= inp.dx * LOOK_SENS;

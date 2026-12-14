@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Batch } from '../../engine/batch.js';
-import { pbr } from '../../engine/textures.js';
+import { pbr, worldUV } from '../../engine/textures.js';
 import { showMessage, hideMessage, vibrate } from '../../engine/ui.js';
 import { H, buildBlock, buildRoof } from './building.js';
 import { bikeGeometry, treeGeometry, lanternGeometry } from './props.js';
@@ -258,21 +258,121 @@ export class Level1 {
 
     // Botsingen en grens van het speelveld
     colliders.push(
-      { type: 'box', minX: ROW_X0 - 0.35, maxX: ROW_X1 + 1, minZ: -12, maxZ: 0 },
-      { type: 'box', minX: -1.05, maxX: 1.05, minZ: 0, maxZ: H.stairZ0 }, // trap (fase 1: nog niet op)
       { type: 'box', minX: -26, maxX: -10, minZ: -15, maxZ: -1.5 },
       { type: 'box', minX: -10, maxX: -8.3, minZ: -1.7, maxZ: -1.4 },
       { type: 'box', minX: -80, maxX: -22, minZ: -20, maxZ: 30 },
       { type: 'box', minX: 34, maxX: 90, minZ: -20, maxZ: 30 },
       { type: 'box', minX: -80, maxX: 90, minZ: 14.15, maxZ: 30 },
+      { type: 'box', minX: 0.8, maxX: ROW_X1 + 1, minZ: -12, maxZ: 0 }, // gebouw rechts van de portiek
+      { type: 'box', minX: -1.05, maxX: -0.8, minZ: 0, maxZ: H.stairZ0 }, // wangen van de trap
+      { type: 'box', minX: 0.8, maxX: 1.05, minZ: 0, maxZ: H.stairZ0 },
+      { type: 'box', minX: -0.8, maxX: 0.8, minZ: -12, maxZ: H.landingZ }, // achterwand overloop
     );
     for (const ox of [0, 16, 32]) colliders.push({ type: 'box', minX: ox + 4.4, maxX: ox + 7.4, minZ: 0, maxZ: 0.55 });
+    this.baseColliders = colliders;
+
+    // Wisselende botsingen per fase van het verhaal
+    const L = ROW_X0 - 0.35;
+    this.colliderSets = {
+      street: [
+        { type: 'box', minX: L, maxX: -0.8, minZ: -12, maxZ: 0 },
+        { type: 'box', minX: -0.8, maxX: 0.8, minZ: -12, maxZ: H.stairZ0 }, // trap nog dicht
+      ],
+      stairs: [
+        { type: 'box', minX: L, maxX: -0.8, minZ: -12, maxZ: 0 },
+      ],
+      inside: [
+        { type: 'box', minX: L, maxX: -0.8, minZ: -12, maxZ: -4.6 },
+        { type: 'box', minX: L, maxX: -0.8, minZ: -2.6, maxZ: 0 },
+        { type: 'box', minX: L, maxX: -4.0, minZ: -4.6, maxZ: -2.6 },
+        { type: 'box', minX: -1.05, maxX: -0.8, minZ: -4.6, maxZ: H.doorZ0 + 0.05 },
+        { type: 'box', minX: -1.05, maxX: -0.8, minZ: H.doorZ1, maxZ: -2.6 },
+      ],
+    };
+    this.setColliders('street');
+
+    // Voordeur van het appartement (op een kier) en een stukje donkere gang erachter
+    this._buildFrontDoor(scene);
 
     const player = this.engine.player;
-    player.colliders = colliders;
-    player.groundAt = (x, z) => ((z < 3.05 || z > 11.95) ? 0.12 : 0);
+    player.groundAt = (x, z) => {
+      if (x > -0.85 && x < 0.85 && z < H.stairZ0) {
+        if (z <= H.stairTopZ) return H.F1;
+        return Math.max(0.12, Math.min(H.F1, ((H.stairZ0 - z) / H.tread) * H.rise));
+      }
+      if (x <= -0.85 && z < 0) return H.F1; // binnen
+      return (z < 3.05 || z > 11.95) ? 0.12 : 0;
+    };
     player.place(-2.5, 9.8, 0.12);
     player.pitch = 0.16;
+  }
+
+  setColliders(name) {
+    this.engine.player.colliders = this.baseColliders.concat(this.colliderSets[name]);
+  }
+
+  _buildFrontDoor(scene) {
+    const { F1, doorZ0, doorZ1, doorH } = H;
+    const W = doorZ1 - doorZ0 - 0.02;
+    const pivot = new THREE.Group();
+    pivot.position.set(-0.84, F1, doorZ0 + 0.01);
+    // houten deur, gevernist, met matglas bovenin (zoals de deuren in de portiek)
+    const woodMat = pbr('fine_grained_wood', this.engine.renderer.renderer, { color: 0xd08850, roughnessMap: null, aoMap: null, roughness: 0.35 });
+    const door = new THREE.Group();
+    const parts = [
+      [0, 0, W, 0.14, 0.05], [0, doorH - 0.12, W, doorH, 0.05], [0, 0, 0.12, doorH, 0.05], [W - 0.12, 0, W, doorH, 0.05], [0.12, 0.98, W - 0.12, 1.1, 0.05],
+      [0.12, 0.14, W - 0.12, 0.98, 0.022], // verdiept paneel
+    ];
+    for (const [z0, y0, z1, y1, th] of parts) {
+      const geo = new THREE.BoxGeometry(th, y1 - y0, z1 - z0);
+      geo.translate(0, (y0 + y1) / 2, (z0 + z1) / 2);
+      worldUV(geo, 0.9);
+      geo.translate(0, -(y0 + y1) / 2, -(z0 + z1) / 2);
+      const m = new THREE.Mesh(geo, woodMat);
+      m.position.set(0, (y0 + y1) / 2, (z0 + z1) / 2);
+      m.castShadow = m.receiveShadow = true;
+      door.add(m);
+    }
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(0.02, doorH - 1.22, W - 0.24), this.M.glassCurtain);
+    glass.position.set(0, 1.1 + (doorH - 1.22) / 2, W / 2);
+    door.add(glass);
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), new THREE.MeshStandardMaterial({ color: 0x8a7040, metalness: 1, roughness: 0.3 }));
+    knob.position.set(0.05, 1.0, W - 0.08);
+    door.add(knob);
+    // brievenbus
+    const slot = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.05, 0.28), new THREE.MeshStandardMaterial({ color: 0x8a7040, metalness: 1, roughness: 0.4 }));
+    slot.position.set(0.025, 0.85, W / 2);
+    door.add(slot);
+    pivot.add(door);
+    pivot.rotation.y = -0.2; // op een kier
+    scene.add(pivot);
+    this.door = pivot;
+    this.doorMeshes = door.children;
+
+    // donkere gang erachter: tweekleurige wand (grijs onder, gebroken wit boven), vuil
+    const c = document.createElement('canvas');
+    c.width = 64; c.height = 256;
+    const g = c.getContext('2d');
+    g.fillStyle = '#8c887e'; g.fillRect(0, 0, 64, 256);
+    g.fillStyle = '#5c5a56'; g.fillRect(0, 150, 64, 106);
+    g.fillStyle = '#3a3936'; g.fillRect(0, 148, 64, 3);
+    for (let i = 0; i < 400; i++) { g.fillStyle = `rgba(40,30,20,${Math.random() * 0.08})`; g.fillRect(Math.random() * 64, Math.random() * 256, 2 + Math.random() * 6, 2 + Math.random() * 20); }
+    const wallTex = new THREE.CanvasTexture(c);
+    wallTex.colorSpace = THREE.SRGBColorSpace;
+    const hall = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.6, 2.0), new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.95, side: THREE.BackSide }));
+    hall.position.set(-2.4, F1 + 1.3, -3.6);
+    hall.receiveShadow = true;
+    scene.add(hall);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 2.0), pbr('laminate_floor_02', this.engine.renderer.renderer, { color: 0x9a8270 }));
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.set(-2.4, F1 + 0.005, -3.6);
+    floor.receiveShadow = true;
+    scene.add(floor);
+    // ergens verderop flikkert licht: een warme gloed aan het eind van de gang
+    const hl = new THREE.PointLight(0xff9a48, 3, 3.5, 2);
+    hl.position.set(-3.7, F1 + 1.9, -2.8);
+    scene.add(hl);
+    this.hallLight = hl;
   }
 
   _buildLitRoom(scene) {
@@ -318,7 +418,7 @@ export class Level1 {
     scene.add(g);
 
     // lichtbron in de kamer + een bundel die door het raam naar buiten valt
-    const pl = new THREE.PointLight(0xff9a48, 6, 7, 2);
+    const pl = new THREE.PointLight(0xff9a48, 6, 3.8, 2);
     pl.position.copy(LIT_WINDOW);
     scene.add(pl);
     const out = new THREE.SpotLight(0xff9a48, 10, 16, 0.5, 0.9, 2);
@@ -346,6 +446,7 @@ export class Level1 {
     const lv = this.flicker.update(dt);
     this.roomLight.intensity = 16 * lv;
     this.outLight.intensity = 22 * lv;
+    if (this.hallLight) this.hallLight.intensity = 1.2 * lv;
     this.shadeMat.emissiveIntensity = 0.05 + 4 * lv;
     if (this.hum) this.hum.setVolume(0.15 + 0.9 * lv);
 
@@ -357,22 +458,68 @@ export class Level1 {
       audio.crow(spots[Math.floor(Math.random() * spots.length)]);
     }
 
-    // aankomst bij de trap: automatisch stoppen
-    if (this.state === 'street') {
-      const p = player.pos;
-      if (p.x > -0.95 && p.x < 0.95 && p.z < H.stairZ0 + 1.1) {
-        this.state = 'atStairs';
-        player.frozen = true;
-        player.turnTo(0, 0.32, 1.4);
-        vibrate(30);
-        setTimeout(() => showMessage('Loop de trap op'), 900);
+    this._story(dt);
+
+  }
+
+  _story(dt) {
+    const { player } = this.engine;
+    const p = player.pos;
+    switch (this.state) {
+      case 'street':
+        // aankomst bij de trap: automatisch stoppen
+        if (p.x > -0.95 && p.x < 0.95 && p.z < H.stairZ0 + 1.1) {
+          this.state = 'atStairs';
+          player.frozen = true;
+          player.turnTo(0, 0.32, 1.4);
+          vibrate(30);
+          this.setColliders('stairs');
+          setTimeout(() => { showMessage('Loop de trap op'); player.frozen = false; }, 1500);
+        }
+        break;
+      case 'atStairs':
+        if (p.z < H.stairZ0 - 0.4) { hideMessage(); this.state = 'climbing'; }
+        else if (p.z > H.stairZ0 + 3) hideMessage();
+        break;
+      case 'climbing':
+        if (p.z < H.stairTopZ - 0.35) {
+          this.state = 'landing';
+          // kijk naar de deur die op een kier staat
+          player.turnTo(Math.PI / 2 - 0.15, -0.08, 1.6, 0.45, -3.55);
+          setTimeout(() => { if (this.state === 'landing') showMessage('Tik op de deur'); }, 1400);
+        }
+        break;
+      case 'opening': {
+        this._doorT += dt;
+        const k = Math.min(1, this._doorT / 2.3);
+        // haperend openzwaaien: eerst een ruk, dan langzaam verder
+        const e = k < 0.15 ? (k / 0.15) * 0.25 : 0.25 + 0.75 * (1 - Math.pow(1 - (k - 0.15) / 0.85, 2.2));
+        this.door.rotation.y = -0.2 - e * 1.3;
+        if (k >= 1) { this.state = 'inside'; }
+        break;
       }
-    } else if (this.state === 'atStairs') {
-      // fase 1 eindigt hier; even later mag je weer rondlopen
-      if (!this._unfreezeAt) this._unfreezeAt = this.time + 3;
-      if (this.time > this._unfreezeAt) { player.frozen = false; }
-      const p = player.pos;
-      if (p.z > H.stairZ0 + 2.2 || Math.abs(p.x) > 1.6) { hideMessage(); this.state = 'street'; this._unfreezeAt = 0; }
+      default:
+        break;
     }
+  }
+
+  onTap(x, y) {
+    if (this.state !== 'landing') return;
+    const { camera } = this.engine;
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2((x / window.innerWidth) * 2 - 1, -(y / window.innerHeight) * 2 + 1), camera);
+    ray.far = 3;
+    if (ray.intersectObjects(this.doorMeshes, false).length) this._openDoor();
+  }
+
+  _openDoor() {
+    const { audio } = this.engine;
+    this.state = 'opening';
+    this._doorT = 0;
+    hideMessage();
+    const pos = new THREE.Vector3(-0.85, H.F1 + 1.2, (H.doorZ0 + H.doorZ1) / 2);
+    audio.oneShot(audio.buffers.creak, pos, 2.2, 2);
+    vibrate([60, 40, 120, 60, 200]);
+    this.setColliders('inside');
   }
 }

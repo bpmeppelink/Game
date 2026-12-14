@@ -41,6 +41,7 @@ async function begin() {
   engine.audio = new AudioSystem(camera, scene);
   await engine.audio.init();
   level.start();
+  input.onTap = (x, y) => level.onTap(x, y);
   startEl.classList.add('hidden');
   running = true;
 }

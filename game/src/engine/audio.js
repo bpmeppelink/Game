@@ -111,6 +111,51 @@ function stepBuffer(sr, hard = 1) {
   });
 }
 
+
+// Krakende, piepende deur: "stick-slip" wrijving (onregelmatige tikjes door houtresonanties) plus een hoge piep.
+function creakBuffer(sr, dur = 2.4) {
+  const len = Math.ceil(dur * sr);
+  const imp = new AudioBuffer({ length: len, sampleRate: sr, numberOfChannels: 1 });
+  const d = imp.getChannelData(0);
+  let t = 0.05;
+  while (t < dur - 0.1) {
+    const k = t / dur;
+    // frequentie van de tikjes zwalkt: traag-snel-traag
+    const f = 35 + 140 * Math.sin(Math.PI * k) * (0.6 + 0.4 * Math.sin(t * 9.3)) + Math.random() * 25;
+    const i = Math.floor(t * sr);
+    const amp = (0.5 + Math.random() * 0.5) * Math.min(1, (dur - t) * 3);
+    for (let j = 0; j < 60 && i + j < len; j++) d[i + j] += amp * Math.exp(-j / 8) * (j % 2 ? -1 : 1);
+    t += 1 / f;
+  }
+  return renderOffline(dur, sr, (ctx) => {
+    const src = ctx.createBufferSource(); src.buffer = imp;
+    const out = ctx.createGain(); out.gain.value = 0.9;
+    [[320, 4, 1.0], [780, 6, 0.8], [1650, 8, 0.6], [2900, 10, 0.3]].forEach(([f, q, g]) => {
+      const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = q;
+      const gg = ctx.createGain(); gg.gain.value = g;
+      src.connect(bp).connect(gg).connect(out);
+    });
+    // piep
+    const sq = ctx.createOscillator(); sq.type = 'triangle';
+    sq.frequency.setValueAtTime(900, 0);
+    sq.frequency.linearRampToValueAtTime(1500, dur * 0.35);
+    sq.frequency.linearRampToValueAtTime(1150, dur * 0.7);
+    sq.frequency.linearRampToValueAtTime(1700, dur);
+    const vib = ctx.createOscillator(); vib.frequency.value = 23; const vg = ctx.createGain(); vg.gain.value = 40;
+    vib.connect(vg).connect(sq.frequency);
+    const sg = ctx.createGain();
+    sg.gain.setValueAtTime(0, 0);
+    sg.gain.linearRampToValueAtTime(0.10, 0.25);
+    sg.gain.setValueAtTime(0.10, dur * 0.3);
+    sg.gain.linearRampToValueAtTime(0.02, dur * 0.45);
+    sg.gain.linearRampToValueAtTime(0.13, dur * 0.75);
+    sg.gain.linearRampToValueAtTime(0, dur);
+    sq.connect(sg).connect(out);
+    out.connect(ctx.destination);
+    src.start(0); sq.start(0); vib.start(0);
+  });
+}
+
 export class AudioSystem {
   constructor(camera, scene) {
     this.listener = new THREE.AudioListener();
@@ -129,6 +174,7 @@ export class AudioSystem {
     const [hum, ...steps] = await Promise.all([humBuffer(sr), stepBuffer(sr), stepBuffer(sr, 0.7), stepBuffer(sr, 1.2), stepBuffer(sr, 0.9)]);
     this.buffers.hum = hum;
     this.buffers.steps = steps;
+    this.buffers.creak = await creakBuffer(sr);
     this.buffers.crows = [];
     for (let i = 0; i < 4; i++) this.buffers.crows.push(await crowCall(sr));
     this._startWind();

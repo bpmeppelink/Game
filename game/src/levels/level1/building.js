@@ -18,6 +18,9 @@ H.rise = H.F1 / H.steps;
 H.tread = 0.235;
 H.stairTopZ = H.stairZ0 - H.steps * H.tread; // ≈ -2.9
 H.landingZ = -4.4;
+H.doorZ0 = -4.25; // voordeur appartement, scharnier aan deze kant
+H.doorZ1 = -3.3;
+H.doorH = 2.1;
 
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -163,7 +166,18 @@ export function buildBlock(batch, ox, { lit = false } = {}) {
   batch.box('concrete', X(0.78), 1.0, -0.02, X(1.08), 1.06, stairZ0 + 0.02);
   batch.box('plinth', X(-1.0), 0, landingZ - 0.2, X(-0.8), F1, 0);
   batch.box('plinth', X(0.8), 0, landingZ - 0.2, X(1.0), F1, 0);
-  batch.box('brick', X(-1.0), F1, landingZ - 0.2, X(-0.8), 5.0, 0);
+  if (lit) {
+    // opening voor de voordeur van het appartement (scharnierende deur wordt los gebouwd)
+    batch.box('brick', X(-1.0), F1, landingZ - 0.2, X(-0.8), 5.0, H.doorZ0);
+    batch.box('brick', X(-1.0), F1, H.doorZ1, X(-0.8), 5.0, 0);
+    batch.box('brick', X(-1.0), F1 + H.doorH + 0.05, H.doorZ0, X(-0.8), 5.0, H.doorZ1);
+    // kozijn
+    batch.box('frame', X(-1.0), F1, H.doorZ0 - 0.06, X(-0.78), F1 + H.doorH + 0.05, H.doorZ0);
+    batch.box('frame', X(-1.0), F1, H.doorZ1, X(-0.78), F1 + H.doorH + 0.05, H.doorZ1 + 0.06);
+    batch.box('frame', X(-1.0), F1 + H.doorH, H.doorZ0 - 0.06, X(-0.78), F1 + H.doorH + 0.07, H.doorZ1 + 0.06);
+  } else {
+    batch.box('brick', X(-1.0), F1, landingZ - 0.2, X(-0.8), 5.0, 0);
+  }
   batch.box('brick', X(0.8), F1, landingZ - 0.2, X(1.0), 5.0, 0);
   batch.box('brick', X(-0.8), 0, landingZ - 0.25, X(0.8), 5.0, landingZ);
   // betonnen luifel boven de portiek
@@ -180,7 +194,7 @@ export function buildBlock(batch, ox, { lit = false } = {}) {
     batch.add('metal', g);
   }
   // deuren op de overloop: links (het appartement), rechts, en achter (trappenhuis)
-  batch.box('wood', X(-0.84), F1, -4.25, X(-0.8), F1 + 2.1, -3.3);
+  if (!lit) batch.box('wood', X(-0.84), F1, -4.25, X(-0.8), F1 + 2.1, -3.3);
   batch.box('wood', X(0.8), F1, -4.25, X(0.84), F1 + 2.1, -3.3);
   batch.box('wood', X(-0.45), F1, landingZ - 0.02, X(0.45), F1 + 2.1, landingZ + 0.03);
 
