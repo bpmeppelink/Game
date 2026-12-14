@@ -234,7 +234,9 @@ export class Ending {
     if (!audio || this._audioReady) return audio;
     this._audioReady = true;
     const sr = audio.sr;
-    [this.cryBuf, this.laughBuf] = await Promise.all([cryBuffer(sr), laughBuffer(sr)]);
+    // opnames van Bas (huilende baby en de lach); valt terug op de zelfgemaakte geluiden
+    const load = (u, synth) => audio.loadBuffer(u).then((b) => { this.recorded = true; return b; }).catch(() => synth(sr));
+    [this.cryBuf, this.laughBuf] = await Promise.all([load('sounds/baby.ogg', cryBuffer), load('sounds/lach.ogg', laughBuffer)]);
     return audio;
   }
 
@@ -293,7 +295,7 @@ export class Ending {
       this.blanket.rotation.x = 0.7 * e;
       if (this.t > 2.3) {
         this.phase = 'laugh'; this.t = 0;
-        if (audio && this.laughBuf) audio.oneShot(this.laughBuf, CRIB.clone().setY(F + 0.7), 2.4, 2.5, 0.92);
+        if (audio && this.laughBuf) audio.oneShot(this.laughBuf, CRIB.clone().setY(F + 0.7), 2.4, 2.5, this.recorded ? 1 : 0.92);
         vibrate([200, 60, 200, 60, 400, 80, 600]);
         this.light.color.set(0xff5030); this.light.intensity = 0.8;
       }
@@ -311,7 +313,7 @@ export class Ending {
       this.light.intensity = 0.6 + Math.random() * 0.6;
       const glitch = this.level.engine.renderer.grainPass;
       if (glitch) glitch.uniforms.uGlitch.value = Math.random() < 0.15 ? 0.5 : 0.05;
-      if (this.t > 4.2) { this.phase = 'blink'; this.t = 0; }
+      if (this.t > 5.0) { this.phase = 'blink'; this.t = 0; }
     }
     if (this.phase === 'blink') {
       // oogleden: steeds langer dicht, steeds korter open, tot alles zwart is
