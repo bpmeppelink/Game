@@ -1,0 +1,209 @@
+import * as THREE from 'three';
+
+// Alle geluiden worden in de browser zelf opgewekt (Web Audio). Geen downloads, geen licenties.
+// Wil je later een opname (CC0) gebruiken, dan kan dat met loadBuffer().
+
+function noise(len, ctx, color = 'white') {
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  let b = 0;
+  for (let i = 0; i < len; i++) {
+    const w = Math.random() * 2 - 1;
+    if (color === 'brown') { b = (b + 0.02 * w) / 1.02; d[i] = b * 3.5; } else d[i] = w;
+  }
+  return buf;
+}
+
+function distCurve(amount) {
+  const n = 1024, c = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const x = (i / n) * 2 - 1; c[i] = ((1 + amount) * x) / (1 + amount * Math.abs(x)); }
+  return c;
+}
+
+async function renderOffline(seconds, sr, build) {
+  const ctx = new OfflineAudioContext(1, Math.ceil(seconds * sr), sr);
+  build(ctx);
+  return ctx.startRendering();
+}
+
+// Eén kraai-kras: hese zaagtand met formanten en ruis, toonhoogte zakt.
+function crowCaw(sr, f0 = 480, dur = 0.38) {
+  return renderOffline(dur + 0.05, sr, (ctx) => {
+    const o = ctx.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(f0 * 0.85, 0);
+    o.frequency.linearRampToValueAtTime(f0, 0.04);
+    o.frequency.exponentialRampToValueAtTime(f0 * 0.62, dur);
+    // ruwheid: snelle amplitudemodulatie
+    const am = ctx.createOscillator(); am.frequency.value = 70 + Math.random() * 25;
+    const amGain = ctx.createGain(); amGain.gain.value = 0.45;
+    const carrier = ctx.createGain(); carrier.gain.value = 0.6;
+    am.connect(amGain).connect(carrier.gain);
+    const ws = ctx.createWaveShaper(); ws.curve = distCurve(12);
+    const n = ctx.createBufferSource(); n.buffer = noise(ctx.length, ctx);
+    const nG = ctx.createGain(); nG.gain.value = 0.25;
+    const f1 = ctx.createBiquadFilter(); f1.type = 'bandpass'; f1.frequency.value = 1250; f1.Q.value = 2.5;
+    const f2 = ctx.createBiquadFilter(); f2.type = 'bandpass'; f2.frequency.value = 2300; f2.Q.value = 3;
+    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 350;
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0, 0);
+    env.gain.linearRampToValueAtTime(1, 0.025);
+    env.gain.setValueAtTime(0.9, dur * 0.6);
+    env.gain.exponentialRampToValueAtTime(0.001, dur);
+    o.connect(ws).connect(carrier);
+    n.connect(nG).connect(carrier);
+    const mix = ctx.createGain(); mix.gain.value = 0.9;
+    carrier.connect(f1).connect(mix);
+    carrier.connect(f2).connect(mix);
+    mix.connect(hp).connect(env).connect(ctx.destination);
+    o.start(0); am.start(0); n.start(0);
+  });
+}
+
+// Reeks van 2-4 krassen, zoals een kraai doet.
+async function crowCall(sr) {
+  const f0 = 420 + Math.random() * 120;
+  const count = 2 + Math.floor(Math.random() * 3);
+  const caws = [];
+  for (let i = 0; i < count; i++) caws.push(await crowCaw(sr, f0 * (0.95 + Math.random() * 0.1), 0.3 + Math.random() * 0.15));
+  const gap = 0.18 + Math.random() * 0.12;
+  const total = caws.reduce((a, c) => a + c.duration + gap, 0);
+  const out = new AudioBuffer({ length: Math.ceil(total * sr), sampleRate: sr, numberOfChannels: 1 });
+  const d = out.getChannelData(0);
+  let off = 0;
+  for (const c of caws) { d.set(c.getChannelData(0), off); off += Math.floor((c.duration + gap) * sr); }
+  return out;
+}
+
+// Zoemen van een oude lamp/trafo: 50 Hz netbrom met boventonen en wat geknetter.
+function humBuffer(sr) {
+  return renderOffline(2.0, sr, (ctx) => {
+    const g = ctx.createGain(); g.gain.value = 0.25;
+    [50, 100, 150, 200, 250].forEach((f, i) => {
+      const o = ctx.createOscillator(); o.type = i === 1 ? 'square' : 'sine'; o.frequency.value = f;
+      const og = ctx.createGain(); og.gain.value = [0.5, 0.18, 0.35, 0.12, 0.08][i];
+      o.connect(og).connect(g); o.start(0);
+    });
+    const n = ctx.createBufferSource(); n.buffer = noise(ctx.length, ctx);
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 3000; bp.Q.value = 0.7;
+    const ng = ctx.createGain(); ng.gain.value = 0.03;
+    n.connect(bp).connect(ng).connect(g); n.start(0);
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1800;
+    g.connect(lp).connect(ctx.destination);
+  });
+}
+
+// Voetstap op klinkers/tegels: korte tik met wat schuren.
+function stepBuffer(sr, hard = 1) {
+  return renderOffline(0.25, sr, (ctx) => {
+    const n = ctx.createBufferSource(); n.buffer = noise(ctx.length, ctx);
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 900 + Math.random() * 700 * hard; bp.Q.value = 1.2;
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0, 0);
+    env.gain.linearRampToValueAtTime(1, 0.004);
+    env.gain.exponentialRampToValueAtTime(0.25, 0.03);
+    env.gain.exponentialRampToValueAtTime(0.001, 0.2);
+    const thump = ctx.createOscillator(); thump.frequency.setValueAtTime(110, 0); thump.frequency.exponentialRampToValueAtTime(50, 0.08);
+    const tg = ctx.createGain(); tg.gain.setValueAtTime(0.6, 0); tg.gain.exponentialRampToValueAtTime(0.001, 0.09);
+    n.connect(bp).connect(env).connect(ctx.destination);
+    thump.connect(tg).connect(ctx.destination);
+    n.start(0); thump.start(0);
+  });
+}
+
+export class AudioSystem {
+  constructor(camera, scene) {
+    this.listener = new THREE.AudioListener();
+    camera.add(this.listener);
+    this.scene = scene;
+    this.ctx = this.listener.context;
+    this.sr = this.ctx.sampleRate;
+    this.buffers = {};
+    this._windGain = null;
+    this._gustT = 0;
+  }
+
+  async init() {
+    if (this.ctx.state !== 'running') await this.ctx.resume();
+    const sr = this.sr;
+    const [hum, ...steps] = await Promise.all([humBuffer(sr), stepBuffer(sr), stepBuffer(sr, 0.7), stepBuffer(sr, 1.2), stepBuffer(sr, 0.9)]);
+    this.buffers.hum = hum;
+    this.buffers.steps = steps;
+    this.buffers.crows = [];
+    for (let i = 0; i < 4; i++) this.buffers.crows.push(await crowCall(sr));
+    this._startWind();
+  }
+
+  async loadBuffer(url) {
+    const res = await fetch(url);
+    return this.ctx.decodeAudioData(await res.arrayBuffer());
+  }
+
+  _startWind() {
+    const ctx = this.ctx;
+    const src = ctx.createBufferSource();
+    src.buffer = noise(ctx.sampleRate * 6, ctx, 'brown');
+    src.loop = true;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 500; lp.Q.value = 0.8;
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 700; bp.Q.value = 6;
+    const whistle = ctx.createGain(); whistle.gain.value = 0.12;
+    const g = ctx.createGain(); g.gain.value = 0.35;
+    src.connect(lp).connect(g);
+    src.connect(bp).connect(whistle).connect(g);
+    g.connect(this.listener.getInput());
+    src.start();
+    this._windGain = g; this._windLp = lp; this._windBp = bp;
+  }
+
+  // Positioneel geluid dat blijft lopen (bijv. zoemende lamp).
+  loop(buffer, position, refDistance = 2, volume = 1) {
+    const a = new THREE.PositionalAudio(this.listener);
+    a.setBuffer(buffer); a.setLoop(true); a.setRefDistance(refDistance); a.setRolloffFactor(1.6); a.setVolume(volume);
+    a.position.copy(position);
+    this.scene.add(a);
+    a.play();
+    return a;
+  }
+
+  // Eenmalig positioneel geluid.
+  oneShot(buffer, position, volume = 1, refDistance = 4, rate = 1) {
+    const a = new THREE.PositionalAudio(this.listener);
+    a.setBuffer(buffer); a.setRefDistance(refDistance); a.setVolume(volume); a.setPlaybackRate(rate);
+    a.position.copy(position);
+    this.scene.add(a);
+    a.play();
+    a.source.onended = () => { this.scene.remove(a); a.disconnect(); };
+    return a;
+  }
+
+  step() {
+    const ctx = this.ctx;
+    const s = ctx.createBufferSource();
+    const list = this.buffers.steps;
+    s.buffer = list[Math.floor(Math.random() * list.length)];
+    s.playbackRate.value = 0.9 + Math.random() * 0.2;
+    const g = ctx.createGain(); g.gain.value = 0.25 + Math.random() * 0.1;
+    s.connect(g).connect(this.listener.getInput());
+    s.start();
+  }
+
+  crow(position) {
+    const list = this.buffers.crows;
+    if (!list || !list.length) return;
+    this.oneShot(list[Math.floor(Math.random() * list.length)], position, 0.9, 6, 0.92 + Math.random() * 0.16);
+  }
+
+  // Windvlagen: langzaam wisselend volume en kleur.
+  update(dt) {
+    if (!this._windGain) return;
+    this._gustT -= dt;
+    if (this._gustT <= 0) {
+      this._gustT = 2 + Math.random() * 5;
+      const now = this.ctx.currentTime;
+      const strength = Math.random();
+      this._windGain.gain.setTargetAtTime(0.18 + strength * 0.45, now, 1.2);
+      this._windLp.frequency.setTargetAtTime(300 + strength * 700, now, 1.5);
+      this._windBp.frequency.setTargetAtTime(500 + Math.random() * 700, now, 2);
+    }
+  }
+}

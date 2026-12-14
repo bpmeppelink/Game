@@ -1,0 +1,378 @@
+import * as THREE from 'three';
+import { Batch } from '../../engine/batch.js';
+import { pbr } from '../../engine/textures.js';
+import { showMessage, hideMessage, vibrate } from '../../engine/ui.js';
+import { H, buildBlock, buildRoof } from './building.js';
+import { bikeGeometry, treeGeometry, lanternGeometry } from './props.js';
+
+// Level 1 — de flat. Fase 1: de straat bij nacht.
+
+const ROW_X0 = -8, ROW_X1 = 40;
+const LIT_WINDOW = new THREE.Vector3(-5.6, 4.3, -0.7);
+
+function skyMaterial() {
+  return new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+    uniforms: {},
+    vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+    fragmentShader: `
+      varying vec3 vDir;
+      void main(){
+        float h = vDir.y;
+        vec3 top = vec3(0.004, 0.006, 0.014);
+        vec3 hor = vec3(0.030, 0.030, 0.040);
+        vec3 glow = vec3(0.055, 0.035, 0.022); // vaag oranje stadslicht laag aan de horizon
+        vec3 c = mix(hor, top, smoothstep(0.0, 0.5, h));
+        c += glow * exp(-max(h, 0.0) * 9.0);
+        // wat wolkstructuur
+        float n = sin(vDir.x * 9.0 + sin(vDir.z * 6.0)) * sin(vDir.z * 7.0 + vDir.x * 3.0);
+        c += vec3(0.006, 0.006, 0.008) * smoothstep(0.2, 1.0, n) * smoothstep(0.05, 0.4, h);
+        if (h < 0.0) c = hor * 0.6;
+        gl_FragColor = vec4(c, 1.0);
+      }`,
+  });
+}
+
+function signTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#c01818'; g.beginPath(); g.arc(64, 64, 62, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#1d3f9c'; g.beginPath(); g.arc(64, 64, 48, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = '#c01818'; g.lineWidth = 12; g.beginPath(); g.moveTo(30, 30); g.lineTo(98, 98); g.stroke();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+function glowTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,200,140,0.9)'); gr.addColorStop(0.3, 'rgba(255,170,100,0.25)'); gr.addColorStop(1, 'rgba(255,150,80,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+}
+
+// Onregelmatig flikkerende lamp: aan met trillinkjes, haperen, soms even helemaal uit.
+class Flicker {
+  constructor() { this.level = 0; this.mode = 'off'; this.t = 1.2; this.target = 0; }
+  update(dt) {
+    this.t -= dt;
+    if (this.t <= 0) {
+      const r = Math.random();
+      if (this.mode === 'on') { this.mode = r < 0.6 ? 'flicker' : 'off'; this.t = this.mode === 'off' ? 0.3 + Math.random() * 2.5 : 0.4 + Math.random() * 1.4; }
+      else if (this.mode === 'off') { this.mode = r < 0.5 ? 'flicker' : 'on'; this.t = 0.8 + Math.random() * 3; }
+      else { this.mode = r < 0.55 ? 'on' : 'off'; this.t = this.mode === 'on' ? 1 + Math.random() * 3.5 : 0.2 + Math.random() * 1.8; }
+    }
+    if (this.mode === 'on') this.target = 0.85 + Math.random() * 0.15;
+    else if (this.mode === 'off') this.target = 0;
+    else if (Math.random() < dt * 14) this.target = Math.random() < 0.5 ? 0.05 : 0.6 + Math.random() * 0.4;
+    // gloeidraad: snel aan, iets trager uit
+    const k = this.target > this.level ? 30 : 12;
+    this.level += (this.target - this.level) * Math.min(1, dt * k);
+    return this.level;
+  }
+}
+
+export class Level1 {
+  constructor(engine) {
+    this.engine = engine; // { renderer, scene, camera, player, audio, input }
+    this.time = 0;
+    this.crowT = 2.5;
+    this.state = 'street';
+  }
+
+  build() {
+    const { scene, renderer } = this.engine;
+    const r = renderer.renderer;
+    scene.fog = new THREE.FogExp2(0x0b0d12, 0.045);
+    scene.background = new THREE.Color(0x0b0d12);
+
+    // lucht + omgevingsreflectie voor glas en water
+    const sky = new THREE.Mesh(new THREE.SphereGeometry(180, 24, 12), skyMaterial());
+    scene.add(sky);
+    const envScene = new THREE.Scene();
+    envScene.add(new THREE.Mesh(new THREE.SphereGeometry(10, 24, 12), skyMaterial()));
+    const glowBlob = new THREE.Mesh(new THREE.SphereGeometry(0.6, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 0.9, 0.5) }));
+    glowBlob.position.set(-3, 4, 6);
+    envScene.add(glowBlob);
+    const pmrem = new THREE.PMREMGenerator(r);
+    const env = pmrem.fromScene(envScene, 0, 0.1, 20).texture;
+    pmrem.dispose();
+
+    // materialen
+    const M = {
+      brick: pbr('red_brick', r, { color: 0xffffff }),
+      plinth: pbr('red_brick_03', r, { color: 0xb8a8a8 }),
+      concrete: pbr('concrete_wall_008', r, { color: 0xa8a49a }),
+      street: pbr('herringbone_brick', r, { color: 0xffc8b8 }),
+      sidewalk: pbr('concrete_pavers', r, { color: 0xc8c4bc }),
+      roof: pbr('grey_roof_tiles', r, { color: 0xb4b4b8 }),
+      frame: new THREE.MeshStandardMaterial({ color: 0xd2cec4, roughness: 0.55 }),
+      wood: new THREE.MeshStandardMaterial({ color: 0x4a2812, roughness: 0.45 }),
+      metal: new THREE.MeshStandardMaterial({ color: 0x3c3e40, roughness: 0.45, metalness: 0.6, envMap: env }),
+      roofDark: new THREE.MeshStandardMaterial({ color: 0x18181a, roughness: 0.8 }),
+      glass: new THREE.MeshStandardMaterial({ color: 0x040506, roughness: 0.05, metalness: 0.1, envMap: env, envMapIntensity: 1.6 }),
+      glassCurtain: new THREE.MeshStandardMaterial({ color: 0x24242a, roughness: 0.4, envMap: env, envMapIntensity: 0.8 }),
+      glassLit: new THREE.MeshStandardMaterial({ color: 0x101010, roughness: 0.05, transparent: true, opacity: 0.28, depthWrite: false, envMap: env, envMapIntensity: 1.2 }),
+      bark: new THREE.MeshStandardMaterial({ color: 0x1a1612, roughness: 1 }),
+      tire: new THREE.MeshStandardMaterial({ color: 0x0c0c0c, roughness: 0.8 }),
+      water: new THREE.MeshStandardMaterial({ color: 0x020304, roughness: 0.12, metalness: 0.0, envMap: env, envMapIntensity: 2.0 }),
+    };
+    this.M = M;
+
+    const b = new Batch();
+    b.material('brick', M.brick, { tile: 1.5 });
+    b.material('plinth', M.plinth, { tile: 1.5 });
+    b.material('concrete', M.concrete, { tile: 2 });
+    b.material('street', M.street, { tile: 2.2, castShadow: false });
+    b.material('sidewalk', M.sidewalk, { tile: 2.0, castShadow: false });
+    b.material('roof', M.roof, { keepUV: true, castShadow: false });
+    b.material('frame', M.frame);
+    b.material('fascia', M.frame);
+    b.material('wood', M.wood);
+    b.material('metal', M.metal);
+    b.material('roofDark', M.roofDark, { castShadow: false });
+    b.material('glass', M.glass, { castShadow: false });
+    b.material('glassCurtain', M.glassCurtain, { castShadow: false });
+    b.material('glassLit', M.glassLit, { castShadow: false, receiveShadow: false });
+    b.material('water', M.water, { castShadow: false, receiveShadow: false });
+
+    // De flat: drie portiekblokken op een rij, het eerste is "ons" blok
+    buildBlock(b, 0, { lit: true });
+    buildBlock(b, 16);
+    buildBlock(b, 32);
+    buildRoof(b, ROW_X0, ROW_X1);
+
+    // Buurgebouw links (modern, iets naar achteren)
+    b.box('brick', -26, 0, -14, -10, 13.5, -1.5);
+    for (let fl = 0; fl < 4; fl++) {
+      for (let x = -24.5; x < -11; x += 2.6) {
+        const y0 = 0.9 + fl * 3.2;
+        const g = new THREE.PlaneGeometry(1.4, 1.8);
+        g.translate(x, y0 + 0.9, -1.48);
+        b.add(fl === 0 ? 'glassCurtain' : 'glass', g);
+        b.box('concrete', x - 0.75, y0 - 0.08, -1.5, x + 0.75, y0, -1.38);
+      }
+    }
+    b.box('wood', -10, 0, -1.6, -8.35, 1.8, -1.5);
+
+    // Straat, stoepen, kademuur, water
+    const XL = -70, XR = 90;
+    b.box('sidewalk', XL, 0, 0, XR, 0.12, 3.0);
+    b.box('concrete', XL, 0, 3.0, XR, 0.14, 3.2);
+    b.box('street', XL, -0.1, 3.2, XR, 0, 11.8);
+    b.box('concrete', XL, 0, 11.8, XR, 0.14, 12.0);
+    b.box('sidewalk', XL, 0, 12.0, XR, 0.12, 14.6);
+    b.box('plinth', XL, -1.6, 14.6, XR, 0.12, 14.9);
+    b.box('plinth', XL, -1.6, 44, XR, 0.12, 46);
+    const water = new THREE.PlaneGeometry(XR - XL, 30);
+    water.rotateX(-Math.PI / 2);
+    water.translate((XL + XR) / 2, -1.15, 29.5);
+    b.add('water', water);
+    // vangrail langs het water
+    for (let x = XL; x < XR; x += 2.5) b.box('metal', x - 0.05, 0.12, 14.3, x + 0.05, 1.0, 14.4);
+    b.box('metal', XL, 0.85, 14.32, XR, 0.98, 14.38);
+    b.box('metal', XL, 0.45, 14.32, XR, 0.55, 14.38);
+
+    // Bolder
+    const bol = new THREE.CylinderGeometry(0.11, 0.13, 0.85, 8);
+    bol.translate(-1.5, 0.12 + 0.42, 12.7);
+    b.add('concrete', bol);
+
+    this.meshes = b.build(scene);
+
+    // Fietsen tegen de gevel
+    const colliders = [];
+    const bikes = [bikeGeometry(0), bikeGeometry(1)];
+    const frameMats = [0x1a1a1c, 0x2b3240, 0x40261c, 0x2c2c2c, 0x3d3f35].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.5, metalness: 0.4, envMap: env, envMapIntensity: 0.5 }));
+    const bikeSpots = [[-6.9, 0.42, 1], [-5.0, 0.45, 0], [-2.1, 0.42, 1], [1.8, 0.42, 0], [2.8, 0.45, 1], [5.2, 0.95, 0], [6.4, 0.98, 1], [11.3, 0.42, 0], [12.4, 0.45, 1], [17.9, 0.42, 0], [21.4, 0.95, 1]];
+    bikeSpots.forEach(([x, z, flip], i) => {
+      const v = bikes[i % 2];
+      const grp = new THREE.Group();
+      const fm = new THREE.Mesh(v.frame, frameMats[i % frameMats.length]);
+      const tm = new THREE.Mesh(v.tires, M.tire);
+      fm.castShadow = tm.castShadow = true;
+      grp.add(fm, tm);
+      grp.position.set(x, 0.12, z);
+      grp.rotation.set(-0.13, flip ? Math.PI : 0, 0, 'YXZ');
+      // stuur iets gedraaid voor realisme
+      scene.add(grp);
+      colliders.push({ type: 'box', minX: x - 0.95, maxX: x + 0.95, minZ: z - 0.3, maxZ: z + 0.3 });
+    });
+
+    // Lantaarnpaal
+    const lg = lanternGeometry();
+    const LX = -6.3, LZ = 2.6;
+    const lan = new THREE.Group();
+    const pole = new THREE.Mesh(lg.pole, M.metal);
+    pole.castShadow = true;
+    const lampMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.4, 0.7) });
+    lan.add(pole, new THREE.Mesh(lg.lamp, lampMat));
+    lan.position.set(LX, 0.12, LZ);
+    lan.rotation.y = -Math.PI / 2;
+    scene.add(lan);
+    colliders.push({ type: 'circle', x: LX, z: LZ, r: 0.12 });
+    const ls = new THREE.SpotLight(0xffae66, 160, 18, 1.05, 0.8, 2);
+    ls.position.set(LX, 6.0, LZ + 0.2);
+    ls.target.position.set(LX, 0, LZ + 1.2);
+    scene.add(ls, ls.target);
+    this.lanternLight = ls;
+    const glowTex = glowTexture();
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffb070, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+    halo.position.set(LX, 6.0, LZ + 0.2);
+    halo.scale.set(2.2, 2.2, 1);
+    scene.add(halo);
+
+    // Verkeersbord
+    const sg = new THREE.Group();
+    const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.6, 6), M.metal);
+    sp.position.y = 1.3;
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(0.3, 20), new THREE.MeshStandardMaterial({ map: signTexture(), roughness: 0.6 }));
+    disc.position.set(0, 2.35, 0.04);
+    sg.add(sp, disc);
+    sg.position.set(3.7, 0.12, 2.7);
+    scene.add(sg);
+    colliders.push({ type: 'circle', x: 3.7, z: 2.7, r: 0.08 });
+
+    // Kale bomen aan de overkant
+    [[-14, 1], [-3.5, 2], [8, 3], [19, 4], [30, 5]].forEach(([x, seed]) => {
+      const t = new THREE.Mesh(treeGeometry(seed * 7919), M.bark);
+      t.position.set(x, 0.12, 13.3);
+      t.rotation.y = seed;
+      t.scale.setScalar(1.2);
+      scene.add(t);
+      colliders.push({ type: 'circle', x, z: 13.3, r: 0.3 });
+    });
+
+    // Het verlichte appartement (woonkamer achter de erker links op de eerste verdieping)
+    this._buildLitRoom(scene);
+
+    // Licht: zwak maanlicht/stadsgloed
+    scene.add(new THREE.HemisphereLight(0x33435e, 0x0b0907, 1.0));
+    const moon = new THREE.DirectionalLight(0x8a9cc8, 1.1);
+    moon.position.set(-20, 30, 25);
+    scene.add(moon);
+
+    // Botsingen en grens van het speelveld
+    colliders.push(
+      { type: 'box', minX: ROW_X0 - 0.35, maxX: ROW_X1 + 1, minZ: -12, maxZ: 0 },
+      { type: 'box', minX: -1.05, maxX: 1.05, minZ: 0, maxZ: H.stairZ0 }, // trap (fase 1: nog niet op)
+      { type: 'box', minX: -26, maxX: -10, minZ: -15, maxZ: -1.5 },
+      { type: 'box', minX: -10, maxX: -8.3, minZ: -1.7, maxZ: -1.4 },
+      { type: 'box', minX: -80, maxX: -22, minZ: -20, maxZ: 30 },
+      { type: 'box', minX: 34, maxX: 90, minZ: -20, maxZ: 30 },
+      { type: 'box', minX: -80, maxX: 90, minZ: 14.15, maxZ: 30 },
+    );
+    for (const ox of [0, 16, 32]) colliders.push({ type: 'box', minX: ox + 4.4, maxX: ox + 7.4, minZ: 0, maxZ: 0.55 });
+
+    const player = this.engine.player;
+    player.colliders = colliders;
+    player.groundAt = (x, z) => ((z < 3.05 || z > 11.95) ? 0.12 : 0);
+    player.place(-2.5, 9.8, 0.12);
+    player.pitch = 0.16;
+  }
+
+  _buildLitRoom(scene) {
+    const M = this.M;
+    const g = new THREE.Group();
+    const x0 = -7.6, x1 = -0.95, y0 = H.F1, y1 = 5.65, z0 = -5.2, z1 = -0.34;
+    const roomMat = new THREE.MeshStandardMaterial({ color: 0x6e5a48, roughness: 0.95, side: THREE.BackSide });
+    const room = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), roomMat);
+    room.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+    g.add(room);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0 + 0.9), new THREE.MeshStandardMaterial({ color: 0x5a3c22, roughness: 0.7 }));
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.set((x0 + x1) / 2, y0 + 0.16, (z0 + z1 + 0.9) / 2);
+    g.add(floor);
+    // staande lamp bij het raam
+    const lampPole = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 1.4, 6), M.metal);
+    lampPole.position.set(-6.4, y0 + 0.86, -0.8);
+    const shadeMat = new THREE.MeshStandardMaterial({ color: 0x3a2a18, emissive: 0xffa040, emissiveIntensity: 1, side: THREE.DoubleSide });
+    const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, 0.28, 12, 1, true), shadeMat);
+    shade.position.set(-6.4, y0 + 1.6, -0.8);
+    g.add(lampPole, shade);
+    this.shadeMat = shadeMat;
+    // stoel onder een laken
+    const sheetMat = new THREE.MeshStandardMaterial({ color: 0x9a948a, roughness: 1 });
+    const chair = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.8, 3, 3, 3), sheetMat);
+    const p = chair.geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + (Math.random() - 0.5) * 0.06 + (p.getY(i) > 0 ? -Math.abs(p.getX(i)) * 0.2 : 0));
+    chair.geometry.computeVertexNormals();
+    chair.position.set(-4.3, y0 + 0.6, -2.0);
+    chair.rotation.y = 0.5;
+    g.add(chair);
+    // gordijnen aan de zijkanten van de erker (zware stof)
+    const curtainMat = new THREE.MeshStandardMaterial({ color: 0x3a1410, roughness: 1, side: THREE.DoubleSide });
+    for (const cx of [-7.15, -4.05]) {
+      const cg = new THREE.PlaneGeometry(0.5, 2.6, 8, 1);
+      const cp = cg.attributes.position;
+      for (let i = 0; i < cp.count; i++) cp.setZ(i, Math.sin(cp.getX(i) * 40) * 0.04);
+      cg.computeVertexNormals();
+      const c = new THREE.Mesh(cg, curtainMat);
+      c.position.set(cx + (cx < -5 ? 0.28 : -0.28), y0 + 1.45, -0.42);
+      g.add(c);
+    }
+    scene.add(g);
+
+    // lichtbron in de kamer + een bundel die door het raam naar buiten valt
+    const pl = new THREE.PointLight(0xff9a48, 6, 7, 2);
+    pl.position.copy(LIT_WINDOW);
+    scene.add(pl);
+    const out = new THREE.SpotLight(0xff9a48, 10, 16, 0.5, 0.9, 2);
+    out.position.set(-5.6, 5.0, 0.75);
+    out.target.position.set(-5.4, 0, 9);
+    scene.add(out, out.target);
+    this.roomLight = pl;
+    this.outLight = out;
+    this.flicker = new Flicker();
+  }
+
+  start() {
+    const { audio } = this.engine;
+    // zoemende lamp
+    this.hum = audio.loop(audio.buffers.hum, LIT_WINDOW, 1.5, 0);
+    showMessage('Linkerduim: lopen\nRechterduim: rondkijken', 6);
+    this.engine.player.onStep = () => audio.step();
+  }
+
+  update(dt) {
+    this.time += dt;
+    const { player, audio } = this.engine;
+
+    // flikkerend raam
+    const lv = this.flicker.update(dt);
+    this.roomLight.intensity = 16 * lv;
+    this.outLight.intensity = 22 * lv;
+    this.shadeMat.emissiveIntensity = 0.05 + 4 * lv;
+    if (this.hum) this.hum.setVolume(0.15 + 0.9 * lv);
+
+    // kraaien, op willekeurige plekken op het dak of in de bomen
+    this.crowT -= dt;
+    if (audio && this.crowT <= 0) {
+      this.crowT = 6 + Math.random() * 10;
+      const spots = [new THREE.Vector3(-4 + Math.random() * 20, 12.8, -4.5), new THREE.Vector3(-3.5, 7, 13.3), new THREE.Vector3(8, 7, 13.3), new THREE.Vector3(-14, 7, 13.3)];
+      audio.crow(spots[Math.floor(Math.random() * spots.length)]);
+    }
+
+    // aankomst bij de trap: automatisch stoppen
+    if (this.state === 'street') {
+      const p = player.pos;
+      if (p.x > -0.95 && p.x < 0.95 && p.z < H.stairZ0 + 1.1) {
+        this.state = 'atStairs';
+        player.frozen = true;
+        player.turnTo(0, 0.32, 1.4);
+        vibrate(30);
+        setTimeout(() => showMessage('Loop de trap op'), 900);
+      }
+    } else if (this.state === 'atStairs') {
+      // fase 1 eindigt hier; even later mag je weer rondlopen
+      if (!this._unfreezeAt) this._unfreezeAt = this.time + 3;
+      if (this.time > this._unfreezeAt) { player.frozen = false; }
+      const p = player.pos;
+      if (p.z > H.stairZ0 + 2.2 || Math.abs(p.x) > 1.6) { hideMessage(); this.state = 'street'; this._unfreezeAt = 0; }
+    }
+  }
+}
