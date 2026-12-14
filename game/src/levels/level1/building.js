@@ -7,7 +7,7 @@ export const H = {
   F1: 2.75, // vloer eerste verdieping
   EAVE: 8.6, // dakgoot
   RIDGE: 12.9,
-  DEPTH: 9.6,
+  DEPTH: 8.9,
   WALL: 0.35,
   sill1: 3.55, head1: 5.25,
   sill2: 6.45, head2: 8.1,
@@ -17,9 +17,13 @@ export const H = {
 H.rise = H.F1 / H.steps;
 H.tread = 0.25;
 H.stairTopZ = H.stairZ0 - H.steps * H.tread; // ≈ -2.9
-H.landingZ = -6.2;
-H.doorZ0 = -5.95; // voordeur appartement, scharnier aan deze kant
-H.doorZ1 = -5.0;
+H.landingZ = -5.6;
+H.doorZ0 = -5.2; // voordeur appartement, scharnier aan deze kant
+H.doorZ1 = -4.3;
+H.BLOCK = 17.9; // breedte van één portiekblok
+H.HALF = 8.95;
+// uitstekende woonkamer (risaliet) met schuine hoek, zoals op de plattegrond
+H.RIS = { x0: -8.95, x1: -5.4, front: 0.64, cx: -6.05, win0: -8.25, win1: -6.2 };
 H.doorH = 2.1;
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -107,30 +111,48 @@ function bay(batch, c, y0, y1, bands, w = 3.0, p = 0.5, glassFor = () => 'glass'
   prism(batch, 'concrete', [[A[0] - 0.05, 0], [B[0] - 0.04, p + 0.06], [C[0] + 0.04, p + 0.06], [D[0] + 0.05, 0]], y1, y1 + 0.08);
 }
 
+// Uitstekend deel met een schuine hoek rechts: voorraam + raam in de schuine hoek, per verdieping.
+function risalit(batch, X, y0, y1, bands, key, glassFor) {
+  const R = H.RIS;
+  const A = [X(R.x0), 0], B = [X(R.x0), R.front], Cc = [X(R.cx), R.front], D = [X(R.x1), 0];
+  const poly = [A, B, Cc, D];
+  let y = y0;
+  bands.forEach(([s, h], i) => {
+    prism(batch, key, poly, y, s);
+    // pijler links van het voorraam
+    prism(batch, key, [A, B, [X(R.win0), R.front], [X(R.win0), 0]], s, h);
+    const g = glassFor(i);
+    windowOnSegment(batch, [X(R.win0), R.front], Cc, s, h, { inset: 0.08, glass: g, mullions: [0.33, 0.66] });
+    windowOnSegment(batch, Cc, D, s, h, { inset: 0.08, glass: g, transom: false });
+    prism(batch, 'concrete', [[X(R.win0), R.front - 0.1], [X(R.win0), R.front + 0.05], [Cc[0] + 0.02, R.front + 0.05], [D[0] + 0.04, -0.02], [D[0] - 0.08, -0.02]], s - 0.05, s);
+    y = h;
+  });
+  prism(batch, key, poly, y, y1);
+}
+
 // Eén portiekblok van 16 m breed, midden op ox.
 export function buildBlock(batch, ox, { lit = false } = {}) {
   const X = (x) => ox + x;
   const { F1, EAVE, sill1, head1, sill2, head2 } = H;
   const bandsUpper = [[sill1, head1], [sill2, head2]];
 
+  const R = H.RIS, HB = H.HALF;
   // Plint (donkere steen), links en rechts van de trap
-  wall(batch, 'plinth', X(-8), X(-0.8), 0, F1, [
-    [X(-7.1), X(-4.4), 0.8, 2.35],
-    [X(-3.6), X(-2.7), 0.05, 2.3],
+  wall(batch, 'plinth', X(R.x1), X(-0.8), 0, F1, [
+    [X(-4.6), X(-3.7), 0.05, 2.3],
     [X(-2.3), X(-1.4), 1.2, 2.2],
   ]);
-  wall(batch, 'plinth', X(0.8), X(8), 0, F1, [
+  wall(batch, 'plinth', X(0.8), X(HB), 0, F1, [
     [X(1.4), X(3.0), 0.8, 2.35],
     [X(3.3), X(4.15), 0.05, 2.3],
     [X(4.4), X(7.4), 0.3, 2.6],
   ]);
   // Bovenbouw (rode baksteen)
-  wall(batch, 'brick', X(-8), X(-0.8), F1, EAVE, [
-    [X(-7.1), X(-4.1), 2.9, 8.4],
-    [X(-3.0), X(-1.6), sill1, head1],
-    [X(-3.0), X(-1.6), sill2, head2],
+  wall(batch, 'brick', X(R.x1), X(-0.8), F1, EAVE, [
+    [X(-3.3), X(-1.9), sill1, head1],
+    [X(-3.3), X(-1.9), sill2, head2],
   ]);
-  wall(batch, 'brick', X(0.8), X(8), F1, EAVE, [
+  wall(batch, 'brick', X(0.8), X(HB), F1, EAVE, [
     [X(1.6), X(3.0), sill1, head1],
     [X(1.6), X(3.0), sill2, head2],
     [X(4.4), X(7.4), 2.9, 8.4],
@@ -138,25 +160,26 @@ export function buildBlock(batch, ox, { lit = false } = {}) {
   wall(batch, 'brick', X(-0.8), X(0.8), 5.0, EAVE, [[X(-0.5), X(0.5), 5.6, 8.2]]);
 
   // Lichte band tussen plint en bovenbouw
-  batch.box('concrete', X(-8), F1, -0.02, X(-0.8), F1 + 0.16, 0.05);
-  batch.box('concrete', X(0.8), F1, -0.02, X(8), F1 + 0.16, 0.05);
+  batch.box('concrete', X(R.x1), F1, -0.02, X(-0.8), F1 + 0.16, 0.05);
+  batch.box('concrete', X(0.8), F1, -0.02, X(HB), F1 + 0.16, 0.05);
 
   // Ramen
-  flatWindow(batch, X(-7.1), X(-4.4), 0.8, 2.35, { mullions: [0.33, 0.66], glass: 'glassCurtain' });
   flatWindow(batch, X(-2.3), X(-1.4), 1.2, 2.2, { transom: false });
   flatWindow(batch, X(1.4), X(3.0), 0.8, 2.35, { mullions: [0.5] });
-  flatWindow(batch, X(-3.0), X(-1.6), sill1, head1, { mullions: [0.5], glass: ox === 0 ? 'glass' : 'glassCurtain' });
-  flatWindow(batch, X(-3.0), X(-1.6), sill2, head2, { mullions: [0.5] });
+  flatWindow(batch, X(-3.3), X(-1.9), sill1, head1, { mullions: [0.5], glass: ox === 0 ? 'glass' : 'glassCurtain' });
+  flatWindow(batch, X(-3.3), X(-1.9), sill2, head2, { mullions: [0.5] });
   flatWindow(batch, X(1.6), X(3.0), sill1, head1, { mullions: [0.5], glass: 'glassCurtain' });
   flatWindow(batch, X(1.6), X(3.0), sill2, head2, { mullions: [0.5] });
   windowOnSegment(batch, [X(-0.5), 0], [X(0.5), 0], 5.6, 8.2, { mullions: [0.5], inset: 0.12 }); // trappenhuis
 
-  // Erkers
-  bay(batch, X(-5.6), F1 + 0.15, EAVE - 0.2, bandsUpper, 3.0, 0.5, (i) => (lit && i === 0 ? 'glassLit' : i === 1 ? 'glassCurtain' : 'glass'));
+  // Uitstekende woonkamer links (alle verdiepingen) en erker rechts
+  risalit(batch, X, 0, F1, [[0.8, 2.35]], 'plinth', () => 'glassCurtain');
+  batch.box('concrete', X(R.x0) - 0.02, F1, -0.02, X(R.cx), F1 + 0.16, R.front + 0.05);
+  risalit(batch, X, F1 + 0.16, EAVE - 0.05, bandsUpper, 'brick', (i) => (lit && i === 0 ? 'glassLit' : i === 1 ? 'glassCurtain' : 'glass'));
   bay(batch, X(5.9), 0.12, EAVE - 0.2, [[0.75, 2.35], ...bandsUpper], 3.0, 0.5, (i) => (i === 1 ? 'glassCurtain' : 'glass'));
 
   // Voordeuren beneden (hout) met bovenlicht
-  for (const [a, b] of [[-3.6, -2.7], [3.3, 4.15]]) {
+  for (const [a, b] of [[-4.6, -3.7], [3.3, 4.15]]) {
     batch.box('wood', X(a), 0.05, -0.2, X(b), 2.05, -0.14);
     batch.box('frame', X(a), 2.05, -0.2, X(b), 2.1, -0.12);
     windowOnSegment(batch, [X(a), 0], [X(b), 0], 2.1, 2.3, { inset: 0.12, transom: false });
@@ -210,7 +233,7 @@ export function buildBlock(batch, ox, { lit = false } = {}) {
   batch.box('wood', X(-0.45), F1, landingZ - 0.02, X(0.45), F1 + 2.1, landingZ + 0.03);
 
   // Regenpijpen
-  for (const px of [-7.8, -1.15, 1.15, 7.8]) {
+  for (const px of [-5.25, -1.15, 1.15, 8.8]) {
     const g = new THREE.CylinderGeometry(0.045, 0.045, EAVE, 6);
     g.translate(X(px), EAVE / 2, 0.08);
     batch.add('metal', g);
@@ -220,7 +243,7 @@ export function buildBlock(batch, ox, { lit = false } = {}) {
 // Dak met dakramen over de hele rij, met een schild (schuin vlak) aan de linkerkant.
 export function buildRoof(batch, x0, x1) {
   const { EAVE, RIDGE, DEPTH } = H;
-  const zf = 0.5, zr = -DEPTH / 2, zb = -DEPTH - 0.4;
+  const zf = 0.9, zr = -DEPTH / 2, zb = -DEPTH - 0.4;
   const hip = zf - zr; // schild even diep als de helling
   const slope = Math.hypot(RIDGE - EAVE, zf - zr);
   const T = 1.4; // meters per textuurherhaling

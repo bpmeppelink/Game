@@ -43,12 +43,16 @@ async function begin() {
   level.start();
   input.onTap = (x, y) => level.onTap(x, y);
   startEl.classList.add('hidden');
+  document.getElementById('cam').classList.add('on');
   running = true;
 }
 startEl.addEventListener('click', begin);
 
 const clock = { t: 0 };
 let last = performance.now();
+// tijdcode van de "camcorder" (begint bij het indrukken van start)
+const tcEl = document.getElementById('tc');
+let recT = 0, lastTc = '';
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000);
@@ -59,6 +63,9 @@ function frame(now) {
     player.update(dt, inp);
     level.update(dt);
     engine.audio.update(dt);
+    recT += dt;
+    const s = Math.floor(recT), tc = `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+    if (tc !== lastTc) { tcEl.textContent = tc; lastTc = tc; }
   } else {
     // achter het startscherm al het tafereel tonen
     player.update(dt, { mx: 0, my: 0, dx: 0, dy: 0 });

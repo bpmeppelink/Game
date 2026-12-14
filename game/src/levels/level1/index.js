@@ -8,8 +8,9 @@ import { buildApartment } from './apartment.js';
 
 // Level 1 — de flat. Fase 1: de straat bij nacht.
 
-const ROW_X0 = -8, ROW_X1 = 40;
-const LIT_WINDOW = new THREE.Vector3(-5.6, 4.3, -0.7);
+const ROW_X0 = -8.95, ROW_X1 = 35.8 + 8.95;
+const LIT_WINDOW = new THREE.Vector3(-7.0, 4.3, 0.1);
+const BLOCKS = [0, 17.9, 35.8];
 
 const MOON_DIR = new THREE.Vector3(-0.72, 0.42, 0.45).normalize(); // links boven: strijklicht over de gevel
 
@@ -189,9 +190,7 @@ export class Level1 {
     b.material('water', M.water, { castShadow: false, receiveShadow: false });
 
     // De flat: drie portiekblokken op een rij, het eerste is "ons" blok
-    buildBlock(b, 0, { lit: true });
-    buildBlock(b, 16);
-    buildBlock(b, 32);
+    BLOCKS.forEach((ox, i) => buildBlock(b, ox, { lit: i === 0 }));
     buildRoof(b, ROW_X0, ROW_X1);
 
     // Buurgebouw links (modern, iets naar achteren)
@@ -236,7 +235,7 @@ export class Level1 {
     const colliders = [];
     const bikes = [bikeGeometry(0), bikeGeometry(1)];
     const frameMats = [0x1a1a1c, 0x2b3240, 0x40261c, 0x2c2c2c, 0x3d3f35].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.5, metalness: 0.4, envMap: env, envMapIntensity: 0.5 }));
-    const bikeSpots = [[-6.9, 0.42, 1], [-5.0, 0.45, 0], [-2.1, 0.42, 1], [1.8, 0.42, 0], [2.8, 0.45, 1], [5.2, 0.95, 0], [6.4, 0.98, 1], [11.3, 0.42, 0], [12.4, 0.45, 1], [17.9, 0.42, 0], [21.4, 0.95, 1]];
+    const bikeSpots = [[-7.7, 1.05, 1], [-6.6, 1.08, 0], [-4.9, 0.42, 0], [-2.1, 0.42, 1], [1.8, 0.42, 0], [2.8, 0.45, 1], [5.2, 0.95, 0], [6.4, 0.98, 1], [12.5, 1.05, 0], [13.6, 1.05, 1], [19.7, 0.42, 0], [23.3, 0.95, 1]];
     bikeSpots.forEach(([x, z, flip], i) => {
       const v = bikes[i % 2];
       const grp = new THREE.Group();
@@ -314,7 +313,7 @@ export class Level1 {
     // Botsingen en grens van het speelveld
     colliders.push(
       { type: 'box', minX: -26, maxX: -10, minZ: -15, maxZ: -1.5 },
-      { type: 'box', minX: -10, maxX: -8.3, minZ: -1.7, maxZ: -1.4 },
+      { type: 'box', minX: -10, maxX: -9.25, minZ: -1.7, maxZ: -1.4 },
       { type: 'box', minX: -80, maxX: -22, minZ: -20, maxZ: 30 },
       { type: 'box', minX: 34, maxX: 90, minZ: -20, maxZ: 30 },
       { type: 'box', minX: -80, maxX: 90, minZ: 14.15, maxZ: 30 },
@@ -323,7 +322,10 @@ export class Level1 {
       { type: 'box', minX: 0.8, maxX: 1.05, minZ: 0, maxZ: H.stairZ0 },
       { type: 'box', minX: -0.8, maxX: 0.8, minZ: -12, maxZ: H.landingZ }, // achterwand overloop
     );
-    for (const ox of [0, 16, 32]) colliders.push({ type: 'box', minX: ox + 4.4, maxX: ox + 7.4, minZ: 0, maxZ: 0.55 });
+    for (const ox of BLOCKS) {
+      colliders.push({ type: 'box', minX: ox + 4.4, maxX: ox + 7.4, minZ: 0, maxZ: 0.55 });
+      colliders.push({ type: 'box', minX: ox - 9.25, maxX: ox - 5.75, minZ: 0, maxZ: 0.66 }); // uitstekende woonkamer
+    }
     this.baseColliders = colliders;
 
     // Wisselende botsingen per fase van het verhaal
@@ -337,8 +339,6 @@ export class Level1 {
         { type: 'box', minX: L, maxX: -0.8, minZ: -12, maxZ: 0 },
       ],
       inside: [
-        { type: 'box', minX: L, maxX: -7.65, minZ: -12, maxZ: 0 },
-        { type: 'box', minX: L, maxX: -1.05, minZ: -0.35, maxZ: 0 },
         { type: 'box', minX: -1.05, maxX: -0.8, minZ: -12, maxZ: H.doorZ0 },
         { type: 'box', minX: -1.05, maxX: -0.8, minZ: H.doorZ1, maxZ: 0 },
       ],
@@ -417,7 +417,7 @@ export class Level1 {
 
     // warm schijnsel net achter de deur: valt door de kier op de overloop
     const gap = new THREE.PointLight(0xff9a48, 1.5, 3.2, 2);
-    gap.position.set(-2.2, F1 + 1.6, -4.7);
+    gap.position.set(-1.6, F1 + 1.7, -4.75);
     scene.add(gap);
     this.gapLight = gap;
 
@@ -435,33 +435,22 @@ export class Level1 {
   _buildLitRoom(scene) {
     const M = this.M;
     const g = new THREE.Group();
-    const x0 = -7.6, x1 = -0.95, y0 = H.F1, y1 = 5.65, z0 = -5.2, z1 = -0.34;
+    const y0 = H.F1;
     // staande lamp bij het raam
     const lampPole = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 1.4, 6), M.metal);
-    lampPole.position.set(-6.4, y0 + 0.86, -0.8);
+    lampPole.position.set(-6.75, y0 + 0.86, -0.05);
     const shadeMat = new THREE.MeshStandardMaterial({ color: 0x3a2a18, emissive: 0xffa040, emissiveIntensity: 1, side: THREE.DoubleSide });
     const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, 0.28, 12, 1, true), shadeMat);
-    shade.position.set(-6.4, y0 + 1.6, -0.8);
+    shade.position.set(-6.75, y0 + 1.6, -0.05);
     g.add(lampPole, shade);
     this.shadeMat = shadeMat;
-    // gordijnen aan de zijkanten van de erker (zware stof)
-    const curtainMat = new THREE.MeshStandardMaterial({ color: 0x3a1410, roughness: 1, side: THREE.DoubleSide });
-    for (const cx of [-7.15, -4.05]) {
-      const cg = new THREE.PlaneGeometry(0.5, 2.6, 8, 1);
-      const cp = cg.attributes.position;
-      for (let i = 0; i < cp.count; i++) cp.setZ(i, Math.sin(cp.getX(i) * 40) * 0.04);
-      cg.computeVertexNormals();
-      const c = new THREE.Mesh(cg, curtainMat);
-      c.position.set(cx + (cx < -5 ? 0.28 : -0.28), y0 + 1.45, -0.42);
-      g.add(c);
-    }
     scene.add(g);
 
     // lichtbron in de kamer + een bundel die door het raam naar buiten valt
     // lamp met schaduw, zodat het licht niet door de muren naar andere kamers lekt
     const pl = new THREE.SpotLight(0xff9a48, 6, 10, 1.35, 1, 2);
-    pl.position.set(-6.4, H.F1 + 1.5, -0.95);
-    pl.target.position.set(-5.6, H.F1, -4.0);
+    pl.position.set(-6.75, H.F1 + 1.45, -0.2);
+    pl.target.position.set(-6.8, H.F1, -3.5);
     pl.castShadow = true;
     pl.shadow.mapSize.set(512, 512);
     pl.shadow.camera.near = 0.1;
@@ -470,8 +459,8 @@ export class Level1 {
     pl.shadow.normalBias = 0.04;
     scene.add(pl, pl.target);
     const out = new THREE.SpotLight(0xff9a48, 10, 16, 0.5, 0.9, 2);
-    out.position.set(-5.6, 5.0, 0.75);
-    out.target.position.set(-5.4, 0, 9);
+    out.position.set(-7.2, 5.0, 1.05);
+    out.target.position.set(-7.0, 0, 9);
     scene.add(out, out.target);
     this.roomLight = pl;
     this.outLight = out;
@@ -492,7 +481,7 @@ export class Level1 {
 
     // flikkerend raam
     const lv = this.flicker.update(dt);
-    this.roomLight.intensity = 22 * lv;
+    this.roomLight.intensity = 9 * lv;
     this.outLight.intensity = 22 * lv;
     if (this.gapLight) this.gapLight.intensity = 0.3 + 2.0 * lv;
     this.sky.material.uniforms.uTime.value = this.time;
@@ -504,7 +493,7 @@ export class Level1 {
       this.porchLight.intensity = 1.6 * pv;
       this.porchGlobe.material.color.setRGB(1.2 * pv, 0.85 * pv, 0.5 * pv);
     }
-    this.shadeMat.emissiveIntensity = 0.05 + 4 * lv;
+    this.shadeMat.emissiveIntensity = 0.05 + 1.6 * lv;
     if (this.hum) this.hum.setVolume(0.15 + 0.9 * lv);
 
     // kraaien, op willekeurige plekken op het dak of in de bomen
@@ -519,6 +508,7 @@ export class Level1 {
     if (this.apt) {
       let moved = false;
       for (const d of this.apt.doors) moved = d.update(dt) || moved;
+      this.apt.update(dt);
       if (moved || !this._doorInit) { this._doorInit = true; this._refreshDoorColliders(); }
     }
     this._battery(dt);
@@ -548,7 +538,7 @@ export class Level1 {
         if (p.z < H.stairTopZ - 0.35) {
           this.state = 'landing';
           // kijk naar de deur die op een kier staat
-          player.turnTo(Math.PI / 2 - 0.12, -0.08, 2.4, 0.4, -5.3);
+          player.turnTo(Math.PI / 2 - 0.12, -0.08, 2.4, 0.4, -4.95);
           setTimeout(() => { if (this.state === 'landing') showMessage('Tik op de deur'); }, 1400);
         }
         break;

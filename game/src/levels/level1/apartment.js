@@ -4,26 +4,28 @@ import { pbr, worldUV } from '../../engine/textures.js';
 import { Door } from '../../engine/door.js';
 import { H } from './building.js';
 
-// Het appartement op de eerste verdieping links, losjes naar de plattegrond.
-// x: -7.65 (zijgevel) .. -1.0 (portiek), z: -0.35 (voorgevel) .. -9.25 (achtergevel), balkon en badkamer steken achter uit.
+// Het appartement op de eerste verdieping links, precies naar de plattegrond.
+// Omrekening plattegrond -> wereld: x = -8.6 + X, z = 0.34 - D (X en D in meters vanaf
+// de linker binnenmuur en de binnenkant van het woonkamerraam). Voorkant = +z, achterkant = -z.
 
 const F = H.F1; // vloer
-const C = F + 2.75; // plafond
-const T = 0.12; // binnenmuur
+const C = F + 2.8; // plafond (H = 2.82 m op de tekening)
 const DOOR_H = 2.05;
+const DH = F + 2.55; // deuropening inclusief bovenlicht
 const UP = new THREE.Vector3(0, 1, 0);
 
-// Kamers: x0..x1, zf (voor, hoogste z) .. zb (achter)
+// Ruimtes als veelhoeken in (x, z). Volgorde maakt niet uit, de binnenkant wordt zelf bepaald.
 export const ROOMS = {
-  woon: { x0: -7.65, x1: -4.0, zf: -0.35, zb: -5.45 },
-  eet: { x0: -7.65, x1: -4.85, zf: -5.57, zb: -9.25 },
-  keuken: { x0: -4.73, x1: -3.0, zf: -6.52, zb: -9.25 },
-  slaap2: { x0: -2.88, x1: -1.0, zf: -6.52, zb: -9.25 },
-  bad: { x0: -2.6, x1: -1.0, zf: -9.37, zb: -10.9 },
-  slaap1: { x0: -3.88, x1: -1.0, zf: -0.35, zb: -3.0 },
-  entree: { x0: -3.88, x1: -1.0, zf: -3.12, zb: -6.4 },
-  toilet: { x0: -2.2, x1: -1.0, zf: -3.12, zb: -4.15 },
-  kast: { x0: -2.2, x1: -1.0, zf: -4.27, zb: -4.85 },
+  woon: [[-8.6, 0.34], [-6.2, 0.34], [-5.51, -0.31], [-5.02, -0.31], [-5.02, -4.06], [-6.03, -4.06], [-6.03, -4.42], [-7.95, -4.42], [-8.6, -3.77]],
+  eet: [[-8.6, -5.33], [-7.95, -4.71], [-6.03, -4.71], [-6.03, -5.0], [-5.38, -5.0], [-5.38, -8.54], [-8.6, -8.54]],
+  keuken: [[-5.24, -6.01], [-3.29, -6.01], [-3.29, -8.54], [-5.24, -8.54]],
+  slaap2: [[-3.17, -6.0], [-1.6, -6.0], [-1.6, -6.55], [-0.99, -6.55], [-0.99, -8.54], [-3.17, -8.54]],
+  bad: [[-3.75, -8.89], [-0.99, -8.89], [-0.99, -9.97], [-3.75, -9.97]],
+  slaap1: [[-4.85, -0.35], [-1.68, -0.35], [-1.68, -2.67], [-4.85, -2.67]],
+  entree: [[-4.9, -2.84], [-3.88, -2.84], [-3.88, -4.91], [-2.41, -4.91], [-2.41, -4.26], [-0.99, -4.26], [-0.99, -5.82], [-5.26, -5.82], [-5.26, -4.91], [-4.9, -4.91]],
+  toilet: [[-3.71, -3.98], [-2.57, -3.98], [-2.57, -4.75], [-3.71, -4.75]],
+  kast: [[-3.71, -2.96], [-2.57, -2.96], [-2.57, -3.81], [-3.71, -3.81]],
+  balkon: [[-8.72, -8.89], [-3.88, -8.89], [-3.88, -9.97], [-8.72, -9.97]],
 };
 
 // ---------- kleine helpers ----------
@@ -120,521 +122,895 @@ function sheetedGeo(w, h, d, seed = 1) {
   return g;
 }
 
+
+// Seeded random, zodat de kamer elke keer hetzelfde oogt
+function rng(seed) {
+  let s = seed * 9301 + 49297;
+  return () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+}
+
+// Schilderijen en foto's (zelf getekend, geen beeld uit de referentie)
+function artTex(kind, seed = 1) {
+  const R = rng(seed);
+  return canvasTex(256, 256, (g, w, h) => {
+    if (kind === 'abstract') {
+      // modern doek: grote vlakken in warme kleuren
+      const pal = [['#c9a46a', '#7a3b2a', '#2e3a44', '#d8cfbd'], ['#e0d8c8', '#a33a2a', '#1e2430', '#c78a3a'], ['#3e5a5a', '#d9c7a0', '#8a2a22', '#efe6d4']][seed % 3];
+      g.fillStyle = pal[3]; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 7; i++) {
+        g.fillStyle = pal[Math.floor(R() * 3)]; g.globalAlpha = 0.55 + R() * 0.4;
+        g.beginPath(); g.ellipse(R() * w, R() * h, 20 + R() * 90, 15 + R() * 70, R() * 3, 0, 7); g.fill();
+      }
+      g.globalAlpha = 0.9; g.strokeStyle = '#141414'; g.lineWidth = 3 + R() * 4;
+      g.beginPath(); g.moveTo(R() * w, 0); g.bezierCurveTo(R() * w, h * 0.4, R() * w, h * 0.6, R() * w, h); g.stroke();
+    } else if (kind === 'balloon') {
+      // luchtballon boven een landschap
+      const sky = g.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, '#6f9cc4'); sky.addColorStop(1, '#e8d6b0');
+      g.fillStyle = sky; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#5a6e3a'; g.beginPath(); g.moveTo(0, h * 0.8); g.quadraticCurveTo(w * 0.4, h * 0.66, w, h * 0.78); g.lineTo(w, h); g.lineTo(0, h); g.fill();
+      const cx = w * 0.55, cy = h * 0.38, r = 52;
+      const cols = ['#c43a2a', '#e8b83a', '#2a6ab0', '#e8e0d0'];
+      for (let i = 0; i < 8; i++) {
+        g.fillStyle = cols[i % 4]; g.beginPath();
+        g.moveTo(cx, cy + r * 1.25);
+        const a0 = -Math.PI + (i / 8) * Math.PI, a1 = -Math.PI + ((i + 1) / 8) * Math.PI;
+        g.lineTo(cx + Math.cos(a0) * r, cy + Math.sin(a0) * r * 0.2);
+        g.arc(cx, cy, r, a0, a1); g.closePath(); g.fill();
+      }
+      g.fillStyle = '#6a4424'; g.fillRect(cx - 9, cy + r * 1.35, 18, 14);
+    } else if (kind === 'photo') {
+      // zwart-wit foto in een passe-partout
+      g.fillStyle = '#e6e2da'; g.fillRect(0, 0, w, h);
+      const ph = g.createLinearGradient(0, 40, 0, h - 40); ph.addColorStop(0, '#8a8a8a'); ph.addColorStop(1, '#2a2a2a');
+      g.fillStyle = ph; g.fillRect(40, 40, w - 80, h - 80);
+      for (let i = 0; i < 6; i++) { g.fillStyle = `rgba(${R() > 0.5 ? 230 : 10},${0},${0},0)`; }
+      g.fillStyle = '#1a1a1a'; g.globalAlpha = 0.8;
+      for (let i = 0; i < 4; i++) { g.beginPath(); g.ellipse(60 + R() * (w - 120), 110 + R() * 80, 8 + R() * 30, 20 + R() * 50, 0, 0, 7); g.fill(); }
+      g.globalAlpha = 1;
+      for (let i = 0; i < 1500; i++) { g.fillStyle = `rgba(255,255,255,${R() * 0.08})`; g.fillRect(40 + R() * (w - 80), 40 + R() * (h - 80), 1, 1); }
+    } else if (kind === 'books') {
+      // boekenrug-rijen
+      g.fillStyle = '#1a120c'; g.fillRect(0, 0, w, h);
+      for (let row = 0; row < 4; row++) {
+        let x = 0;
+        while (x < w) {
+          const bw = 6 + R() * 14, bh = 40 + R() * 20;
+          g.fillStyle = `hsl(${R() * 360},${20 + R() * 40}%,${18 + R() * 30}%)`;
+          g.fillRect(x, row * 64 + (64 - bh), bw - 1, bh);
+          g.fillStyle = 'rgba(220,200,150,0.35)'; g.fillRect(x + 2, row * 64 + (64 - bh) + 8, bw - 5, 2);
+          x += bw;
+          if (R() < 0.05) x += 14;
+        }
+      }
+    } else if (kind === 'tv') {
+      g.fillStyle = '#050608'; g.fillRect(0, 0, w, h);
+      const sh = g.createRadialGradient(w * 0.3, h * 0.3, 5, w * 0.3, h * 0.3, w * 0.7); sh.addColorStop(0, 'rgba(80,90,100,0.35)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = sh; g.fillRect(0, 0, w, h);
+    } else if (kind === 'plaid') {
+      g.fillStyle = '#26406a'; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 8; i++) {
+        g.fillStyle = 'rgba(120,160,210,0.35)'; g.fillRect(i * 32, 0, 10, h); g.fillRect(0, i * 32, w, 10);
+        g.fillStyle = 'rgba(10,20,40,0.4)'; g.fillRect(i * 32 + 18, 0, 4, h); g.fillRect(0, i * 32 + 18, w, 4);
+      }
+    } else if (kind === 'bedspread') {
+      g.fillStyle = '#2f4f86'; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 2400; i++) { g.fillStyle = `rgba(${R() > 0.5 ? 255 : 0},${R() > 0.5 ? 255 : 0},255,${R() * 0.07})`; g.fillRect(R() * w, R() * h, 2, 2); }
+      for (let i = 0; i < 8; i++) { g.strokeStyle = 'rgba(15,25,50,0.35)'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, i * 32 + R() * 8); g.bezierCurveTo(w * 0.3, i * 32 + R() * 20, w * 0.6, i * 32 - R() * 20, w, i * 32 + R() * 8); g.stroke(); }
+    } else if (kind === 'record') {
+      g.fillStyle = '#d8a030'; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#1a1a1a'; g.beginPath(); g.arc(w / 2, h / 2, 90, 0, 7); g.fill();
+      g.fillStyle = '#b02a20'; g.beginPath(); g.arc(w / 2, h / 2, 26, 0, 7); g.fill();
+    } else if (kind === 'leather') {
+      g.fillStyle = '#7a3e1c'; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 3000; i++) { g.fillStyle = `rgba(${R() > 0.6 ? 160 : 40},${R() > 0.6 ? 90 : 20},20,${R() * 0.12})`; g.fillRect(R() * w, R() * h, 2 + R() * 3, 1 + R() * 2); }
+      for (let i = 0; i < 12; i++) { g.strokeStyle = 'rgba(30,12,4,0.25)'; g.lineWidth = 1; g.beginPath(); g.moveTo(R() * w, R() * h); g.lineTo(R() * w, R() * h); g.stroke(); }
+    }
+    // stof en vergeling over alles heen
+    for (let i = 0; i < 600; i++) { g.fillStyle = `rgba(120,100,60,${R() * 0.05})`; g.fillRect(R() * w, R() * h, 3, 3); }
+  }, kind === 'leather' || kind === 'plaid' || kind === 'bedspread' || kind === 'books');
+}
+
+// Muurvlek: donkere schimmel/vocht onderaan of in een hoek (transparant)
+function stainTex(seed = 3) {
+  const R = rng(seed);
+  const t = canvasTex(256, 256, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    for (let i = 0; i < 70; i++) {
+      const x = R() * w, y = h * 0.35 + R() * h * 0.65, r = 8 + R() * 40;
+      const gr = g.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, `rgba(30,26,16,${0.12 + R() * 0.2})`); gr.addColorStop(1, 'rgba(30,26,16,0)');
+      g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    for (let i = 0; i < 14; i++) { g.strokeStyle = `rgba(40,30,15,${R() * 0.25})`; g.lineWidth = 1 + R() * 2; const x = R() * w; g.beginPath(); g.moveTo(x, h * 0.2 + R() * 60); g.lineTo(x + (R() - 0.5) * 8, h); g.stroke(); }
+  }, false);
+  return t;
+}
+
 // ---------- het appartement ----------
 
 export function buildApartment(level, scene) {
   const r = level.engine.renderer.renderer;
   const env = level.env;
+  const art = (kind, seed) => new THREE.MeshStandardMaterial({ map: artTex(kind, seed), roughness: 0.6 });
   const M = {
-    plaster: pbr('plastered_wall_02', r, { color: 0xb8ad9c }),
-    plasterDirty: pbr('plastered_wall_02', r, { color: 0x8e8474 }),
-    paintGrey: new THREE.MeshStandardMaterial({ color: 0x6a6862, roughness: 0.7 }),
+    plaster: pbr('plastered_wall_02', r, { color: 0xbab2a2 }),
+    plasterDirty: pbr('plastered_wall_02', r, { color: 0x9c9384 }),
+    red: pbr('plastered_wall_02', r, { color: 0x8a2a20 }),
+    paintGrey: pbr('plastered_wall_02', r, { color: 0x6c6c68 }),
     ceiling: new THREE.MeshStandardMaterial({ color: 0xa8a294, roughness: 0.95 }),
     floor: pbr('laminate_floor_02', r, { color: 0x9a8a78, roughness: 0.75 }),
+    woodFloor: pbr('fine_grained_wood', r, { color: 0x8a6a4a, roughness: 0.6, roughnessMap: null, aoMap: null }),
     tileFloor: pbr('floor_tiles_02', r, { color: 0x6a6660 }),
     kitchenFloor: new THREE.MeshStandardMaterial({ map: tileTex('#2a2a2c', '#1a1a1a', 6), roughness: 0.5, envMap: env, envMapIntensity: 0.4 }),
     tileWhite: new THREE.MeshStandardMaterial({ map: tileTex('#d8d4ca', '#8a8478', 10), roughness: 0.25, envMap: env, envMapIntensity: 0.6 }),
+    tileBeige: new THREE.MeshStandardMaterial({ map: tileTex('#c8b89a', '#8a7a60', 6), roughness: 0.3, envMap: env, envMapIntensity: 0.5 }),
     tileDark: new THREE.MeshStandardMaterial({ map: tileTex('#4a4c50', '#2a2a2a', 4), roughness: 0.3, envMap: env, envMapIntensity: 0.6 }),
     trim: new THREE.MeshStandardMaterial({ color: 0xc8c2b4, roughness: 0.5 }),
     wood: pbr('fine_grained_wood', r, { color: 0xc08060, roughness: 0.45, roughnessMap: null, aoMap: null }),
-    woodDark: pbr('fine_grained_wood', r, { color: 0x6a4434, roughness: 0.5, roughnessMap: null, aoMap: null }),
+    woodDark: pbr('fine_grained_wood', r, { color: 0x4a2c20, roughness: 0.5, roughnessMap: null, aoMap: null }),
+    blackWood: pbr('fine_grained_wood', r, { color: 0x1c1a18, roughness: 0.7, roughnessMap: null, aoMap: null }),
     doorPaint: new THREE.MeshStandardMaterial({ color: 0xd2ccbe, roughness: 0.45 }),
     whitePaint: new THREE.MeshStandardMaterial({ color: 0xd0ccc2, roughness: 0.35, envMap: env, envMapIntensity: 0.3 }),
     marble: new THREE.MeshStandardMaterial({ map: marbleTex(), roughness: 0.2, envMap: env, envMapIntensity: 0.8 }),
     sheet: new THREE.MeshStandardMaterial({ map: sheetTex(), roughness: 1, side: THREE.DoubleSide }),
     chrome: new THREE.MeshStandardMaterial({ color: 0x9a9a9a, roughness: 0.2, metalness: 1, envMap: env }),
+    mirror: new THREE.MeshStandardMaterial({ color: 0x8a8e90, roughness: 0.04, metalness: 1, envMap: env, envMapIntensity: 1.4 }),
     blackMetal: new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.5, metalness: 0.6, envMap: env }),
     ceramic: new THREE.MeshStandardMaterial({ color: 0xdedad2, roughness: 0.15, envMap: env, envMapIntensity: 0.8 }),
     glassFrost: new THREE.MeshStandardMaterial({ color: 0x9a9890, roughness: 0.6, transparent: true, opacity: 0.55, envMap: env }),
     glassClear: new THREE.MeshStandardMaterial({ color: 0x0a0c10, roughness: 0.05, transparent: true, opacity: 0.25, envMap: env, envMapIntensity: 1.5, depthWrite: false }),
     mattress: new THREE.MeshStandardMaterial({ map: sheetTex(), color: 0xa09070, roughness: 1 }),
     fabric: new THREE.MeshStandardMaterial({ color: 0x3a2418, roughness: 1 }),
+    fabricGrey: new THREE.MeshStandardMaterial({ color: 0x5a5852, roughness: 1 }),
+    linen: new THREE.MeshStandardMaterial({ color: 0xcfc8b8, roughness: 1 }),
+    teal: new THREE.MeshStandardMaterial({ color: 0x1f6a6a, roughness: 1 }),
+    blind: new THREE.MeshStandardMaterial({ color: 0x8a1c16, roughness: 0.9, side: THREE.DoubleSide }),
+    slat: new THREE.MeshStandardMaterial({ color: 0xc8c4b8, roughness: 0.5, side: THREE.DoubleSide }),
+    leaf: new THREE.MeshStandardMaterial({ color: 0x4a3a1a, roughness: 1, side: THREE.DoubleSide }),
+    pot: new THREE.MeshStandardMaterial({ color: 0x7a4a30, roughness: 0.8 }),
     rug: new THREE.MeshStandardMaterial({ map: rugTex(), roughness: 1 }),
     paper: new THREE.MeshStandardMaterial({ map: paperTex(), roughness: 1, side: THREE.DoubleSide }),
     picture: new THREE.MeshStandardMaterial({ color: 0x1c1814, roughness: 0.4, envMap: env, envMapIntensity: 0.5 }),
+    leather: new THREE.MeshStandardMaterial({ map: artTex('leather', 5), roughness: 0.45, envMap: env, envMapIntensity: 0.4 }),
+    bedspread: new THREE.MeshStandardMaterial({ map: artTex('bedspread', 6), roughness: 1 }),
+    plaid: new THREE.MeshStandardMaterial({ map: artTex('plaid', 7), roughness: 1, side: THREE.DoubleSide }),
+    books: new THREE.MeshStandardMaterial({ map: artTex('books', 8), roughness: 0.8 }),
+    tv: new THREE.MeshStandardMaterial({ map: artTex('tv', 9), roughness: 0.05, envMap: env, envMapIntensity: 1 }),
+    record: new THREE.MeshStandardMaterial({ map: artTex('record', 10), roughness: 0.5 }),
+    art1: art('abstract', 0), art2: art('abstract', 1), art3: art('abstract', 2),
+    balloon: art('balloon', 3),
+    photo1: art('photo', 11), photo2: art('photo', 12), photo3: art('photo', 13),
+    stain: new THREE.MeshStandardMaterial({ map: stainTex(4), transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 }),
+    ember: new THREE.MeshStandardMaterial({ color: 0x100000, emissive: 0xff3a08, emissiveIntensity: 0.35, roughness: 0.6 }),
     brick: level.M.brick,
     concrete: level.M.concrete,
     frame: level.M.frame,
-    glassOut: level.M.glass,
   };
-  for (const k of ['plaster', 'plasterDirty', 'ceiling', 'paintGrey', 'tileWhite', 'tileDark']) M[k].shadowSide = THREE.DoubleSide;
+  for (const k of ['plaster', 'plasterDirty', 'red', 'paintGrey', 'ceiling', 'tileWhite', 'tileBeige', 'tileDark']) M[k].shadowSide = THREE.DoubleSide;
 
   const b = new Batch();
-  b.material('plaster', M.plaster, { tile: 2.2 });
-  b.material('plasterDirty', M.plasterDirty, { tile: 2.2 });
-  b.material('paintGrey', M.paintGrey, { tile: 2 });
-  b.material('ceiling', M.ceiling, { tile: 2 });
-  b.material('floor', M.floor, { tile: 1.6 });
-  b.material('tileFloor', M.tileFloor, { tile: 1.2 });
-  b.material('kitchenFloor', M.kitchenFloor, { tile: 1.8 });
-  b.material('tileWhite', M.tileWhite, { tile: 1.5 });
-  b.material('tileDark', M.tileDark, { tile: 1.2 });
-  b.material('trim', M.trim);
-  b.material('wood', M.wood, { tile: 1 });
-  b.material('woodDark', M.woodDark, { tile: 1 });
-  b.material('whitePaint', M.whitePaint);
-  b.material('marble', M.marble, { tile: 0.8 });
-  b.material('sheet', M.sheet, { tile: 1.2 });
-  b.material('chrome', M.chrome);
-  b.material('blackMetal', M.blackMetal);
-  b.material('ceramic', M.ceramic);
-  b.material('glassFrost', M.glassFrost, { castShadow: false });
-  b.material('glassClear', M.glassClear, { castShadow: false, receiveShadow: false });
-  b.material('mattress', M.mattress, { tile: 1.4 });
-  b.material('fabric', M.fabric);
-  b.material('rug', M.rug, { keepUV: true, castShadow: false });
-  b.material('paper', M.paper, { keepUV: true, castShadow: false });
-  b.material('picture', M.picture);
-  b.material('brick', M.brick, { tile: 1.5 });
-  b.material('concrete', M.concrete, { tile: 2 });
-  b.material('frame', M.frame);
-  b.material('glassOut', M.glassOut, { castShadow: false });
+  const tiles = { plaster: 2.2, plasterDirty: 2.2, red: 2.2, paintGrey: 2.2, ceiling: 2, floor: 1.6, woodFloor: 1.2, tileFloor: 1.2, kitchenFloor: 1.8, tileWhite: 1.5, tileBeige: 1.2, tileDark: 1.2, wood: 1, woodDark: 1, blackWood: 1.2, marble: 0.8, sheet: 1.2, mattress: 1.4, brick: 1.5, concrete: 2, leather: 0.8, bedspread: 1.6, plaid: 0.8, linen: 1 };
+  const keepUV = new Set(['rug', 'paper', 'art1', 'art2', 'art3', 'balloon', 'photo1', 'photo2', 'photo3', 'books', 'tv', 'record', 'stain']);
+  const noShadow = new Set(['glassFrost', 'glassClear', 'rug', 'paper', 'stain', 'slat', 'blind']);
+  for (const [k, mat] of Object.entries(M)) {
+    b.material(k, mat, { tile: tiles[k] || 1, keepUV: keepUV.has(k), castShadow: !noShadow.has(k), receiveShadow: !(k === 'glassClear' || k === 'stain') });
+  }
 
   const colliders = [];
-  const box = (k, x0, y0, z0, x1, y1, z1) => b.box(k, Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1), Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1));
   const solid = (x0, z0, x1, z1) => colliders.push({ type: 'box', minX: Math.min(x0, x1), maxX: Math.max(x0, x1), minZ: Math.min(z0, z1), maxZ: Math.max(z0, z1) });
+  const box = (k, x0, y0, z0, x1, y1, z1) => b.box(k, Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1), Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1));
 
-  // Muurvlak met gaten. side: 'N' (z=zf, kijkt naar -z), 'S' (z=zb, kijkt naar +z), 'W' (x=x0, kijkt +x), 'E' (x=x1, kijkt -x)
-  // holes: [a0, a1, y0, y1] in wereldcoördinaten langs de muur (x voor N/S, z voor W/E)
-  function wallPlane(key, room, side, holes = [], y0 = F, y1 = C) {
-    const { x0, x1, zf, zb } = room;
-    let n, origin, toU, len;
-    if (side === 'N') { n = new THREE.Vector3(0, 0, -1); origin = [x1, zf]; toU = (a) => x1 - a; len = x1 - x0; }
-    else if (side === 'S') { n = new THREE.Vector3(0, 0, 1); origin = [x0, zb]; toU = (a) => a - x0; len = x1 - x0; }
-    else if (side === 'W') { n = new THREE.Vector3(1, 0, 0); origin = [x0, zf]; toU = (a) => zf - a; len = zf - zb; }
-    else { n = new THREE.Vector3(-1, 0, 0); origin = [x1, zb]; toU = (a) => a - zb; len = zf - zb; }
-    const t = new THREE.Vector3().crossVectors(UP, n);
-    const shape = new THREE.Shape();
-    shape.moveTo(0, y0); shape.lineTo(len, y0); shape.lineTo(len, y1); shape.lineTo(0, y1); shape.lineTo(0, y0);
-    const uHoles = holes.map(([a0, a1, hy0, hy1]) => { const u0 = toU(a0), u1 = toU(a1); return [Math.min(u0, u1), Math.max(u0, u1), hy0, hy1]; });
-    for (const [u0, u1, hy0, hy1] of uHoles) {
-      const p = new THREE.Path();
-      const yy0 = Math.max(hy0, y0 + 0.002), yy1 = Math.min(hy1, y1 - 0.002);
-      p.moveTo(u0, yy0); p.lineTo(u0, yy1); p.lineTo(u1, yy1); p.lineTo(u1, yy0); p.lineTo(u0, yy0);
-      shape.holes.push(p);
-    }
-    const g = new THREE.ShapeGeometry(shape);
-    const m = new THREE.Matrix4().makeBasis(t, UP, n).setPosition(origin[0], 0, origin[1]);
-    b.add(key, g, m);
-    return { t, n, origin, len, uHoles, m };
-  }
+  // Lokaal assenstelsel op een plek in de kamer: lokale +z wijst de kamer in (ry = draaiing om y).
+  const at = (x, z, ry = 0, y = F) => new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z);
+  const facing = (nx, nz) => Math.atan2(nx, nz);
+  const lbox = (k, m, x0, y0, z0, x1, y1, z1) => {
+    const g = new THREE.BoxGeometry(Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0));
+    g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+    return b.add(k, g, m);
+  };
+  const lgeo = (k, m, g) => b.add(k, g, m);
+  const lsolid = (m, x0, z0, x1, z1) => {
+    const ps = [[x0, z0], [x1, z0], [x0, z1], [x1, z1]].map(([x, z]) => new THREE.Vector3(x, 0, z).applyMatrix4(m));
+    solid(Math.min(...ps.map((p) => p.x)), Math.min(...ps.map((p) => p.z)), Math.max(...ps.map((p) => p.x)), Math.max(...ps.map((p) => p.z)));
+  };
 
-  // Strook langs de muur (plint, lambrisering), onderbroken bij deuren
-  function strip(key, w, y0, y1, depth) {
-    const segs = [];
-    let u = 0;
-    const doors = w.uHoles.filter((h) => h[2] <= y0 + 0.01).sort((a, c) => a[0] - c[0]);
-    for (const h of doors) { if (h[0] > u) segs.push([u, h[0]]); u = Math.max(u, h[1]); }
-    if (u < w.len) segs.push([u, w.len]);
-    for (const [u0, u1] of segs) {
-      const g = new THREE.BoxGeometry(u1 - u0, y1 - y0, depth);
-      g.translate((u0 + u1) / 2, (y0 + y1) / 2, depth / 2);
-      b.add(key, g, w.m);
-    }
-  }
+  // ---- Openingen (deuren en ramen) op de hartlijn van de muur ----
+  // axis 'z': muur ligt op vaste z (loopt langs x); 'x': muur op vaste x. th = halve muurdikte.
+  const OPEN = [
+    { id: 'woon', axis: 'x', c: -4.96, th: 0.06, s: [-3.89, -3.16], y: [F, DH] },
+    { id: 'slaap1', axis: 'z', c: -2.755, th: 0.085, s: [-4.81, -4.0], y: [F, DH] },
+    { id: 'kast', axis: 'x', c: -3.795, th: 0.085, s: [-3.75, -3.2], y: [F, F + 2.05], transom: false },
+    { id: 'toilet', axis: 'z', c: -4.83, th: 0.08, s: [-3.53, -2.87], y: [F, F + 2.05], transom: false },
+    { id: 'eet', axis: 'x', c: -5.32, th: 0.06, s: [-5.73, -5.0], y: [F, DH] },
+    { id: 'keuken', axis: 'z', c: -5.915, th: 0.095, s: [-4.73, -4.12], y: [F, DH] },
+    { id: 'slaap2', axis: 'z', c: -5.91, th: 0.09, s: [-3.02, -2.29], y: [F, DH] },
+    { id: 'bad', axis: 'z', c: -8.715, th: 0.175, s: [-2.86, -2.04], y: [F, F + 2.1], transom: false },
+    { id: 'suite', axis: 'z', c: -4.565, th: 0.145, s: [-7.75, -6.28], y: [F, DH] },
+    { id: 'balkon', axis: 'z', c: -8.715, th: 0.175, s: [-8.4, -7.5], y: [F, DH], outside: true },
+    { id: 'achterdeur', axis: 'z', c: -8.715, th: 0.175, s: [-4.85, -4.08], y: [F, DH], outside: true },
+    { id: 'voordeur', axis: 'x', c: -0.92, th: 0.08, s: [-5.2, -4.3], y: [F, F + 2.1], noFrame: true },
+    { id: 'raamWoon', axis: 'z', c: 0.49, th: 0.15, s: [-8.25, -6.2], y: [H.sill1, H.head1], window: true },
+    { id: 'raamSlaap', axis: 'z', c: -0.175, th: 0.175, s: [-3.3, -1.9], y: [H.sill1, H.head1], window: true },
+    { id: 'raamEet', axis: 'z', c: -8.715, th: 0.175, s: [-7.22, -5.59], y: [F + 0.85, F + 2.4], window: true, outside: true },
+    { id: 'raamBad', axis: 'z', c: -10.03, th: 0.07, s: [-2.6, -1.8], y: [F + 1.3, F + 2.2], window: true, outside: true, frost: true },
+  ];
 
-  // Kozijn rond een deuropening, over de volle muurdikte, met bovenlicht
-  function doorFrame(w, a0, a1, thick = T, transom = true) {
-      const toLocal = (a) => (w.n.z !== 0 ? (w.n.z < 0 ? w.origin[0] - a : a - w.origin[0]) : (w.n.x > 0 ? w.origin[1] - a : a - w.origin[1]));
-    const ua = Math.min(toLocal(a0), toLocal(a1)), ub = Math.max(toLocal(a0), toLocal(a1));
-    const fw = 0.065, depth = thick + 0.05;
-    const top = transom ? F + 2.6 : F + DOOR_H + 0.02;
-    const bx = (u0_, u1_, y0, y1) => {
-      const g = new THREE.BoxGeometry(u1_ - u0_, y1 - y0, depth);
-      g.translate((u0_ + u1_) / 2, (y0 + y1) / 2, -thick / 2);
-      b.add('trim', g, w.m);
-    };
-    bx(ua - fw, ua, F, top + fw);
-    bx(ub, ub + fw, F, top + fw);
-    bx(ua - fw, ub + fw, top, top + fw);
-    if (transom) {
-      bx(ua, ub, F + DOOR_H + 0.01, F + DOOR_H + 0.07);
-      const g = new THREE.PlaneGeometry(ub - ua, top - (F + DOOR_H + 0.07));
-      g.translate((ua + ub) / 2, (top + F + DOOR_H + 0.07) / 2, -thick / 2);
-      b.add('glassFrost', g, w.m);
-    }
-  }
-
-  // Kamer: vloer, plafond, vier wanden, plinten, botsingen
-  function room(rm, { floor = 'floor', wall = 'plaster', holes = {}, wainscot = null, noFloor = false, collide = true }) {
-    const { x0, x1, zf, zb } = rm;
-    if (!noFloor) {
-      const fg = new THREE.PlaneGeometry(x1 - x0, zf - zb);
-      fg.rotateX(-Math.PI / 2); fg.translate((x0 + x1) / 2, F, (zf + zb) / 2);
-      b.add(floor, fg);
-    }
-    const cg = new THREE.PlaneGeometry(x1 - x0, zf - zb);
-    cg.rotateX(Math.PI / 2); cg.translate((x0 + x1) / 2, C, (zf + zb) / 2);
-    b.add('ceiling', cg);
-    const walls = {};
-    for (const side of ['N', 'S', 'W', 'E']) {
-      const w = wallPlane(wall, rm, side, holes[side] || []);
-      walls[side] = w;
-      if (wainscot) {
-        // tweekleurige muur: grijze onderkant met een smalle lijst erboven
-        strip(wainscot, w, F, F + 1.15, 0.004);
-        strip('trim', w, F + 1.15, F + 1.18, 0.015);
+  // ---- Kamer bouwen uit een veelhoek ----
+  function room(poly, { floor = 'floor', wall = 'plaster', keys = {}, wainscot = null, ceil = C, diag = {}, skip = new Set(), trim = true } = {}) {
+    let area = 0;
+    for (let i = 0; i < poly.length; i++) { const [x0, z0] = poly[i], [x1, z1] = poly[(i + 1) % poly.length]; area += x0 * z1 - x1 * z0; }
+    const sgn = area > 0 ? 1 : -1;
+    // vloer en plafond
+    const fs = new THREE.Shape(poly.map(([x, z]) => new THREE.Vector2(x, -z)));
+    const fg = new THREE.ShapeGeometry(fs); fg.rotateX(-Math.PI / 2); fg.translate(0, F, 0); b.add(floor, fg);
+    const cs = new THREE.Shape(poly.map(([x, z]) => new THREE.Vector2(x, z)));
+    const cg = new THREE.ShapeGeometry(cs); cg.rotateX(Math.PI / 2); cg.translate(0, ceil, 0); b.add('ceiling', cg);
+    const edges = [];
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i], c = poly[(i + 1) % poly.length];
+      const dx = c[0] - a[0], dz = c[1] - a[1], len = Math.hypot(dx, dz);
+      const d = [dx / len, dz / len];
+      const n = sgn > 0 ? [-d[1], d[0]] : [d[1], -d[0]];
+      const t = new THREE.Vector3(n[1], 0, -n[0]);
+      const tdotd = t.x * d[0] + t.z * d[1];
+      const origin = tdotd > 0 ? a : c;
+      const toU = (x, z) => (x - origin[0]) * t.x + (z - origin[1]) * t.z;
+      const holes = [];
+      const horiz = Math.abs(dz) < 1e-4, vert = Math.abs(dx) < 1e-4;
+      for (const o of OPEN) {
+        if (o.axis === 'z' && horiz && Math.abs(a[1] - o.c) <= o.th + 0.03) {
+          const lo = Math.min(a[0], c[0]), hi = Math.max(a[0], c[0]);
+          if (o.s[1] > lo + 0.01 && o.s[0] < hi - 0.01) { const u0 = toU(o.s[0], a[1]), u1 = toU(o.s[1], a[1]); holes.push([Math.min(u0, u1), Math.max(u0, u1), o.y[0], o.y[1]]); }
+        }
+        if (o.axis === 'x' && vert && Math.abs(a[0] - o.c) <= o.th + 0.03) {
+          const lo = Math.min(a[1], c[1]), hi = Math.max(a[1], c[1]);
+          if (o.s[1] > lo + 0.01 && o.s[0] < hi - 0.01) { const u0 = toU(a[0], o.s[0]), u1 = toU(a[0], o.s[1]); holes.push([Math.min(u0, u1), Math.max(u0, u1), o.y[0], o.y[1]]); }
+        }
       }
-      strip('trim', w, F, F + 0.1, 0.018); // plint
-      strip('trim', w, C - 0.06, C, 0.03); // lijst langs het plafond
-      // botsing: dunne doos achter het vlak, met gaten waar deuren zitten
-      const doorHoles = w.uHoles.filter((h) => h[2] <= F + 0.05).sort((a, c) => a[0] - c[0]);
-      let u = 0;
+      for (const h of diag[i] || []) holes.push([h[0], len - h[1], h[2], h[3]]);
+      const m = new THREE.Matrix4().makeBasis(t, UP, new THREE.Vector3(n[0], 0, n[1])).setPosition(origin[0], 0, origin[1]);
+      const e = { a, c, n, t, len, m, holes, origin };
+      edges.push(e);
+      if (skip.has(i)) continue;
+      const key = keys[i] || wall;
+      const shape = new THREE.Shape();
+      shape.moveTo(0, F); shape.lineTo(len, F); shape.lineTo(len, ceil); shape.lineTo(0, ceil); shape.lineTo(0, F);
+      for (const [u0, u1, y0, y1] of holes) {
+        const p = new THREE.Path();
+        const yy0 = Math.max(y0, F + 0.002), yy1 = Math.min(y1, ceil - 0.002);
+        p.moveTo(u0, yy0); p.lineTo(u0, yy1); p.lineTo(u1, yy1); p.lineTo(u1, yy0); p.lineTo(u0, yy0);
+        shape.holes.push(p);
+      }
+      b.add(key, new THREE.ShapeGeometry(shape), m);
+      // stroken langs de muur, onderbroken bij deuren
       const segs = [];
-      for (const h of doorHoles) { if (h[0] > u) segs.push([u, h[0]]); u = Math.max(u, h[1]); }
-      if (u < w.len) segs.push([u, w.len]);
-      if (collide) for (const [ua, ub] of segs) {
-        const p0 = new THREE.Vector3(ua, 0, -0.1).applyMatrix4(w.m), p1 = new THREE.Vector3(ub, 0, 0.0).applyMatrix4(w.m);
-        solid(p0.x, p0.z, p1.x, p1.z);
+      let u = 0;
+      for (const h of holes.filter((h) => h[2] <= F + 0.05).sort((p, q) => p[0] - q[0])) { if (h[0] > u) segs.push([u, h[0]]); u = Math.max(u, h[1]); }
+      if (u < len) segs.push([u, len]);
+      const strip = (k, y0, y1, depth) => { for (const [u0, u1] of segs) { if (u1 - u0 < 0.02) continue; const g = new THREE.BoxGeometry(u1 - u0, y1 - y0, depth); g.translate((u0 + u1) / 2, (y0 + y1) / 2, depth / 2); b.add(k, g, m); } };
+      if (wainscot && !keys[i]) { strip(wainscot, F, F + 1.2, 0.004); strip('trim', F + 1.2, F + 1.225, 0.014); }
+      if (trim) { strip('trim', F, F + 0.1, 0.016); strip('trim', ceil - 0.06, ceil, 0.03); }
+      // botsing achter het muurvlak
+      for (const [u0, u1] of segs) {
+        if (horiz || vert) {
+          const p0 = new THREE.Vector3(u0, 0, -0.12).applyMatrix4(m), p1 = new THREE.Vector3(u1, 0, 0).applyMatrix4(m);
+          solid(p0.x, p0.z, p1.x, p1.z);
+        } else {
+          for (let s = u0 + 0.1; s < u1; s += 0.18) { const p = new THREE.Vector3(s, 0, -0.08).applyMatrix4(m); colliders.push({ type: 'circle', x: p.x, z: p.z, r: 0.11 }); }
+        }
       }
     }
-    return walls;
+    return edges;
+  }
+
+  // ---- Kozijnen voor alle openingen ----
+  function frames() {
+    for (const o of OPEN) {
+      if (o.noFrame) continue;
+      const along = (s, w0, w1, y0, y1, k) => (o.axis === 'z' ? box(k, s[0], y0, w0, s[1], y1, w1) : box(k, w0, y0, s[0], w1, y1, s[1]));
+      const z0 = o.c - o.th, z1 = o.c + o.th;
+      const [s0, s1] = o.s, [y0, y1] = o.y;
+      const L = 0.02; // dikte van de dagkant
+      // dagkanten
+      along([s0, s0 + L], z0, z1, y0, y1, 'trim');
+      along([s1 - L, s1], z0, z1, y0, y1, 'trim');
+      along([s0, s1], z0, z1, y1 - L, y1, 'trim');
+      if (o.window) {
+        along([s0 - 0.04, s1 + 0.04], z0 - 0.04, z1 + (o.outside ? -0.1 : 0.04), y0 - 0.03, y0 + 0.01, 'marble');
+        if (o.outside) {
+          // raam in de achtergevel: kozijn en glas aan de buitenkant
+          const g = o.axis === 'z' ? o.c - o.th + 0.06 : 0;
+          along([s0, s1], g - 0.03, g + 0.03, y0, y0 + 0.07, 'frame');
+          along([s0, s1], g - 0.03, g + 0.03, y1 - 0.07, y1, 'frame');
+          along([s0, s0 + 0.07], g - 0.03, g + 0.03, y0, y1, 'frame');
+          along([s1 - 0.07, s1], g - 0.03, g + 0.03, y0, y1, 'frame');
+          if (!o.frost) along([(s0 + s1) / 2 - 0.03, (s0 + s1) / 2 + 0.03], g - 0.03, g + 0.03, y0, y1, 'frame');
+          along([s0 + 0.05, s1 - 0.05], g - 0.004, g + 0.004, y0 + 0.05, y1 - 0.05, o.frost ? 'glassFrost' : 'glassClear');
+        }
+        continue;
+      }
+      // architraaf aan beide kanten
+      const fw = 0.07, fd = 0.016;
+      for (const [w0, w1] of [[z1, z1 + fd], [z0 - fd, z0]]) {
+        along([s0 - fw, s0], w0, w1, y0, y1 + fw, 'trim');
+        along([s1, s1 + fw], w0, w1, y0, y1 + fw, 'trim');
+        along([s0 - fw, s1 + fw], w0, w1, y1, y1 + fw, 'trim');
+      }
+      if (o.transom !== false && y1 - (F + DOOR_H) > 0.2) {
+        along([s0, s1], z0 + 0.02, z1 - 0.02, F + DOOR_H, F + DOOR_H + 0.06, 'trim');
+        along([s0 + 0.02, s1 - 0.02], o.c - 0.005, o.c + 0.005, F + DOOR_H + 0.06, y1 - 0.01, 'glassFrost');
+      }
+    }
   }
 
   const R = ROOMS;
-  const dh = F + 2.6; // hoogte deuropening incl. bovenlicht
-  const dHole = (a0, a1) => [a0, a1, F, dh];
+  const s2 = Math.SQRT2;
 
-  // ---- Woonkamer ----
-  const woon = room(R.woon, {
-    holes: {
-      N: [[-7.1, -4.1, H.sill1, C - 0.08]], // erker
-      S: [dHole(-7.0, -5.5)], // suitedeuren
-      E: [dHole(-3.4, -4.25)],
-    },
-  });
-  doorFrame(woon.S, -7.0, -5.5, 0.12, false);
-  doorFrame(woon.E, -3.4, -4.25);
+  // ================= Ruimtes =================
+  const woon = room(R.woon, { keys: { 3: 'red' }, diag: { 1: [[0.06, 0.06, H.sill1, H.head1]] } });
+  const eet = room(R.eet, { keys: { 6: 'red' } });
+  room(R.keuken, { floor: 'kitchenFloor' });
+  room(R.slaap2, {});
+  room(R.bad, { floor: 'tileFloor', wall: 'tileBeige', ceil: F + 2.4 });
+  room(R.slaap1, {});
+  room(R.entree, { wall: 'plaster', wainscot: 'paintGrey' });
+  room(R.toilet, { floor: 'woodFloor', ceil: F + 2.53 });
+  room(R.kast, { wall: 'plasterDirty', ceil: F + 2.4 });
+  frames();
+  void woon; void eet;
 
-  // ---- Eetkamer ----
-  const eet = room(R.eet, {
-    holes: {
-      N: [dHole(-7.0, -5.5)],
-      S: [[-5.6, -4.95, F, F + 2.25], [-7.3, -5.8, F + 0.85, F + 2.25]],
-    },
-  });
+  // dichte muurmassa's die niet bij een kamer horen (achter de kast, naast de slaapkamer)
+  solid(-1.68, -0.35, -0.99, -2.84);
+  solid(-2.57, -2.84, -2.41, -4.91);
+  solid(-3.88, -2.84, -2.57, -2.96);
 
-  // ---- Keuken ----
-  const keuken = room(R.keuken, {
-    floor: 'kitchenFloor',
-    holes: { N: [dHole(-3.8, -3.1)], S: [[-4.25, -3.55, F, F + 2.25]] },
-  });
-  doorFrame(keuken.N, -3.8, -3.1);
-
-  // ---- Slaapkamer klein ----
-  const slaap2 = room(R.slaap2, {
-    holes: { N: [dHole(-2.0, -1.25)], S: [dHole(-1.95, -1.25), [-2.75, -2.15, F + 0.95, F + 2.2]] },
-  });
-  doorFrame(slaap2.N, -2.0, -1.25);
-  doorFrame(slaap2.S, -1.95, -1.25);
-
-  // ---- Badkamer (achteruitbouw) ----
-  const bad = room(R.bad, {
-    floor: 'tileFloor', wall: 'tileWhite',
-    holes: { N: [dHole(-1.95, -1.25)], S: [[-2.2, -1.55, F + 1.35, F + 2.2]] },
-  });
-
-  // ---- Slaapkamer groot (voor) ----
-  const slaap1 = room(R.slaap1, {
-    holes: { N: [[-3.0, -1.6, H.sill1, H.head1]], S: [dHole(-3.75, -3.0)] },
-  });
-
-  // ---- Entree ----
-  const entree = room(R.entree, {
-    wall: 'plasterDirty', wainscot: 'paintGrey',
-    holes: {
-      N: [dHole(-3.75, -3.0)],
-      W: [dHole(-3.4, -4.25)],
-      E: [[H.doorZ1, H.doorZ0, F, F + 2.12]],
-      S: [dHole(-3.8, -3.1), dHole(-2.0, -1.25)],
-    },
-  });
-  doorFrame(entree.N, -3.75, -3.0);
-  // blok met toilet en kast (staat in de entree)
-  const blk = { x0: -2.32, x1: -1.0, zf: -3.12, zb: -4.97 };
-  // buitenkant van het blok: vlakken die naar de entree kijken
+  // ================= Achtergevel, balkon en uitbouw =================
   {
-    const outerW = { x0: blk.x0, x1: blk.x0, zf: blk.zf, zb: blk.zb };
-    const w = wallPlane('plasterDirty', { ...outerW, x1: blk.x0 }, 'E', [[-3.4, -4.05, F, dh], [-4.35, -4.8, F, F + 2.1]]);
-    strip('paintGrey', w, F, F + 1.15, 0.004);
-    strip('trim', w, F + 1.15, F + 1.18, 0.015);
-    strip('trim', w, F, F + 0.1, 0.018);
-    doorFrame(w, -3.4, -4.05);
-    const s = wallPlane('plasterDirty', { x0: blk.x0, x1: blk.x1, zf: blk.zb, zb: blk.zb }, 'N');
-    strip('paintGrey', s, F, F + 1.15, 0.004);
-    strip('trim', s, F, F + 0.1, 0.018);
-    solid(blk.x0 - 0.02, blk.zf, blk.x1, -3.4); solid(blk.x0 - 0.02, -4.05, blk.x1, -4.35); solid(blk.x0 - 0.02, -4.8, blk.x1, blk.zb - 0.02);
-  }
-  const toilet = room(R.toilet, { floor: 'tileFloor', wall: 'plaster', holes: { W: [[-3.4, -4.05, F, dh]] } });
-  room(R.kast, { wall: 'plasterDirty', holes: { W: [[-4.35, -4.8, F, F + 2.1]] }, collide: false });
-
-  // overgebleven muurmassa tussen kamers (onzichtbaar, maar dicht)
-  solid(-4.85, -5.45, -3.88, -6.52);
-
-  // ---- Achtergevel met ramen en deuren naar het balkon ----
-  const back = new THREE.Shape();
-  const bx0 = -8, bx1 = -0.8, by0 = F - 0.3, by1 = C + 0.4;
-  back.moveTo(bx0, by0); back.lineTo(bx1, by0); back.lineTo(bx1, by1); back.lineTo(bx0, by1); back.lineTo(bx0, by0);
-  for (const [a0, a1, y0, y1] of [[-5.6, -4.95, F, F + 2.25], [-7.3, -5.8, F + 0.85, F + 2.25], [-4.25, -3.55, F, F + 2.25], [-2.75, -2.15, F + 0.95, F + 2.2], [-2.6, -1.0, F, C]]) {
-    const p = new THREE.Path(); p.moveTo(a0, y0); p.lineTo(a0, y1); p.lineTo(a1, y1); p.lineTo(a1, y0); p.lineTo(a0, y0); back.holes.push(p);
-  }
-  {
-    const g = new THREE.ExtrudeGeometry(back, { depth: 0.35, bevelEnabled: false });
-    g.translate(0, 0, -9.6);
-    b.add('brick', g);
-  }
-  // balkondeuren en ramen: kozijnen + glas
-  const backWin = (a0, a1, y0, y1, isDoor) => {
-    const z = -9.42;
-    box('frame', a0, y0, z - 0.04, a0 + 0.07, y1, z + 0.04);
-    box('frame', a1 - 0.07, y0, z - 0.04, a1, y1, z + 0.04);
-    box('frame', a0, y1 - 0.07, z - 0.04, a1, y1, z + 0.04);
-    box('frame', a0, y0, z - 0.04, a1, y0 + 0.07, z + 0.04);
-    if (isDoor) box('frame', a0, y0 + 1.0, z - 0.04, a1, y0 + 1.07, z + 0.04);
-    else box('frame', (a0 + a1) / 2 - 0.03, y0, z - 0.04, (a0 + a1) / 2 + 0.03, y1, z + 0.04);
-    const g = new THREE.PlaneGeometry(a1 - a0 - 0.1, y1 - y0 - 0.1);
-    g.translate((a0 + a1) / 2, (y0 + y1) / 2, z);
-    b.add('glassClear', g);
-  };
-  backWin(-5.6, -4.95, F, F + 2.25, true);
-  backWin(-7.3, -5.8, F + 0.85, F + 2.25, false);
-  backWin(-4.25, -3.55, F, F + 2.25, true);
-  backWin(-2.75, -2.15, F + 0.95, F + 2.2, false);
-  // dichte achtergevel van de rest van de rij
-  box('brick', -0.8, 0, -9.6, 40, H.EAVE, -9.25);
-  box('brick', -8, 0, -9.6, -0.8, F - 0.3, -9.25);
-  box('brick', -8, C + 0.4, -9.6, -0.8, H.EAVE, -9.25);
-  // binnenkant van de buitenmuren (achter de pleisterlaag) dicht maken voor de schaduw
-  // badkamer-uitbouw (baksteen buitenkant)
-  box('brick', -2.72, 0, -9.6, -2.6, C + 0.3, -11.02);
-  box('brick', -1.0, 0, -9.6, -0.88, C + 0.3, -11.02);
-  {
+    const zi = -8.54, zo = -8.89;
     const s = new THREE.Shape();
-    s.moveTo(-2.72, 0); s.lineTo(-0.88, 0); s.lineTo(-0.88, C + 0.3); s.lineTo(-2.72, C + 0.3); s.lineTo(-2.72, 0);
-    const p = new THREE.Path(); p.moveTo(-2.2, F + 1.35); p.lineTo(-2.2, F + 2.2); p.lineTo(-1.55, F + 2.2); p.lineTo(-1.55, F + 1.35); p.lineTo(-2.2, F + 1.35); s.holes.push(p);
-    const g = new THREE.ExtrudeGeometry(s, { depth: 0.12, bevelEnabled: false });
-    g.translate(0, 0, -11.02);
+    const x0 = -8.95, x1 = -0.8, y0 = F - 0.3, y1 = C + 0.3;
+    s.moveTo(x0, y0); s.lineTo(x1, y0); s.lineTo(x1, y1); s.lineTo(x0, y1); s.lineTo(x0, y0);
+    for (const o of OPEN.filter((q) => q.axis === 'z' && Math.abs(q.c + 8.715) < 0.01)) {
+      const p = new THREE.Path(); p.moveTo(o.s[0], o.y[0]); p.lineTo(o.s[0], o.y[1]); p.lineTo(o.s[1], o.y[1]); p.lineTo(o.s[1], o.y[0]); p.lineTo(o.s[0], o.y[0]); s.holes.push(p);
+    }
+    // de badkamer zit achter de gevel: daar een groot gat
+    const p = new THREE.Path(); p.moveTo(-3.75, F); p.lineTo(-3.75, F + 2.4); p.lineTo(-0.99, F + 2.4); p.lineTo(-0.99, F); p.lineTo(-3.75, F); s.holes.push(p);
+    const g = new THREE.ExtrudeGeometry(s, { depth: zi - zo, bevelEnabled: false });
+    g.translate(0, 0, zo);
     b.add('brick', g);
-    box('concrete', -2.8, C + 0.3, -9.6, -0.8, C + 0.45, -11.1);
-    backWin2(-2.2, -1.55, F + 1.35, F + 2.2, -10.96);
+    // muur tussen slaapkamer en badkamer (binnen het gat)
+    {
+      const w = new THREE.Shape();
+      w.moveTo(-3.75, F); w.lineTo(-0.99, F); w.lineTo(-0.99, F + 2.4); w.lineTo(-3.75, F + 2.4); w.lineTo(-3.75, F);
+      const q = new THREE.Path(); q.moveTo(-2.86, F); q.lineTo(-2.86, F + 2.1); q.lineTo(-2.04, F + 2.1); q.lineTo(-2.04, F); q.lineTo(-2.86, F); w.holes.push(q);
+      const wg = new THREE.ExtrudeGeometry(w, { depth: zi - zo - 0.02, bevelEnabled: false });
+      wg.translate(0, 0, zo + 0.01);
+      b.add('plaster', wg);
+    }
+    // de rest van de achtergevel, dicht
+    box('brick', -0.8, 0, zo, 44.75, H.EAVE, zi);
+    box('brick', -8.95, 0, zo, -0.8, F - 0.3, zi);
+    box('brick', -8.95, C + 0.3, zo, -0.8, H.EAVE, zi);
+    // ramen van de buren (donker), zodat de achtergevel niet kaal is
+    for (const ox of [0, 17.9, 35.8]) for (const [wx0, wx1] of [[-7.2, -5.6], [-3.0, -1.8], [1.8, 3.0], [5.6, 7.2]]) for (const [wy0, wy1] of [[0.9, 2.3], [H.sill2 - 0.2, H.head2 - 0.3]]) {
+      if (ox === 0 && wx1 < 0 && wy0 > F) continue;
+      box('glassClear', ox + wx0, wy0, zo - 0.02, ox + wx1, wy1, zo - 0.01);
+      box('frame', ox + wx0 - 0.05, wy0 - 0.05, zo - 0.04, ox + wx1 + 0.05, wy0, zo);
+    }
   }
-  function backWin2(a0, a1, y0, y1, z) {
-    box('frame', a0, y0, z - 0.03, a1, y0 + 0.06, z + 0.03);
-    box('frame', a0, y1 - 0.06, z - 0.03, a1, y1, z + 0.03);
-    const g = new THREE.PlaneGeometry(a1 - a0, y1 - y0);
-    g.translate((a0 + a1) / 2, (y0 + y1) / 2, z);
-    b.add('glassFrost', g);
-  }
-
-  // ---- Balkon ----
-  box('concrete', -7.75, F - 0.18, -9.6, -2.72, F, -10.85);
-  box('brick', -7.75, F, -10.85, -2.72, F + 1.0, -10.65);
-  box('brick', -7.75, F, -10.85, -7.55, F + 1.0, -9.6);
-  box('concrete', -7.8, F + 1.0, -10.9, -2.72, F + 1.08, -10.6);
-  box('concrete', -7.8, C + 0.25, -9.6, -2.72, C + 0.45, -10.9); // balkon erboven
-  solid(-8, -10.65, -2.6, -11.2); solid(-8, -9.6, -7.55, -11);
-  // vloer van het balkon is bereikbaar
-  // tuinstoeltjes
-  for (const [x, rot, fallen] of [[-7.0, 0.3, false], [-6.2, -0.4, true]]) {
-    const g = new THREE.Group();
-    const parts = [new THREE.BoxGeometry(0.42, 0.03, 0.4).translate(0, 0.45, 0), new THREE.BoxGeometry(0.42, 0.45, 0.03).translate(0, 0.7, -0.2)];
-    for (const [lx, lz] of [[-0.18, -0.17], [0.18, -0.17], [-0.18, 0.17], [0.18, 0.17]]) parts.push(new THREE.BoxGeometry(0.03, 0.45, 0.03).translate(lx, 0.225, lz));
-    for (const p of parts) { worldUV(p, 1); const m = new THREE.Mesh(p, M.woodDark); m.castShadow = true; g.add(m); }
-    g.position.set(x, F, -10.2);
-    g.rotation.y = rot;
-    if (fallen) { g.rotation.z = Math.PI / 2; g.position.y += 0.2; }
-    scene.add(g);
-  }
-
-  // ---- Interieur: woonkamer ----
-  // schouw (marmer) tegen de suitewand, met haardkachel
-  const sx0 = -5.3, sx1 = -4.15, sz = R.woon.zb;
-  box('marble', sx0, F, sz, sx0 + 0.18, F + 1.15, sz + 0.28);
-  box('marble', sx1 - 0.18, F, sz, sx1, F + 1.15, sz + 0.28);
-  box('marble', sx0 - 0.06, F + 1.15, sz, sx1 + 0.06, F + 1.25, sz + 0.34);
-  box('blackMetal', sx0 + 0.18, F, sz, sx1 - 0.18, F + 0.85, sz + 0.1);
-  box('blackMetal', sx0 + 0.25, F, sz + 0.1, sx1 - 0.25, F + 0.6, sz + 0.4); // kachel
-  // spiegel/schilderij boven de schouw
-  box('picture', sx0 + 0.05, F + 1.5, sz + 0.01, sx1 - 0.05, F + 2.2, sz + 0.04);
-  // inbouwkast naast de deur (wit, met paneeldeurtjes)
-  box('whitePaint', -4.5, F, -0.9, -4.0, C - 0.05, -2.5);
-  for (const z of [-0.92, -1.72]) box('trim', -4.52, F + 0.1, z - 0.76, -4.5, C - 0.15, z - 0.02);
-  solid(-4.5, -0.9, -4.0, -2.5);
-  // bank onder een laken, fauteuils, salontafel, omgevallen stoel
-  const sheeted = (w, h, d, x, z, rot, seed) => {
-    const g = sheetedGeo(w, h, d, seed);
-    g.rotateY(rot); g.translate(x, F, z);
-    b.add('sheet', g);
-    const c = Math.abs(Math.cos(rot)), s = Math.abs(Math.sin(rot));
-    const hw = (w * c + d * s) / 2, hd = (w * s + d * c) / 2;
-    solid(x - hw, z - hd, x + hw, z + hd);
-  };
-  sheeted(2.1, 0.85, 0.9, -7.1, -3.0, Math.PI / 2, 3);
-  sheeted(0.85, 0.95, 0.85, -5.0, -1.6, -0.6, 7);
-  box('woodDark', -6.2, F, -2.6, -5.4, F + 0.42, -3.6);
-  solid(-6.2, -2.6, -5.4, -3.6);
-  const rugG = new THREE.PlaneGeometry(2.6, 2.0); rugG.rotateX(-Math.PI / 2); rugG.translate(-5.9, F + 0.005, -3.0);
-  b.add('rug', rugG);
-  // radiator onder de erker
-  for (let i = 0; i < 18; i++) box('whitePaint', -6.5 + i * 0.1, F + 0.15, -0.5, -6.47 + i * 0.1, F + 0.75, -0.42);
-
-  // ---- Eetkamer ----
-  // schouw tegen de zijwand
-  const wx = R.eet.x0, z0s = -6.45, z1s = -7.55;
-  box('marble', wx, F, z0s - 0.18, wx + 0.28, F + 1.15, z0s);
-  box('marble', wx, F, z1s, wx + 0.28, F + 1.15, z1s + 0.18);
-  box('marble', wx, F + 1.15, z1s - 0.06, wx + 0.34, F + 1.25, z0s + 0.06);
-  box('blackMetal', wx, F, z1s + 0.18, wx + 0.1, F + 0.85, z0s - 0.18);
-  box('picture', wx, F + 1.45, z1s + 0.1, wx + 0.03, F + 2.15, z0s - 0.1);
-  solid(wx, z1s, wx + 0.34, z0s);
-  // tafel
-  const tx = -6.0, tz = -7.7;
-  box('wood', tx - 0.8, F + 0.72, tz - 0.5, tx + 0.8, F + 0.77, tz + 0.5);
-  for (const [lx, lz] of [[-0.72, -0.42], [0.72, -0.42], [-0.72, 0.42], [0.72, 0.42]]) box('wood', tx + lx - 0.04, F, tz + lz - 0.04, tx + lx + 0.04, F + 0.72, tz + lz + 0.04);
-  solid(tx - 0.8, tz - 0.5, tx + 0.8, tz + 0.5);
-  // tafel staat schuin, een kandelaar en papieren erop
-  // stoelen: twee rechtop, twee omgevallen
-  const chairGeo = () => {
-    const parts = [
-      new THREE.BoxGeometry(0.44, 0.04, 0.42).translate(0, 0.46, 0),
-      new THREE.BoxGeometry(0.44, 0.5, 0.04).translate(0, 0.73, -0.2),
-    ];
-    for (const [lx, lz] of [[-0.19, -0.18], [0.19, -0.18], [-0.19, 0.18], [0.19, 0.18]]) parts.push(new THREE.BoxGeometry(0.035, 0.46, 0.035).translate(lx, 0.23, lz));
-    for (const [lx] of [[-0.19], [0.19]]) parts.push(new THREE.BoxGeometry(0.035, 0.5, 0.035).translate(lx, 0.73, -0.2));
-    return parts;
-  };
-  const placeChair = (x, z, ry, fallen, key = 'wood') => {
-    const m = new THREE.Matrix4();
-    const rot = new THREE.Matrix4().makeRotationY(ry);
-    const tilt = fallen ? new THREE.Matrix4().makeRotationX(-Math.PI / 2).premultiply(new THREE.Matrix4().makeTranslation(0, 0.2, 0.48)) : new THREE.Matrix4();
-    m.makeTranslation(x, F, z).multiply(rot).multiply(tilt);
-    for (const p of chairGeo()) b.add(key, p, m);
-    solid(x - 0.3, z - 0.3, x + 0.3, z + 0.3);
-  };
-  placeChair(tx - 0.4, tz + 0.75, Math.PI, false);
-  placeChair(tx + 0.45, tz - 0.8, 0.1, false);
-  placeChair(tx + 1.25, tz + 0.2, -Math.PI / 2 + 0.4, true);
-  placeChair(tx + 0.2, tz - 1.4, 0.3, true);
-  placeChair(-5.4, -2.0, 2.2, true, 'woodDark'); // ook een in de woonkamer
-  // hanglampen met plafondrozet
-  for (const [x, z] of [[-5.8, -2.9], [-6.0, -7.7]]) {
-    const rose = new THREE.CylinderGeometry(0.22, 0.22, 0.03, 16); rose.translate(x, C - 0.015, z); b.add('trim', rose);
-    const cord = new THREE.CylinderGeometry(0.006, 0.006, 0.7, 4); cord.translate(x, C - 0.35, z); b.add('blackMetal', cord);
-    const shade = new THREE.CylinderGeometry(0.06, 0.26, 0.2, 14, 1, true); shade.translate(x, C - 0.8, z); b.add('whitePaint', shade);
-  }
-  // kast tegen de zijwand
-  sheeted(1.3, 1.9, 0.55, -5.6, -8.9, 0, 21);
-
-  // ---- Keuken ----
-  const kx0 = R.keuken.x0, kx1 = R.keuken.x1;
-  const kz0 = -6.7, kz1 = -9.05;
-  // aanrecht links (wit kastje + houten blad) en rechts met gasfornuis
-  const kzE = -8.6;
-  box('whitePaint', kx0, F, kzE, kx0 + 0.6, F + 0.86, kz0);
-  box('wood', kx0, F + 0.86, kzE, kx0 + 0.62, F + 0.9, kz0);
-  box('whitePaint', kx1 - 0.6, F, kzE, kx1, F + 0.86, kz0 - 0.6);
-  box('wood', kx1 - 0.62, F + 0.86, kzE, kx1, F + 0.9, kz0 - 0.6);
-  for (let z = kz0; z > kzE + 0.3; z -= 0.6) { box('trim', kx0 + 0.6, F + 0.12, z - 0.58, kx0 + 0.61, F + 0.8, z - 0.02); box('chrome', kx0 + 0.61, F + 0.72, z - 0.35, kx0 + 0.63, F + 0.74, z - 0.25); }
-  // bovenkastjes
-  box('whitePaint', kx0, F + 1.55, kzE, kx0 + 0.35, F + 2.3, kz0);
-  box('whitePaint', kx1 - 0.35, F + 1.55, kzE, kx1, F + 2.3, kz0 - 0.6);
-  // tegeltjes achter het aanrecht
-  box('tileWhite', kx0, F + 0.9, kzE, kx0 + 0.01, F + 1.55, kz0);
-  box('tileWhite', kx1 - 0.01, F + 0.9, kzE, kx1, F + 1.55, kz0 - 0.6);
-  // gasfornuis (vier pitten met roosters)
-  const gx = kx1 - 0.3, gz = -7.9;
-  box('ceramic', gx - 0.3, F, gz - 0.3, gx + 0.3, F + 0.88, gz + 0.3);
-  box('blackMetal', gx - 0.28, F + 0.88, gz - 0.28, gx + 0.28, F + 0.9, gz + 0.28);
-  for (const [dx, dz] of [[-0.13, -0.13], [0.13, -0.13], [-0.13, 0.13], [0.13, 0.13]]) {
-    const ring = new THREE.CylinderGeometry(0.05, 0.05, 0.02, 10); ring.translate(gx + dx, F + 0.91, gz + dz); b.add('blackMetal', ring);
-    box('blackMetal', gx + dx - 0.1, F + 0.93, gz + dz - 0.008, gx + dx + 0.1, F + 0.945, gz + dz + 0.008);
-    box('blackMetal', gx + dx - 0.008, F + 0.93, gz + dz - 0.1, gx + dx + 0.008, F + 0.945, gz + dz + 0.1);
-  }
-  box('blackMetal', gx - 0.3, F + 0.15, gz - 0.25, gx - 0.29, F + 0.7, gz + 0.25); // ovenruit
-  for (let i = 0; i < 4; i++) { const k = new THREE.CylinderGeometry(0.02, 0.02, 0.03, 8); k.rotateZ(Math.PI / 2); k.translate(gx - 0.31, F + 0.8, gz - 0.2 + i * 0.13); b.add('blackMetal', k); }
-  // spoelbak
-  box('chrome', kx0 + 0.12, F + 0.84, -7.2, kx0 + 0.5, F + 0.905, -7.7);
-  { const kr = new THREE.CylinderGeometry(0.015, 0.015, 0.3, 6); kr.translate(kx0 + 0.08, F + 1.05, -7.45); b.add('chrome', kr); box('chrome', kx0 + 0.08, F + 1.18, -7.46, kx0 + 0.3, F + 1.2, -7.44); }
-  solid(kx0, kzE, kx0 + 0.62, kz0); solid(kx1 - 0.62, kzE, kx1, kz0 - 0.6);
-
-  // ---- Slaapkamer groot ----
-  // bed met kaal matras (vlekken), nachtkastje, wastafeltje aan de muur, kledingkast
-  box('woodDark', -2.65, F, -0.75, -1.05, F + 0.35, -2.72);
-  box('mattress', -2.6, F + 0.35, -0.8, -1.1, F + 0.55, -2.68);
-  box('woodDark', -2.65, F, -2.72, -1.05, F + 0.95, -2.8);
-  solid(-2.65, -0.75, -1.05, -2.8);
-  box('ceramic', -3.88, F + 0.75, -1.8, -3.45, F + 0.9, -2.25);
-  box('picture', -3.88, F + 1.2, -1.85, -3.86, F + 1.75, -2.2);
-  sheeted(1.0, 2.0, 0.6, -3.3, -0.75, 0, 31);
-  // ---- Slaapkamer klein ----
-  sheeted(0.9, 0.5, 2.0, -2.35, -8.1, 0, 41); // bed onder laken
-  box('picture', -1.02, F + 0.05, -6.8, -1.0, F + 2.1, -7.8); // spiegelkast
-  for (const [x, z, s] of [[-1.4, -8.5, 0.45], [-1.45, -7.95, 0.35], [-2.55, -6.85, 0.4]]) { box('wood', x - s / 2, F, z - s / 2, x + s / 2, F + s * 0.8, z + s / 2); solid(x - s / 2, z - s / 2, x + s / 2, z + s / 2); } // verhuisdozen
-
-  // ---- Badkamer ----
-  // inloopdouche: donkere tegels, glazen wand, regendouche
-  box('tileDark', -2.58, F, -10.88, -2.57, C - 0.3, -9.9);
-  box('glassClear', -1.95, F, -9.95, -1.94, F + 2.0, -10.9);
-  box('chrome', -1.96, F + 2.0, -9.95, -1.93, F + 2.03, -10.9);
-  { const p = new THREE.CylinderGeometry(0.01, 0.01, 1.2, 6); p.translate(-2.5, F + 1.5, -10.6); b.add('chrome', p); const h = new THREE.CylinderGeometry(0.12, 0.12, 0.02, 14); h.translate(-2.35, F + 2.1, -10.5); b.add('chrome', h); }
-  // wastafelmeubel met spiegel
-  box('whitePaint', -1.5, F + 0.35, -10.3, -1.02, F + 0.85, -10.85);
-  box('ceramic', -1.52, F + 0.85, -10.28, -1.0, F + 0.92, -10.88);
-  box('picture', -1.02, F + 1.2, -10.35, -1.0, F + 1.9, -10.8);
-  // cv-ketel aan de muur, met leidingen
-  box('ceramic', -1.42, F + 1.75, -9.5, -1.0, F + 2.5, -9.95);
-  for (let i = 0; i < 4; i++) { const p = new THREE.CylinderGeometry(0.012, 0.012, 0.8, 6); p.translate(-1.35 + i * 0.08, F + 1.35, -9.72); b.add('chrome', p); }
-  solid(-1.5, -10.3, -1.0, -10.9);
-
-  // ---- Toilet met fonteintje ----
-  box('ceramic', -1.4, F, -3.55, -1.02, F + 0.42, -3.9);
-  box('ceramic', -1.15, F + 0.42, -3.5, -1.02, F + 0.8, -3.95);
-  box('ceramic', -2.18, F + 0.8, -3.2, -1.9, F + 0.88, -3.45); // fonteintje
-  box('chrome', -2.05, F + 0.88, -3.22, -2.03, F + 1.0, -3.24);
-
-  // ---- Entree: kapstok met een achtergelaten jas, meterkast-deurtje ----
-  box('woodDark', -3.87, F + 1.75, -5.6, -3.84, F + 1.85, -6.2);
+  // balkon: vloer, borstwering, betonnen overkapping, zwarte houten wand van de uitbouw
+  box('concrete', -8.95, F - 0.2, -8.89, -3.88, F - 0.01, -10.2);
   {
-    const coat = sheetedGeo(0.35, 1.0, 0.18, 51); coat.translate(-3.75, F + 0.8, -5.85);
-    const mm = new THREE.Mesh(coat, M.fabric); mm.castShadow = true; scene.add(mm);
+    const g = new THREE.PlaneGeometry(8.95 - 3.88, 1.08); g.rotateX(-Math.PI / 2); g.translate((-8.72 - 3.88) / 2, F, -9.43); b.add('tileFloor', g);
   }
-  // verspreide papieren en post op de vloer
-  for (let i = 0; i < 26; i++) {
-    const g = new THREE.PlaneGeometry(0.21, 0.29);
-    g.rotateX(-Math.PI / 2); g.rotateY(Math.random() * 6.28);
-    const spots = [[-5.5, -3.0, 1.6], [-2.4, -5.6, 0.6], [-6.4, -7.6, 1.4], [-3.4, -2.0, 0.8]];
-    const [cx, cz, rr] = spots[i % spots.length];
-    g.translate(cx + (Math.random() - 0.5) * rr * 2, F + 0.006 + i * 0.0004, cz + (Math.random() - 0.5) * rr * 1.4);
-    b.add('paper', g);
+  box('brick', -8.95, F, -9.97, -3.88, F + 1.0, -10.2);
+  box('brick', -8.95, F, -8.89, -8.72, F + 1.0, -10.2);
+  box('concrete', -9.0, F + 1.0, -9.94, -3.88, F + 1.08, -10.25);
+  box('concrete', -8.95, C + 0.3, -8.89, -3.88, C + 0.5, -10.25);
+  box('concrete', -8.95, F - 0.4, -9.97, -3.88, F - 0.2, -10.25);
+  for (let x = -8.6; x < -4.0; x += 1.15) box('concrete', x, F - 0.35, -9.4, x + 0.04, F - 0.2, -9.9); // druipranden
+  solid(-9, -9.97, -3.88, -10.3); solid(-9, -8.89, -8.72, -10.3);
+  // uitbouw badkamer: zwart hout aan de balkonkant, baksteen elders
+  box('brick', -3.88, F - 0.3, -8.89, -3.75, F + 2.7, -10.1);
+  for (let z = -8.92; z > -10.1; z -= 0.12) box('blackWood', -3.9, F - 0.3, z - 0.105, -3.88, F + 2.7, z);
+  box('brick', -3.88, F - 0.3, -9.97, -0.86, F + 2.7, -10.1);
+  box('brick', -0.99, F - 0.3, -8.89, -0.86, F + 2.7, -10.1);
+  box('concrete', -3.95, F + 2.7, -8.89, -0.8, F + 2.85, -10.18);
+  solid(-3.88, -8.89, -3.75, -10.1);
+  // balkonstoeltjes (hout met petrol kussens), één klapstoel ingeklapt tegen de muur
+  for (const [x, z, ry, folded] of [[-7.6, -9.45, 0.4, false], [-6.6, -9.5, -0.3, false], [-5.2, -9.85, 0, true]]) {
+    const m = at(x, z, ry);
+    if (folded) {
+      const mf = at(x, z, 0).multiply(new THREE.Matrix4().makeRotationX(-0.18));
+      lbox('wood', mf, -0.2, 0, -0.03, 0.2, 0.9, 0.03);
+      lbox('teal', mf, -0.18, 0.4, 0.03, 0.18, 0.8, 0.06);
+      continue;
+    }
+    lbox('wood', m, -0.22, 0.42, -0.2, 0.22, 0.45, 0.2);
+    lbox('teal', m, -0.2, 0.45, -0.18, 0.2, 0.5, 0.18);
+    lbox('wood', m, -0.22, 0.5, -0.23, 0.22, 0.95, -0.2);
+    lbox('teal', m, -0.2, 0.55, -0.2, 0.2, 0.9, -0.16);
+    for (const [lx, lz] of [[-0.2, -0.2], [0.2, -0.2], [-0.2, 0.2], [0.2, 0.2]]) lbox('wood', m, lx - 0.015, 0, lz - 0.015, lx + 0.015, 0.45, lz + 0.015);
+    lsolid(m, -0.25, -0.25, 0.25, 0.25);
   }
-  // schilderijtjes, scheef of op de grond
-  box('picture', -7.64, F + 1.4, -1.6, -7.62, F + 2.0, -2.4);
-  box('picture', -7.64, F + 1.3, -7.0, -7.62, F + 1.8, -7.5);
-  box('picture', -3.2, F, -0.5, -2.6, F + 0.45, -0.46);
+
+  // ================= Woonkamer =================
+  // rolgordijnen (rood), half neergelaten voor het voorraam en de schuine hoek
+  box('blind', -8.25, H.head1 - 0.95, 0.3, -6.2, H.head1, 0.301);
+  box('blackMetal', -8.3, H.head1 - 0.06, 0.27, -6.15, H.head1, 0.33);
+  {
+    const m = at(-5.855, 0.015, facing(-1 / s2, -1 / s2) + Math.PI);
+    lbox('blind', m, -0.42, H.head1 - F - 1.25, 0.04, 0.42, H.head1 - F, 0.041);
+  }
+  // radiator onder het raam
+  for (let i = 0; i < 16; i++) box('whitePaint', -7.8 + i * 0.1, F + 0.12, 0.2, -7.77 + i * 0.1, F + 0.7, 0.28);
+  // oostwand (rood): dressoir met tv, platenspeler en speakers
+  {
+    const m = at(-5.02, -1.9, facing(-1, 0));
+    lbox('woodDark', m, -0.95, 0.08, 0, 0.95, 0.55, 0.45);
+    for (const x of [-0.95, -0.9, 0.9, 0.95]) lbox('blackMetal', m, x - 0.02, 0, 0.05, x + 0.02, 0.08, 0.4);
+    for (const x of [-0.47, 0, 0.47]) lbox('woodDark', m, x - 0.45, 0.12, 0.45, x + 0.45, 0.51, 0.47);
+    // tv
+    lbox('blackMetal', m, -0.12, 0.55, 0.12, 0.12, 0.58, 0.32);
+    lbox('blackMetal', m, -0.03, 0.58, 0.2, 0.03, 0.75, 0.23);
+    lbox('blackMetal', m, -0.6, 0.7, 0.2, 0.6, 1.4, 0.24);
+    lbox('tv', m, -0.58, 0.72, 0.24, 0.58, 1.38, 0.245);
+    // platenspeler met een plaat
+    lbox('woodDark', m, 0.5, 0.55, 0.06, 0.9, 0.66, 0.4);
+    lgeo('record', m, new THREE.CylinderGeometry(0.14, 0.14, 0.008, 24).translate(0.68, 0.665, 0.23));
+    lbox('chrome', m, 0.83, 0.67, 0.1, 0.845, 0.69, 0.32);
+    // speakers
+    for (const x of [-1.25, 1.2]) { lbox('woodDark', m, x - 0.14, 0, 0.05, x + 0.14, 0.95, 0.35); lgeo('blackMetal', m, new THREE.CylinderGeometry(0.08, 0.08, 0.01, 16).rotateX(Math.PI / 2).translate(x, 0.65, 0.355)); lgeo('blackMetal', m, new THREE.CylinderGeometry(0.045, 0.045, 0.01, 12).rotateX(Math.PI / 2).translate(x, 0.85, 0.355)); }
+    lsolid(m, -1.4, 0, 1.35, 0.47);
+    // platen tegen het dressoir
+    for (let i = 0; i < 4; i++) lbox('record', m, -0.7 + i * 0.03, 0, 0.5 + i * 0.01, -0.69 + i * 0.03 + 0.01, 0.31, 0.8 + i * 0.01);
+  }
+  // witte inbouwkast naast de suitewand
+  {
+    const m = at(-5.525, -4.06, 0);
+    lbox('whitePaint', m, -0.5, 0, 0, 0.5, 2.6, 0.03);
+    for (const x of [-0.24, 0.24]) {
+      for (const [y0, y1] of [[0.12, 1.25], [1.35, 2.48]]) { lbox('trim', m, x - 0.2, y0, 0.03, x + 0.2, y0 + 0.03, 0.05); lbox('trim', m, x - 0.2, y1 - 0.03, 0.03, x + 0.2, y1, 0.05); lbox('trim', m, x - 0.2, y0, 0.03, x - 0.17, y1, 0.05); lbox('trim', m, x + 0.17, y0, 0.03, x + 0.2, y1, 0.05); }
+      lbox('chrome', m, x + (x < 0 ? 0.17 : -0.2), 1.2, 0.05, x + (x < 0 ? 0.2 : -0.17), 1.32, 0.07);
+    }
+    lbox('woodDark', m, -0.003, 0, 0.03, 0.003, 2.6, 0.035);
+  }
+  // westwand: cognac leren bank met hocker, drie doeken erboven
+  {
+    const m = at(-8.6, -1.75, facing(1, 0));
+    lbox('leather', m, -1.15, 0.08, 0.02, 1.15, 0.4, 0.92);
+    lbox('leather', m, -1.15, 0.08, 0.02, 1.15, 0.88, 0.25);
+    lbox('leather', m, -1.15, 0.08, 0.02, -0.95, 0.62, 0.92);
+    lbox('leather', m, 0.95, 0.08, 0.02, 1.15, 0.62, 0.92);
+    for (const x of [-0.63, 0, 0.63]) { lgeo('leather', m, sheetedGeo(0.6, 0.12, 0.62, 61 + x * 10).translate(x, 0.4, 0.58)); lgeo('leather', m, sheetedGeo(0.58, 0.45, 0.14, 71 + x * 10).translate(x, 0.42, 0.32)); }
+    for (const x of [-1.05, 1.05]) for (const z of [0.1, 0.85]) lbox('woodDark', m, x - 0.03, 0, z - 0.03, x + 0.03, 0.08, z + 0.03);
+    lsolid(m, -1.15, 0, 1.15, 0.92);
+    // hocker
+    lbox('leather', m, -0.75, 0.1, 1.2, -0.05, 0.42, 1.75);
+    lsolid(m, -0.75, 1.2, -0.05, 1.75);
+    // doeken
+    const arts = [['art1', -0.95, 0.62, 0.8], ['art2', 0, 0.8, 1.0], ['art3', 0.95, 0.62, 0.8]];
+    for (const [k, x, w, h] of arts) { lbox('woodDark', m, x - w / 2, 1.75 - h / 2, 0, x + w / 2, 1.75 + h / 2, 0.035); lbox(k, m, x - w / 2 + 0.01, 1.75 - h / 2 + 0.01, 0.035, x + w / 2 - 0.01, 1.75 + h / 2 - 0.01, 0.04); }
+    // staande lamp in de hoek bij het raam
+    lgeo('blackMetal', m, new THREE.CylinderGeometry(0.15, 0.17, 0.03, 16).translate(-1.55, 0.015, 0.3));
+    lgeo('blackMetal', m, new THREE.CylinderGeometry(0.012, 0.012, 1.55, 6).translate(-1.55, 0.8, 0.3));
+    lgeo('linen', m, new THREE.CylinderGeometry(0.16, 0.24, 0.3, 16, 1, true).translate(-1.55, 1.6, 0.3));
+    lsolid(m, -1.75, 0.1, -1.35, 0.5);
+  }
+  // schouw (marmer) met zwarte houtkachel in de schuine hoek
+  function schouw(x, z, ry, ember) {
+    const m = at(x, z, ry);
+    lbox('marble', m, -0.42, 0, 0, -0.27, 1.1, 0.26);
+    lbox('marble', m, 0.27, 0, 0, 0.42, 1.1, 0.26);
+    lbox('marble', m, -0.27, 0.86, 0, 0.27, 1.1, 0.24);
+    lbox('marble', m, -0.5, 1.1, -0.02, 0.5, 1.17, 0.32);
+    lbox('marble', m, -0.48, 0, 0.26, 0.48, 0.03, 0.62); // haardplaat
+    lbox('blackMetal', m, -0.27, 0, 0, 0.27, 0.86, 0.04);
+    // kachel
+    lbox('blackMetal', m, -0.22, 0.03, 0.08, 0.22, 0.62, 0.45);
+    lbox('blackMetal', m, -0.24, 0.62, 0.06, 0.24, 0.66, 0.47);
+    lbox(ember ? 'ember' : 'blackMetal', m, -0.13, 0.15, 0.451, 0.13, 0.45, 0.455);
+    lgeo('blackMetal', m, new THREE.CylinderGeometry(0.06, 0.06, 0.25, 10).translate(0, 0.78, 0.2));
+    for (const sx of [-0.18, 0.18]) lbox('blackMetal', m, sx - 0.02, 0, 0.4, sx + 0.02, 0.03, 0.44);
+    // spiegel erboven
+    lbox('woodDark', m, -0.38, 1.35, 0, 0.38, 2.15, 0.03);
+    lbox('mirror', m, -0.33, 1.4, 0.03, 0.33, 2.1, 0.035);
+    // kandelaar op de schoorsteenmantel
+    lgeo('chrome', m, new THREE.CylinderGeometry(0.03, 0.05, 0.22, 8).translate(-0.3, 1.28, 0.15));
+    lgeo('linen', m, new THREE.CylinderGeometry(0.012, 0.012, 0.12, 6).translate(-0.3, 1.45, 0.15));
+    lsolid(m, -0.5, 0, 0.5, 0.62);
+  }
+  schouw(-8.275, -4.095, facing(1 / s2, 1 / s2), true);
+  // ronde vloerkleed, witte salontafel, draaifauteuil
+  {
+    const g = new THREE.CircleGeometry(1.15, 40); g.rotateX(-Math.PI / 2); g.translate(-6.85, F + 0.004, -2.0); b.add('rug', g);
+    box('whitePaint', -7.25, F + 0.36, -2.4, -6.45, F + 0.41, -1.6);
+    box('whitePaint', -7.2, F, -2.35, -6.5, F + 0.06, -1.65);
+    for (const [lx, lz] of [[-7.2, -2.35], [-6.55, -2.35], [-7.2, -1.7], [-6.55, -1.7]]) box('whitePaint', lx, F, lz, lx + 0.05, F + 0.36, lz + 0.05);
+    solid(-7.25, -2.4, -6.45, -1.6);
+    // tijdschriften en een mok
+    box('paper', -7.1, F + 0.41, -2.25, -6.85, F + 0.415, -1.95);
+    b.add('ceramic', new THREE.CylinderGeometry(0.04, 0.04, 0.09, 10).translate(-6.6, F + 0.455, -1.8));
+    // fauteuil (draait, kuipvorm)
+    const m = at(-5.95, -0.95, facing(-0.6, -0.8));
+    lgeo('blackMetal', m, new THREE.CylinderGeometry(0.28, 0.3, 0.04, 16).translate(0, 0.02, 0));
+    lgeo('blackMetal', m, new THREE.CylinderGeometry(0.03, 0.03, 0.3, 8).translate(0, 0.17, 0));
+    lgeo('fabricGrey', m, new THREE.CylinderGeometry(0.4, 0.36, 0.14, 20).translate(0, 0.38, 0));
+    lgeo('fabricGrey', m, new THREE.CylinderGeometry(0.42, 0.4, 0.5, 20, 1, true, Math.PI * 0.55, Math.PI * 0.9).translate(0, 0.65, 0));
+    lsolid(m, -0.42, -0.42, 0.42, 0.42);
+  }
+  // dode kamerplanten bij het raam
+  for (const [x, z, s] of [[-8.35, 0.05, 1], [-6.35, 0.05, 0.75], [-5.35, -3.75, 1.2]]) {
+    b.add('pot', new THREE.CylinderGeometry(0.16 * s, 0.12 * s, 0.32 * s, 14).translate(x, F + 0.16 * s, z));
+    for (let i = 0; i < 9; i++) {
+      const g = new THREE.PlaneGeometry(0.07 * s, 0.5 * s); g.translate(0, 0.25 * s, 0);
+      g.rotateZ((i % 2 ? 1 : -1) * (0.3 + (i * 0.37) % 0.9)); g.rotateY(i * 0.7);
+      g.translate(x, F + 0.3 * s, z); b.add('leaf', g);
+    }
+    solid(x - 0.18 * s, z - 0.18 * s, x + 0.18 * s, z + 0.18 * s);
+  }
+
+  // ================= Eetkamer =================
+  // fotogalerij op de rode westwand
+  {
+    const m = at(-8.6, -7.05, facing(1, 0));
+    const pics = [[-1.0, 1.55, 0.4, 0.5, 'photo1'], [-0.45, 1.7, 0.5, 0.4, 'art2'], [0.15, 1.6, 0.35, 0.45, 'photo2'], [0.65, 1.75, 0.45, 0.6, 'photo3'], [1.15, 1.55, 0.3, 0.3, 'art1'],
+      [-0.85, 2.1, 0.45, 0.32, 'photo2'], [-0.2, 2.15, 0.4, 0.45, 'photo1'], [0.4, 2.2, 0.3, 0.3, 'art3'], [1.0, 2.15, 0.4, 0.35, 'photo3'], [-0.6, 1.2, 0.3, 0.25, 'photo3']];
+    for (const [x, y, w, h, k] of pics) { lbox('blackMetal', m, x - w / 2, y - h / 2, 0, x + w / 2, y + h / 2, 0.025); lbox(k, m, x - w / 2 + 0.03, y - h / 2 + 0.03, 0.025, x + w / 2 - 0.03, y + h / 2 - 0.03, 0.028); }
+    // één lijst is van de muur gevallen
+    lbox('blackMetal', at(-8.35, -6.4, 0.6), -0.2, 0, 0, 0.2, 0.012, 0.3);
+  }
+  schouw(-8.275, -5.02, facing(1 / s2, -1 / s2), false);
+  // houten eettafel met buisstoelen
+  {
+    const tx = -7.0, tz = -6.7;
+    box('wood', tx - 0.45, F + 0.72, tz - 0.8, tx + 0.45, F + 0.76, tz + 0.8);
+    for (const [lx, lz] of [[-0.4, -0.75], [0.4, -0.75], [-0.4, 0.75], [0.4, 0.75]]) box('wood', tx + lx - 0.03, F, tz + lz - 0.03, tx + lx + 0.03, F + 0.72, tz + lz + 0.03);
+    solid(tx - 0.45, tz - 0.8, tx + 0.45, tz + 0.8);
+    const tube = (m) => {
+      lbox('woodDark', m, -0.21, 0.44, -0.2, 0.21, 0.47, 0.2);
+      lbox('woodDark', m, -0.21, 0.62, -0.23, 0.21, 0.85, -0.2);
+      for (const sx of [-0.2, 0.2]) {
+        lgeo('chrome', m, new THREE.CylinderGeometry(0.011, 0.011, 0.86, 6).translate(sx, 0.43, -0.22));
+        lgeo('chrome', m, new THREE.CylinderGeometry(0.011, 0.011, 0.44, 6).translate(sx, 0.22, 0.2));
+        lgeo('chrome', m, new THREE.CylinderGeometry(0.011, 0.011, 0.42, 6).rotateX(Math.PI / 2).translate(sx, 0.005, 0));
+        lgeo('chrome', m, new THREE.CylinderGeometry(0.011, 0.011, 0.42, 6).rotateX(Math.PI / 2).translate(sx, 0.44, 0));
+      }
+    };
+    for (const [x, z, ry] of [[tx - 0.62, tz - 0.4, Math.PI / 2], [tx - 0.62, tz + 0.4, Math.PI / 2 + 0.2], [tx + 0.62, tz - 0.35, -Math.PI / 2 - 0.15]]) { const m = at(x, z, ry); tube(m); lsolid(m, -0.24, -0.24, 0.24, 0.24); }
+    // omgevallen stoel
+    const mf = at(tx + 0.9, tz + 0.55, -0.9).multiply(new THREE.Matrix4().makeTranslation(0, 0.22, 0)).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2));
+    tube(mf); solid(tx + 0.55, tz + 0.2, tx + 1.25, tz + 0.9);
+    // kaars en papieren op tafel
+    b.add('linen', new THREE.CylinderGeometry(0.025, 0.025, 0.14, 8).translate(tx, F + 0.83, tz - 0.1));
+    box('paper', tx - 0.25, F + 0.76, tz + 0.2, tx + 0.05, F + 0.765, tz + 0.55);
+    // hanglamp
+    b.add('trim', new THREE.CylinderGeometry(0.1, 0.1, 0.03, 12).translate(tx, C - 0.015, tz));
+    b.add('blackMetal', new THREE.CylinderGeometry(0.005, 0.005, 0.8, 4).translate(tx, C - 0.4, tz));
+    b.add('blackMetal', new THREE.CylinderGeometry(0.06, 0.28, 0.22, 18, 1, true).translate(tx, C - 0.9, tz));
+  }
+  // bureau met bureaustoel voor het achterraam
+  {
+    const m = at(-6.4, -8.54, 0);
+    lbox('wood', m, -0.7, 0.72, 0, 0.7, 0.75, 0.65);
+    for (const x of [-0.66, 0.62]) lbox('blackMetal', m, x, 0, 0.03, x + 0.04, 0.72, 0.62);
+    lbox('blackMetal', m, -0.4, 0.75, 0.08, 0.1, 1.08, 0.11); // beeldscherm
+    lbox('blackMetal', m, -0.18, 0.75, 0.1, -0.12, 0.85, 0.18);
+    lbox('paper', m, 0.2, 0.75, 0.2, 0.5, 0.755, 0.5);
+    lgeo('blackMetal', m, new THREE.CylinderGeometry(0.01, 0.01, 0.4, 6).translate(0.55, 0.95, 0.12));
+    lgeo('chrome', m, new THREE.ConeGeometry(0.08, 0.12, 12, 1, true).translate(0.55, 1.15, 0.18));
+    lsolid(m, -0.7, 0, 0.7, 0.65);
+    const c = at(-6.25, -7.55, Math.PI + 0.5);
+    for (let i = 0; i < 5; i++) lgeo('blackMetal', c, new THREE.BoxGeometry(0.03, 0.03, 0.3).translate(0, 0.05, 0.15).rotateY((i / 5) * Math.PI * 2));
+    lgeo('chrome', c, new THREE.CylinderGeometry(0.025, 0.025, 0.4, 8).translate(0, 0.25, 0));
+    lbox('fabric', c, -0.24, 0.45, -0.24, 0.24, 0.53, 0.24);
+    lbox('fabric', c, -0.22, 0.6, -0.28, 0.22, 1.1, -0.22);
+    lsolid(c, -0.3, -0.3, 0.3, 0.3);
+    // radiator onder het raam
+    for (let i = 0; i < 14; i++) box('whitePaint', -7.1 + i * 0.1, F + 0.12, -8.54, -7.07 + i * 0.1, F + 0.62, -8.46);
+  }
+  // houten boekenkast bij de deur naar de entree
+  {
+    const m = at(-5.38, -6.85, facing(-1, 0));
+    lbox('wood', m, -0.7, 0, 0, -0.67, 2.0, 0.34);
+    lbox('wood', m, 0.67, 0, 0, 0.7, 2.0, 0.34);
+    lbox('wood', m, -0.7, 0, 0, 0.7, 2.0, 0.02);
+    for (let i = 0; i < 5; i++) {
+      const y = 0.05 + i * 0.48;
+      lbox('wood', m, -0.67, y, 0.02, 0.67, y + 0.03, 0.34);
+      if (i < 4) lbox('books', m, -0.66, y + 0.03, 0.04, i === 2 ? 0.2 : 0.66, y + 0.36, 0.3);
+    }
+    lsolid(m, -0.7, 0, 0.7, 0.34);
+    // boeken op de grond gevallen
+    for (let i = 0; i < 5; i++) lbox('books', at(-5.9 + i * 0.07, -6.5 - i * 0.11, i * 0.9), -0.1, 0, -0.07, 0.1, 0.035, 0.07);
+  }
+  // klein kastje in de eetkamer
+  {
+    const m = at(-5.705, -5.0, Math.PI);
+    lbox('whitePaint', m, -0.3, 0.02, 0, 0.3, 2.3, 0.025);
+    lbox('chrome', m, 0.2, 1.05, 0.025, 0.23, 1.15, 0.045);
+  }
+
+  // ================= Keuken =================
+  {
+    const kx1 = -3.29;
+    // rechts: aanrecht met fornuis, spoelbak, koelkast
+    box('whitePaint', kx1 - 0.6, F, -6.62, kx1, F + 0.86, -7.93);
+    box('wood', kx1 - 0.63, F + 0.86, -6.01, kx1, F + 0.9, -7.93);
+    for (let z = -6.65; z > -7.9; z -= 0.6) { box('trim', kx1 - 0.61, F + 0.1, z - 0.58, kx1 - 0.6, F + 0.82, z - 0.02); box('chrome', kx1 - 0.63, F + 0.72, z - 0.35, kx1 - 0.61, F + 0.74, z - 0.25); }
+    // gasfornuis
+    const gx = kx1 - 0.3, gz = -6.32;
+    box('ceramic', gx - 0.3, F, gz - 0.3, gx + 0.3, F + 0.88, gz + 0.3);
+    box('blackMetal', gx - 0.28, F + 0.88, gz - 0.28, gx + 0.28, F + 0.9, gz + 0.28);
+    for (const [dx, dz] of [[-0.13, -0.13], [0.13, -0.13], [-0.13, 0.13], [0.13, 0.13]]) {
+      b.add('blackMetal', new THREE.CylinderGeometry(0.05, 0.05, 0.02, 10).translate(gx + dx, F + 0.91, gz + dz));
+      box('blackMetal', gx + dx - 0.1, F + 0.93, gz + dz - 0.008, gx + dx + 0.1, F + 0.945, gz + dz + 0.008);
+      box('blackMetal', gx + dx - 0.008, F + 0.93, gz + dz - 0.1, gx + dx + 0.008, F + 0.945, gz + dz + 0.1);
+    }
+    box('blackMetal', gx - 0.31, F + 0.15, gz - 0.25, gx - 0.3, F + 0.7, gz + 0.25);
+    for (let i = 0; i < 4; i++) b.add('blackMetal', new THREE.CylinderGeometry(0.02, 0.02, 0.03, 8).rotateZ(Math.PI / 2).translate(gx - 0.32, F + 0.8, gz - 0.2 + i * 0.13));
+    // pan op het vuur
+    b.add('blackMetal', new THREE.CylinderGeometry(0.13, 0.11, 0.08, 16, 1, true).translate(gx + 0.13, F + 0.99, gz - 0.13));
+    box('blackMetal', gx + 0.13, F + 1.0, gz - 0.14, gx + 0.43, F + 1.02, gz - 0.12);
+    // spoelbak met kraan en vuile vaat
+    box('chrome', kx1 - 0.5, F + 0.84, -7.1, kx1 - 0.12, F + 0.905, -7.5);
+    b.add('chrome', new THREE.CylinderGeometry(0.015, 0.015, 0.3, 6).translate(kx1 - 0.08, F + 1.05, -7.3));
+    box('chrome', kx1 - 0.3, F + 1.18, -7.31, kx1 - 0.08, F + 1.2, -7.29);
+    for (let i = 0; i < 4; i++) b.add('ceramic', new THREE.CylinderGeometry(0.11, 0.09, 0.02, 14).translate(kx1 - 0.3, F + 0.86 + i * 0.022, -7.25));
+    // koelkast
+    box('ceramic', kx1 - 0.62, F, -7.95, kx1, F + 1.85, -8.54);
+    box('chrome', kx1 - 0.64, F + 1.0, -8.0, kx1 - 0.62, F + 1.45, -8.03);
+    box('blackMetal', kx1 - 0.625, F + 1.2, -7.95, kx1 - 0.62, F + 1.21, -8.54);
+    // bovenkastjes en tegeltjes
+    box('whitePaint', kx1 - 0.35, F + 1.5, -6.7, kx1, F + 2.3, -7.93);
+    for (let z = -6.7; z > -7.9; z -= 0.41) box('trim', kx1 - 0.36, F + 1.53, z - 0.39, kx1 - 0.35, F + 2.27, z - 0.02);
+    box('tileWhite', kx1 - 0.01, F + 0.9, -6.01, kx1, F + 1.5, -7.93);
+    // afzuigkap boven het fornuis
+    box('chrome', kx1 - 0.5, F + 1.65, -6.05, kx1, F + 1.75, -6.6);
+    box('chrome', kx1 - 0.25, F + 1.75, -6.2, kx1, C, -6.45);
+    solid(kx1 - 0.63, -6.01, kx1, -8.54);
+    // links: smal aanrecht met kastjes
+    const kx0 = -5.24;
+    box('whitePaint', kx0, F, -6.6, kx0 + 0.42, F + 0.86, -8.0);
+    box('wood', kx0, F + 0.86, -6.6, kx0 + 0.45, F + 0.9, -8.0);
+    box('whitePaint', kx0, F + 1.5, -6.6, kx0 + 0.33, F + 2.3, -8.0);
+    box('tileWhite', kx0, F + 0.9, -6.6, kx0 + 0.01, F + 1.5, -8.0);
+    for (let z = -6.62; z > -7.95; z -= 0.46) box('trim', kx0 + 0.42, F + 0.1, z - 0.44, kx0 + 0.43, F + 0.82, z - 0.02);
+    // één kastdeurtje hangt open
+    { const m = at(kx0 + 0.33, -7.06, 0.9); lbox('whitePaint', m, 0, F + 1.52 - F, 0, 0.018, F + 2.28 - F, -0.44); }
+    solid(kx0, -6.6, kx0 + 0.45, -8.0);
+    // radiator naast de achterdeur
+    for (let i = 0; i < 6; i++) box('whitePaint', -4.0 + i * 0.1, F + 0.12, -8.54, -3.97 + i * 0.1, F + 0.9, -8.46);
+    // gebroken bord op de vloer
+    for (let i = 0; i < 5; i++) { const g = new THREE.CircleGeometry(0.06, 3); g.rotateX(-Math.PI / 2); g.rotateY(i * 1.3); g.translate(-4.5 + i * 0.09, F + 0.005, -7.2 - (i % 2) * 0.12); b.add('ceramic', g); }
+  }
+
+  // ================= Slaapkamer 5,4 m² =================
+  {
+    // witte schuifkast met spiegeldeuren tegen de westwand
+    const m = at(-3.17, -7.25, facing(1, 0));
+    lbox('whitePaint', m, -0.7, 0, 0, 0.7, 2.25, 0.6);
+    lbox('mirror', m, -0.66, 0.06, 0.6, 0.0, 2.2, 0.605);
+    lbox('mirror', m, 0.0, 0.06, 0.62, 0.66, 2.2, 0.625);
+    lbox('trim', m, -0.005, 0.06, 0.6, 0.005, 2.2, 0.63);
+    lsolid(m, -0.7, 0, 0.7, 0.63);
+    // kastje in de hoek
+    const k = at(-1.295, -6.55, Math.PI);
+    lbox('whitePaint', k, -0.3, 0.02, 0, 0.3, 2.3, 0.025);
+    lbox('chrome', k, -0.25, 1.05, 0.025, -0.22, 1.15, 0.045);
+    // radiator
+    for (let i = 0; i < 8; i++) box('whitePaint', -1.9 + i * 0.1, F + 0.12, -8.54, -1.87 + i * 0.1, F + 0.7, -8.46);
+    // matras op de vloer met een verkreukeld laken
+    box('mattress', -2.2, F, -6.8, -1.1, F + 0.18, -8.3);
+    const sh = sheetedGeo(1.0, 0.06, 1.0, 91); sh.translate(-1.65, F + 0.16, -7.9); b.add('sheet', sh);
+    solid(-2.2, -6.8, -1.1, -8.3);
+    // trapje (wit met houten treden)
+    const t = at(-2.6, -6.4, 0.4);
+    for (const x of [-0.2, 0.2]) { lbox('whitePaint', t, x - 0.02, 0, -0.18, x + 0.02, 0.62, -0.14); lbox('whitePaint', t, x - 0.02, 0, 0.14, x + 0.02, 0.62, 0.18); }
+    lbox('wood', t, -0.22, 0.3, -0.12, 0.22, 0.33, 0.12);
+    lbox('wood', t, -0.22, 0.6, -0.15, 0.22, 0.63, 0.15);
+    lsolid(t, -0.25, -0.2, 0.25, 0.2);
+  }
+
+  // ================= Badkamer =================
+  {
+    // wasmachine met droger erop
+    for (const y of [0, 0.86]) {
+      box('ceramic', -3.74, F + y, -9.36, -3.15, F + y + 0.85, -9.96);
+      b.add('blackMetal', new THREE.CylinderGeometry(0.17, 0.17, 0.02, 20).rotateZ(Math.PI / 2).translate(-3.145, F + y + 0.45, -9.66));
+      b.add('glassClear', new THREE.CylinderGeometry(0.13, 0.13, 0.03, 20).rotateZ(Math.PI / 2).translate(-3.14, F + y + 0.45, -9.66));
+    }
+    solid(-3.75, -9.36, -3.15, -9.97);
+    // wit badmeubel met spiegelkast tegen de voorwand
+    box('whitePaint', -3.7, F + 0.3, -8.89, -3.0, F + 0.82, -9.34);
+    box('ceramic', -3.72, F + 0.82, -8.89, -2.98, F + 0.88, -9.36);
+    box('chrome', -3.38, F + 0.88, -8.95, -3.34, F + 1.02, -8.99);
+    box('whitePaint', -3.65, F + 1.2, -8.89, -3.05, F + 1.9, -9.03);
+    box('mirror', -3.63, F + 1.22, -9.03, -3.07, F + 1.88, -9.035);
+    solid(-3.72, -8.89, -2.98, -9.36);
+    // toilet
+    box('ceramic', -2.45, F, -9.97, -2.05, F + 0.8, -9.8);
+    box('ceramic', -2.4, F, -9.8, -2.1, F + 0.42, -9.4);
+    solid(-2.45, -9.4, -2.05, -9.97);
+    // inloopdouche met donkere tegels en een glazen wand
+    box('tileDark', -1.75, F, -9.96, -0.995, F + 2.3, -9.955);
+    box('tileDark', -1.0, F, -8.9, -0.995, F + 2.3, -9.96);
+    box('tileDark', -1.75, F + 0.001, -8.9, -1.0, F + 0.006, -9.96);
+    box('glassClear', -1.76, F + 0.05, -9.0, -1.75, F + 2.05, -9.65);
+    box('chrome', -1.765, F + 2.05, -9.0, -1.745, F + 2.08, -9.65);
+    b.add('chrome', new THREE.CylinderGeometry(0.01, 0.01, 1.2, 6).translate(-1.05, F + 1.5, -9.6));
+    b.add('chrome', new THREE.CylinderGeometry(0.13, 0.13, 0.02, 16).translate(-1.3, F + 2.12, -9.45));
+    box('chrome', -1.3, F + 2.12, -9.46, -1.0, F + 2.14, -9.44);
+    solid(-1.76, -9.0, -1.74, -9.65);
+    // handdoek op de vloer
+    const tw = sheetedGeo(0.5, 0.05, 0.35, 77); tw.translate(-2.7, F, -9.5); b.add('linen', tw);
+  }
+
+  // ================= Toilet =================
+  {
+    // schuin plafond (onder de trap)
+    const g = new THREE.PlaneGeometry(1.14, 0.95); g.rotateX(Math.PI / 2); g.rotateZ(-0.5); g.translate(-2.95, F + 2.2, -4.365); b.add('plaster', g);
+    box('ceramic', -2.95, F, -4.2, -2.6, F + 0.42, -4.5);
+    box('ceramic', -2.72, F + 0.42, -4.15, -2.58, F + 0.85, -4.55);
+    box('linen', -2.95, F + 0.42, -4.21, -2.73, F + 0.44, -4.49);
+    solid(-2.95, -4.15, -2.57, -4.55);
+    // fonteintje
+    box('ceramic', -3.66, F + 0.82, -3.98, -3.36, F + 0.9, -4.2);
+    box('chrome', -3.52, F + 0.9, -4.0, -3.5, F + 1.02, -4.02);
+    box('chrome', -3.52, F + 1.0, -4.0, -3.5, F + 1.02, -4.08);
+    // wc-rolletje
+    b.add('linen', new THREE.CylinderGeometry(0.055, 0.055, 0.1, 12).rotateZ(Math.PI / 2).translate(-2.62, F + 0.65, -3.98 - 0.25));
+  }
+
+  // ================= Kast 1,0 m² (meterkast) =================
+  box('paintGrey', -2.6, F + 1.0, -2.97, -2.58, F + 2.0, -3.8);
+  box('whitePaint', -2.68, F + 1.3, -3.1, -2.6, F + 1.75, -3.45);
+  for (let i = 0; i < 5; i++) box('blackMetal', -2.62, F + 1.75, -3.15 - i * 0.06, -2.61, C, -3.16 - i * 0.06);
+  box('wood', -3.71, F + 1.6, -2.97, -3.4, F + 1.63, -3.8);
+
+  // ================= Entree =================
+  {
+    // kapstok tussen keuken- en slaapkamerdeur met jassen
+    box('woodDark', -3.98, F + 1.72, -5.82, -3.12, F + 1.82, -5.8);
+    for (let i = 0; i < 5; i++) box('chrome', -3.9 + i * 0.18, F + 1.7, -5.8, -3.88 + i * 0.18, F + 1.76, -5.72);
+    for (const [x, sd] of [[-3.8, 52], [-3.45, 53]]) { const coat = sheetedGeo(0.38, 1.05, 0.16, sd); coat.translate(x, F + 0.62, -5.68); b.add('fabric', coat); }
+    solid(-4.0, -5.82, -3.1, -5.55);
+    // zwart-wit foto's aan de wand
+    const m = at(-4.9, -4.35, facing(1, 0));
+    lbox('blackMetal', m, -0.35, 1.45, 0, 0.0, 1.9, 0.02); lbox('photo1', m, -0.32, 1.48, 0.02, -0.03, 1.87, 0.024);
+    lbox('blackMetal', m, 0.08, 1.5, 0, 0.38, 1.85, 0.02); lbox('photo2', m, 0.11, 1.53, 0.02, 0.35, 1.82, 0.024);
+    const m2 = at(-1.6, -5.82, 0);
+    for (const [x, k] of [[-0.45, 'photo3'], [0.0, 'photo1'], [0.45, 'photo2']]) { lbox('blackMetal', m2, x - 0.17, 1.4, 0, x + 0.17, 1.85, 0.02); lbox(k, m2, x - 0.14, 1.43, 0.02, x + 0.14, 1.82, 0.024); }
+    // viool aan de muur
+    const v = at(-3.88, -4.4, facing(-1, 0), F + 1.25);
+    lgeo('wood', v, new THREE.SphereGeometry(0.1, 14, 10).scale(1, 1, 0.3).translate(0, 0, 0.04));
+    lgeo('wood', v, new THREE.SphereGeometry(0.085, 14, 10).scale(1, 1, 0.3).translate(0, 0.16, 0.04));
+    lgeo('blackWood', v, new THREE.BoxGeometry(0.03, 0.26, 0.02).translate(0, 0.38, 0.05));
+    lgeo('blackWood', v, new THREE.BoxGeometry(0.04, 0.07, 0.03).translate(0, 0.54, 0.05));
+    // kaal peertje aan het plafond
+    b.add('blackMetal', new THREE.CylinderGeometry(0.004, 0.004, 0.5, 4).translate(-3.0, C - 0.25, -5.35));
+    b.add('glassFrost', new THREE.SphereGeometry(0.04, 10, 8).translate(-3.0, C - 0.53, -5.35));
+    // post op de mat bij de voordeur
+    box('fabricGrey', -1.75, F, -4.4, -1.05, F + 0.012, -5.1);
+  }
+
+  // ================= Slaapkamer 7,0 m² =================
+  {
+    // tweepersoonsbed met blauwe sprei, hoofdeind tegen de oostwand
+    const m = at(-1.68, -1.65, facing(-1, 0));
+    lbox('woodDark', m, -0.82, 0, 0, 0.82, 1.0, 0.06);
+    lbox('woodDark', m, -0.82, 0.1, 0.06, 0.82, 0.32, 2.05);
+    lbox('mattress', m, -0.78, 0.32, 0.07, 0.78, 0.52, 2.0);
+    lgeo('bedspread', m, sheetedGeo(1.62, 0.18, 1.55, 101).translate(0, 0.42, 1.25));
+    for (const x of [-0.4, 0.4]) lgeo('linen', m, sheetedGeo(0.62, 0.14, 0.38, 111 + x).translate(x, 0.52, 0.3));
+    lsolid(m, -0.82, 0, 0.82, 2.08);
+    // luchtballon-doek boven het bed
+    lbox('woodDark', m, -0.45, 1.25, 0, 0.45, 1.85, 0.03);
+    lbox('balloon', m, -0.43, 1.27, 0.03, 0.43, 1.83, 0.034);
+    // nachtkastjes
+    for (const x of [-1.05, 1.05]) { lbox('woodDark', m, x - 0.2, 0, 0.02, x + 0.2, 0.5, 0.4); lsolid(m, x - 0.2, 0, x + 0.2, 0.4); }
+    lgeo('chrome', m, new THREE.CylinderGeometry(0.06, 0.06, 0.02, 10).translate(1.05, 0.51, 0.2));
+    // wastafel met spiegel tegen de westwand
+    const w = at(-4.85, -1.575, facing(1, 0));
+    lbox('ceramic', w, -0.3, 0.72, 0, 0.3, 0.86, 0.42);
+    lgeo('chrome', w, new THREE.CylinderGeometry(0.012, 0.012, 0.18, 6).translate(0, 0.94, 0.06));
+    lbox('chrome', w, -0.01, 1.02, 0.05, 0.01, 1.03, 0.16);
+    lbox('mirror', w, -0.25, 1.1, 0, 0.25, 1.7, 0.012);
+    lgeo('chrome', w, new THREE.CylinderGeometry(0.02, 0.02, 0.72, 6).translate(0, 0.36, 0.08));
+    lsolid(w, -0.3, 0, 0.3, 0.42);
+    // inbouwkast linksvoor
+    box('whitePaint', -4.85, F, -0.35, -4.24, C - 0.1, -0.99);
+    box('trim', -4.24, F + 0.1, -0.4, -4.23, C - 0.2, -0.95);
+    box('chrome', -4.235, F + 1.0, -0.88, -4.22, F + 1.12, -0.9);
+    solid(-4.85, -0.35, -4.24, -0.99);
+    // tv aan de muur
+    const t = at(-2.95, -2.67, 0);
+    lbox('blackMetal', t, -0.45, 1.3, 0, 0.45, 1.84, 0.05);
+    lbox('tv', t, -0.43, 1.32, 0.05, 0.43, 1.82, 0.052);
+    // jaloezie voor het raam en blauwe geruite gordijnen
+    for (let y = H.sill1 + 0.45; y < H.head1 - 0.05; y += 0.045) {
+      const g = new THREE.PlaneGeometry(1.38, 0.045); g.rotateX(-Math.PI / 2 + 0.5); g.translate(-2.6, y, -0.4); b.add('slat', g);
+    }
+    box('whitePaint', -3.3, H.head1 - 0.06, -0.43, -1.9, H.head1, -0.37);
+    for (const [x0, x1, sd] of [[-3.65, -3.15, 121], [-2.05, -1.72, 123]]) {
+      const g = new THREE.PlaneGeometry(x1 - x0, H.head1 + 0.1 - F - 0.05, 12, 1);
+      const p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 28 + sd) * 0.035);
+      g.translate((x0 + x1) / 2, (H.head1 + 0.1 + F + 0.05) / 2, -0.45);
+      b.add('plaid', g);
+    }
+    box('chrome', -3.7, H.head1 + 0.1, -0.47, -1.68, H.head1 + 0.12, -0.45);
+  }
+
+  // ================= Verval: papieren, vlekken =================
+  {
+    const R2 = rng(7);
+    const spots = [[-6.4, -2.8, 1.4], [-2.6, -5.35, 0.9], [-6.6, -7.4, 1.2], [-3.2, -1.6, 0.7], [-4.4, -3.6, 0.3]];
+    for (let i = 0; i < 30; i++) {
+      const g = new THREE.PlaneGeometry(0.21, 0.29);
+      g.rotateX(-Math.PI / 2); g.rotateY(R2() * 6.28);
+      const [cx, cz, rr] = spots[i % spots.length];
+      g.translate(cx + (R2() - 0.5) * rr * 2, F + 0.006 + i * 0.0004, cz + (R2() - 0.5) * rr * 1.4);
+      b.add('paper', g);
+    }
+    // vochtplekken onderaan muren
+    const stains = [[-8.59, -1.2, 1, 0, 1.8], [-5.03, -2.4, -1, 0, 1.4], [-3.3, -8.53, 0, 1, 1.2], [-4.89, -3.0, 1, 0, 1.0], [-6.5, -8.53, 0, 1, 1.6], [-1.69, -0.9, -1, 0, 1.0]];
+    for (const [x, z, nx, nz, w] of stains) {
+      const g = new THREE.PlaneGeometry(w, 1.3);
+      g.applyMatrix4(at(x + nx * 0.004, z + nz * 0.004, facing(nx, nz), F + 0.65));
+      b.add('stain', g);
+    }
+  }
 
   const meshes = b.build(scene);
 
-  // ---- Deuren (tik om te openen of te sluiten) ----
+  // ================= Plafondventilator (draait nog langzaam) =================
+  const fan = new THREE.Group();
+  {
+    const wood = M.wood, metal = M.blackMetal;
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.35, 6), metal); rod.position.y = -0.175; fan.add(rod);
+    const motor = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.14, 16), metal); motor.position.y = -0.4; fan.add(motor);
+    const bowl = new THREE.Mesh(new THREE.SphereGeometry(0.1, 14, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), M.glassFrost); bowl.position.y = -0.47; fan.add(bowl);
+    const blades = new THREE.Group(); blades.position.y = -0.42;
+    for (let i = 0; i < 5; i++) {
+      const g = new THREE.BoxGeometry(0.6, 0.012, 0.14); g.translate(0.42, 0, 0);
+      const bl = new THREE.Mesh(g, wood); bl.rotation.y = (i / 5) * Math.PI * 2; bl.rotation.x = 0.12; bl.castShadow = true; blades.add(bl);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.01, 0.03), metal); arm.position.x = 0.14; const ag = new THREE.Group(); ag.rotation.y = bl.rotation.y; ag.add(arm); blades.add(ag);
+    }
+    fan.add(blades);
+    fan.userData.blades = blades;
+    for (const c of fan.children) c.castShadow = true;
+    fan.position.set(-6.85, C, -2.0);
+    scene.add(fan);
+  }
+
+  // ================= Deuren (tik om te openen of te sluiten) =================
   const knob = M.chrome;
   const doors = [];
-  const mk = (hinge, end, swing, angle, style = 'panel', mat = M.doorPaint) => {
+  const mk = (hinge, end, swing, angle, style = 'panel', mat = M.doorPaint, height = DOOR_H) => {
     const t = [end[0] - hinge[0], end[1] - hinge[1]];
     const sign = Math.sign(swing[0] * -t[1] + swing[1] * t[0]) || 1;
-    const d = new Door({ hinge, end, y: F, height: DOOR_H, wood: mat, glass: M.glassFrost, knob, style, openSign: sign, openAngle: 1.55, angle });
+    const d = new Door({ hinge, end, y: F, height, wood: mat, glass: M.glassFrost, knob, style, openSign: sign, openAngle: 1.55, angle });
     scene.add(d.pivot);
     doors.push(d);
     return d;
   };
-  mk([-4.0, -4.25], [-4.0, -3.4], [1, 0], 0.5); // woonkamer (half open, licht valt in de entree)
-  mk([-3.75, -3.0], [-3.0, -3.0], [0, 1], 0); // slaapkamer groot
-  mk([-3.8, -6.4], [-3.1, -6.4], [0, -1], 1.2); // keuken (open)
-  mk([-2.0, -6.4], [-1.25, -6.4], [0, -1], 0); // slaapkamer klein
-  mk([-1.25, -9.25], [-1.95, -9.25], [0, -1], 0, 'glassTop'); // badkamer
-  mk([-2.32, -4.05], [-2.32, -3.4], [1, 0], 0, 'glassTop'); // toilet
-  mk([-2.32, -4.35], [-2.32, -4.8], [-1, 0], 0); // kast
-  const suiteL = mk([-7.0, -5.51], [-6.25, -5.51], [0, -1], 0.9, 'glass');
-  const suiteR = mk([-5.5, -5.51], [-6.25, -5.51], [0, -1], 0.2, 'glass');
-  void suiteL; void suiteR;
+  mk([-4.96, -3.86], [-4.96, -3.19], [-1, 0], 0.55); // woonkamer (half open)
+  mk([-4.78, -2.755], [-4.03, -2.755], [0, 1], 0); // slaapkamer voor
+  mk([-3.795, -3.73], [-3.795, -3.22], [-1, 0], 0); // kast
+  mk([-3.5, -4.83], [-2.9, -4.83], [0, -1], 0, 'glassTop'); // toilet
+  mk([-5.32, -5.7], [-5.32, -5.03], [-1, 0], 0.25); // eetkamer
+  mk([-4.7, -5.915], [-4.15, -5.915], [0, -1], 1.3); // keuken (open)
+  mk([-2.32, -5.91], [-2.99, -5.91], [0, -1], 0); // slaapkamer achter
+  mk([-2.07, -8.715], [-2.83, -8.715], [0, 1], 0, 'glassTop', M.doorPaint, 2.05); // badkamer
+  mk([-8.37, -8.715], [-7.53, -8.715], [0, 1], 0, 'glass', M.whitePaint); // balkondeur
+  mk([-4.82, -8.715], [-4.11, -8.715], [0, 1], 0, 'glassTop', M.whitePaint); // achterdeur keuken
+  mk([-7.72, -4.565], [-7.02, -4.565], [0, 1], 0.9, 'glass'); // suitedeur links
+  mk([-6.31, -4.565], [-7.01, -4.565], [0, 1], 0.15, 'glass'); // suitedeur rechts
 
-  return { colliders, doors, meshes, M };
+  const update = (dt) => {
+    fan.userData.blades.rotation.y += dt * 0.9;
+  };
+
+  return { colliders, doors, meshes, M, update };
 }
