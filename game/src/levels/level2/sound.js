@@ -80,3 +80,43 @@ export class Sound {
     if (this._birdT <= 0) { this.chirp(); this._birdT = 0.4 + Math.random() * (Math.random() < 0.3 ? 4 : 1.6); }
   }
 }
+
+// korte geluidseffecten (opgewekt)
+Sound.prototype.sfx = function (kind) {
+  const c = this.ctx, t = c.currentTime;
+  const tone = (f0, f1, len, type = 'square', vol = 0.06, delay = 0) => {
+    const o = c.createOscillator(), g = c.createGain(); o.type = type;
+    o.frequency.setValueAtTime(f0, t + delay); o.frequency.exponentialRampToValueAtTime(f1, t + delay + len);
+    g.gain.setValueAtTime(vol, t + delay); g.gain.exponentialRampToValueAtTime(0.0008, t + delay + len);
+    o.connect(g).connect(this.master); o.start(t + delay); o.stop(t + delay + len + 0.02);
+  };
+  const noise = (len, freq, q = 1, vol = 0.3, type = 'bandpass', delay = 0) => {
+    const n = c.createBufferSource(); n.buffer = this.noiseBuf; const f = c.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+    const g = c.createGain(); g.gain.setValueAtTime(vol, t + delay); g.gain.exponentialRampToValueAtTime(0.001, t + delay + len);
+    n.connect(f).connect(g).connect(this.master); n.start(t + delay, Math.random()); n.stop(t + delay + len + 0.02);
+  };
+  if (kind === 'hoe') { noise(0.12, 300, 1, 1.4); tone(140, 70, 0.1, 'triangle', 0.12); }
+  else if (kind === 'water') { for (let i = 0; i < 5; i++) noise(0.08, 1800 + Math.random() * 1500, 2, 0.5, 'bandpass', i * 0.05); }
+  else if (kind === 'plant') { tone(520, 780, 0.08, 'square', 0.04); }
+  else if (kind === 'pop') { tone(400, 900, 0.09, 'square', 0.06); tone(900, 1300, 0.08, 'square', 0.05, 0.08); }
+  else if (kind === 'coin') { tone(988, 988, 0.08, 'square', 0.05); tone(1318, 1318, 0.25, 'square', 0.05, 0.08); }
+  else if (kind === 'scrub') { for (let i = 0; i < 4; i++) noise(0.09, 3000, 3, 0.4, 'bandpass', i * 0.11); }
+  else if (kind === 'dust') { noise(0.15, 900, 0.6, 0.5, 'bandpass'); tone(600, 1200, 0.1, 'sine', 0.03); }
+  else if (kind === 'cluck') { tone(700, 500, 0.06, 'sawtooth', 0.03); tone(760, 520, 0.07, 'sawtooth', 0.03, 0.09); }
+  else if (kind === 'done') { [523, 659, 784, 1046].forEach((f, i) => tone(f, f, 0.12, 'square', 0.045, i * 0.08)); }
+  else if (kind === 'bad') { tone(220, 160, 0.18, 'square', 0.05); }
+  else if (kind === 'sleep') { [784, 659, 523, 392].forEach((f, i) => tone(f, f * 0.99, 0.35, 'triangle', 0.06, i * 0.3)); }
+  else if (kind === 'wash') { noise(0.6, 400, 0.5, 0.4, 'lowpass'); }
+};
+Sound.prototype.vacuum = function (on) {
+  const c = this.ctx;
+  if (!this._vac) {
+    const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 118;
+    const n = c.createBufferSource(); n.buffer = this.noiseBuf; n.loop = true;
+    const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 0.8;
+    const g = c.createGain(); g.gain.value = 0;
+    o.connect(f); n.connect(f); f.connect(g).connect(this.master); o.start(); n.start();
+    this._vac = g;
+  }
+  this._vac.gain.setTargetAtTime(on ? 0.05 : 0, c.currentTime, 0.08);
+};

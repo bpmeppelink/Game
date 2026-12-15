@@ -1,7 +1,7 @@
 // Kleine hulpjes om pixel-art in code te tekenen (alle tekeningen zijn eigen werk, er worden geen plaatjes geladen).
 
 export const T = 16;          // pixels per tegel
-export const PPM = 32;        // pixels per meter (1 tegel = 0,5 m)
+export const PPM = 16;        // pixels per meter (1 tegel = 1 m, zoals in 16-bit spellen)
 
 // Deterministische ruis zodat de wereld er elke keer hetzelfde uitziet
 export function hash(x, y, s = 0) {
@@ -85,33 +85,66 @@ export class Pen {
     ctx.closePath(); ctx.fill();
     return this;
   }
-  // bladerdek: veel kleine blobjes met licht van linksboven
-  foliage(cx, cy, rx, ry, base, seed = 1, { density = 1, flowers = null } = {}) {
+  // bladerdek in 16-bit stijl: ronde plukken met 4 duidelijke tinten en donkere naden ertussen
+  foliage(cx, cy, rx, ry, base, seed = 1, { density = 1, flowers = null, clump = 0 } = {}) {
     const r = rng(seed); base = hex(base);
-    this.ellipse(cx, cy + 1, rx, ry, shade(base, -0.45));
-    const n = Math.floor(rx * ry * 0.18 * density) + 6;
+    const dark = shade(base, -0.42), mid = shade(base, -0.12), lit = shade(base, 0.16), hi = shade(base, 0.38);
+    this.ellipse(cx, cy, rx, ry, dark);
+    const cr = clump || Math.max(3, Math.round(Math.min(rx, ry) * 0.42));
+    const pts = [];
+    const n = Math.max(3, Math.round((rx * ry) / (cr * cr) * 1.3 * density));
     for (let i = 0; i < n; i++) {
-      const a = r() * Math.PI * 2, d = Math.sqrt(r());
-      const x = cx + Math.cos(a) * d * (rx - 2), y = cy + Math.sin(a) * d * (ry - 2);
-      const lit = (-(x - cx) / rx - (y - cy) / ry) * 0.5 + 0.5; // licht van linksboven
-      const k = -0.25 + lit * 0.45 + (r() - 0.5) * 0.12;
-      const s = 2 + Math.floor(r() * 2);
-      this.ellipse(x, y, s, s - 1, shade(base, k));
-      if (r() < 0.35) this.px(x - 1, y - 1, shade(base, k + 0.25));
+      const a = r() * Math.PI * 2, d = Math.sqrt(r()) * 0.82;
+      pts.push([cx + Math.cos(a) * d * (rx - cr * 0.6), cy + Math.sin(a) * d * (ry - cr * 0.6)]);
     }
-    if (flowers) for (let i = 0; i < n * 0.25; i++) {
-      const a = r() * Math.PI * 2, d = Math.sqrt(r()) * 0.9;
+    pts.sort((p, q) => p[1] - q[1]);
+    for (const [x, y] of pts) {
+      const c = Math.round(cr * (0.8 + r() * 0.4));
+      this.ellipse(x, y + 1, c, c * 0.85, dark);
+      this.ellipse(x, y, c - 1, c * 0.85 - 1, mid);
+      this.ellipse(x - c * 0.25, y - c * 0.25, c * 0.62, c * 0.5, base);
+      this.ellipse(x - c * 0.35, y - c * 0.4, c * 0.32, c * 0.22, lit);
+      if (c > 3) this.px(x - c * 0.45, y - c * 0.5, hi);
+    }
+    if (flowers) for (let i = 0; i < n * 0.6; i++) {
+      const a = r() * Math.PI * 2, d = Math.sqrt(r()) * 0.85;
       const x = cx + Math.cos(a) * d * rx, y = cy + Math.sin(a) * d * ry;
       const fc = flowers[Math.floor(r() * flowers.length)];
-      this.rect(x, y, 2, 2, fc); this.px(x, y, shade(fc, 0.3));
+      this.rect(x, y, 2, 2, fc); this.px(x, y, shade(fc, 0.4)); this.px(x + 1, y + 1, shade(fc, -0.3));
     }
     return this;
   }
 }
 
-// Een sprite = canvas + ankerpunt (voeten / onderkant) in wereldpixels
-export function makeSprite(w, h, draw) {
-  const c = canvas(w, h);
-  draw(new Pen(c.getContext('2d')), w, h, c.getContext('2d'));
+// Een sprite = canvas + ankerpunt (voeten / onderkant) in wereldpixels.
+// Standaard krijgt elke sprite een donkere contour van 1 pixel (de typische 16-bit look).
+export function makeSprite(w, h, draw, { outline = true } = {}) {
+  if (!outline) {
+    const c = canvas(w, h);
+    draw(new Pen(c.getContext('2d')), w, h, c.getContext('2d'));
+    return c;
+  }
+  const c = canvas(w + 2, h + 2), ctx = c.getContext('2d');
+  ctx.translate(1, 1);
+  draw(new Pen(ctx), w, h, ctx);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  outlineCanvas(c);
   return c;
+}
+
+// contour: elke lege pixel naast een gevulde pixel wordt een donkere versie van die buur
+export function outlineCanvas(c) {
+  const ctx = c.getContext('2d'), W = c.width, H = c.height;
+  const img = ctx.getImageData(0, 0, W, H), d = img.data, src = new Uint8ClampedArray(d);
+  const op = (x, y) => x >= 0 && y >= 0 && x < W && y < H && src[(y * W + x) * 4 + 3] > 160;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = (y * W + x) * 4;
+    if (src[i + 3] > 160) continue;
+    let n = -1;
+    if (op(x, y + 1)) n = ((y + 1) * W + x) * 4; else if (op(x, y - 1)) n = ((y - 1) * W + x) * 4;
+    else if (op(x - 1, y)) n = (y * W + x - 1) * 4; else if (op(x + 1, y)) n = (y * W + x + 1) * 4;
+    if (n < 0) continue;
+    d[i] = src[n] * 0.28 + 10; d[i + 1] = src[n + 1] * 0.22 + 6; d[i + 2] = src[n + 2] * 0.26 + 14; d[i + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
 }

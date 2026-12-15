@@ -38,7 +38,7 @@ function startLevel2() {
   level2 = new Level2(input);
   level2.build();
   level2.mount(container);
-  level2.start();
+  level2.start({ fresh: START_LEVEL !== 2 });
   window.__level2 = level2;
 }
 engine.onLevelComplete = startLevel2;

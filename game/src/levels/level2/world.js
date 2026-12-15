@@ -2,8 +2,8 @@
 import { canvas, hex, mix, rgb, shade, hash, PPM } from './pix.js';
 import { paint, MAT } from './materials.js';
 
-export const CELL = 4;           // rooster: 4 px = 12,5 cm
-export const WALL_H = 14;        // hoogte van afgezaagde binnenmuren in px
+export const CELL = 2;           // rooster: 2 px = 12,5 cm
+export const WALL_H = 12;        // hoogte van afgezaagde binnenmuren in px
 export const C = { SOLID: 0, FLOOR: 1, WALL: 2, FURN: 3 };
 
 export class Floor {
