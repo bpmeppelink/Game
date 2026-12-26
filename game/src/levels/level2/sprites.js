@@ -36,18 +36,15 @@ export function birdFrames() {
 
 // ---------- personage (16x30, eigen ontwerp) ----------
 const SK = '#f8c898', SKD = '#d89870', HAIR = '#7a4628', HAIRL = '#a86a3a', HAIRD = '#52301c',
-  SHIRT = '#f4f4ee', SHIRTD = '#c8ccd4', JEANS = '#4068b0', JEANSD = '#2c4c88', SHOE = '#4a3426', SHOEL = '#6a4a36';
+  SHIRT = '#f4f4ee', SHIRTD = '#c8ccd4', JEANS = '#4068b0', JEANSD = '#2c4c88', SHOE = '#4a3426', SHOEL = '#6a4a36', OUT = '#1c1626';
 
-// pose: 0 = contact (linkerbeen voor), 1 = doorzwaai, 2 = contact (rechterbeen voor), 3 = doorzwaai, 'idle'
-export function drawChar(p, dir, pose, { eyesClosed = false, armUp = 0 } = {}) {
-  const idle = pose === 'idle';
-  const o = (pose === 1 || pose === 3) ? -1 : 0; // bij het doorzwaaien komt het lijf iets omhoog
+// Staand poppetje. Met walk = { swing, bob } krijg je alleen het bovenlijf (armzwaai -3..3, lijf 0 of 1 px omhoog);
+// de lopende benen tekent drawLegs los, omdat de voeten vast op de grond moeten blijven staan.
+export function drawChar(p, dir, walk = null, { eyesClosed = false, armUp = 0 } = {}) {
+  const idle = !walk, o = walk ? -walk.bob : 0, sw = walk ? walk.swing : 0;
   if (dir === 'down' || dir === 'up') {
-    let lL = 0, lR = 0;
-    if (pose === 0) { lL = 1; lR = -2; } else if (pose === 2) { lL = -2; lR = 1; } else if (pose === 1) lR = -1; else if (pose === 3) lL = -1;
-    const leg = (x, len, c) => { p.rect(x, 22 + o, 4, 6 + len - o, c); p.rect(x, 28 + len, 4, 2, SHOE); p.rect(x, 28 + len, 4, 1, SHOEL); };
-    if (dir === 'down') { leg(4, lL, JEANS); leg(8, lR, JEANSD); } else { leg(4, lR, JEANSD); leg(8, lL, JEANS); }
-    const aL = idle ? 0 : (pose === 0 ? -2 : pose === 2 ? 2 : 0), aR = -aL;
+    if (idle) for (const [x, c] of dir === 'down' ? [[4, JEANS], [8, JEANSD]] : [[4, JEANSD], [8, JEANS]]) { p.rect(x, 22, 4, 6, c); p.rect(x, 28, 4, 2, SHOE); p.rect(x, 28, 4, 1, SHOEL); }
+    const aL = sw, aR = -sw;
     p.rect(2, 13 + o, 2, 7 + aL - armUp, SHIRTD); p.rect(2, 20 + o + aL - armUp, 2, 2, SK);
     p.rect(12, 13 + o, 2, 7 + aR - armUp, SHIRTD); p.rect(12, 20 + o + aR - armUp, 2, 2, SK);
     p.rect(4, 12 + o, 8, 11, SHIRT); p.rect(10, 13 + o, 2, 10, SHIRTD); p.rect(4, 12 + o, 8, 1, '#ffffff');
@@ -70,14 +67,11 @@ export function drawChar(p, dir, pose, { eyesClosed = false, armUp = 0 } = {}) {
   } else {
     const flip = dir === 'right';
     const R = (x, y, w, h, c) => p.rect(flip ? 16 - x - w : x, y, w, h, c);
-    let f = 0, b = 0, knee = 0;
-    if (pose === 0 || pose === 2) { f = -3; b = 3; } else if (pose === 1 || pose === 3) { f = -1; b = 1; knee = 1; }
-    const backC = pose === 2 || pose === 3 ? JEANS : JEANSD, frontC = pose === 2 || pose === 3 ? JEANSD : JEANS;
-    R(6 + b, 22 + o, 4, 6 - o, backC); R(6 + b, 28, 5, 2, SHOE);
-    R(6 + f, 22 + o, 4, 6 - o - knee, frontC); R(5 + f, 28 - knee, 5, 2, SHOE); R(5 + f, 28 - knee, 5, 1, SHOEL);
+    if (idle) { R(6, 22, 4, 6, JEANSD); R(6, 28, 5, 2, SHOE); R(6, 22, 4, 6, JEANS); R(5, 28, 5, 2, SHOE); R(5, 28, 5, 1, SHOEL); }
+    else for (let y = 0; y < 8; y++) R(7 + Math.round((sw * 1.3 * y) / 7), 13 + o + y, 2, 2, y > 5 ? SKD : '#aeb4c0'); // verste arm zwaait tegengesteld
     R(5, 12 + o, 7, 11, SHIRT); R(10, 13 + o, 2, 10, SHIRTD); R(5, 12 + o, 7, 1, '#ffffff'); R(5, 22 + o, 7, 1, '#6a4a32');
-    const as = idle ? 0 : (pose === 0 ? 2 : pose === 2 ? -2 : 0);
-    R(7 + (armUp ? -3 : as), 13 + o, 3, 7 - armUp, SHIRTD); R(7 + (armUp ? -3 : as), 20 + o - armUp, 3, 2, SK);
+    if (armUp) { R(4, 13, 3, 7 - armUp, SHIRTD); R(4, 20 - armUp, 3, 2, SK); }
+    else for (let y = 0; y < 9; y++) R(7 - Math.round((sw * 1.3 * y) / 8), 13 + o + y, 3, 1, y > 6 ? SK : SHIRTD);
     R(3, 2 + o, 10, 10, SK); R(2, 7 + o, 1, 2, SK); R(3, 11 + o, 10, 1, SKD);
     R(3, 0 + o, 11, 4, HAIR); R(9, 2 + o, 5, 7, HAIR); R(4, 0 + o, 6, 1, HAIRL); R(10, 8 + o, 3, 1, HAIRD);
     R(10, 6 + o, 2, 2, SKD);
@@ -86,15 +80,44 @@ export function drawChar(p, dir, pose, { eyesClosed = false, armUp = 0 } = {}) {
   }
 }
 
+// Lopen: stap = afstand tussen twee voetafdrukken in px. Een voet staat een halve cyclus stil op de grond
+// (schuift dus even snel naar achteren als het lijf vooruit gaat) en zwaait daarna opgetild naar voren.
+export const stepLength = (dx, dy) => (Math.abs(dx) > 0.5 ? 10 : 8);
+export function footAt(u, step) {
+  u -= Math.floor(u);
+  if (u < 0.5) return { off: step / 2 - u * 2 * step, lift: 0 };
+  const s = (u - 0.5) * 2, e = s * s * (3 - 2 * s);
+  return { off: -step / 2 + step * e, lift: Math.sin(s * Math.PI) * 3 };
+}
+// X, Y: wereld naar scherm (op hele schermpixels); hierdoor staat een neergezette voet echt stil op de vloer
+export function drawLegs(g, X, Y, q, bob) {
+  const step = stepLength(q.wx, q.wy), side = q.dir === 'left' || q.dir === 'right', face = q.dir === 'left' ? -1 : 1;
+  const feet = [0, 1].map((i) => { // 0 = dichtstbijzijnde been
+    const f = footAt(q.u + i * 0.5, step), k = f.off * q.amp;
+    return { x: q.x + k * q.wx + (side ? 0 : i ? 2 : -2), y: q.y + k * q.wy - (side && i ? 1 : 0), lift: Math.round(f.lift * q.amp), hip: q.x + (side ? 0 : i ? 2 : -2), near: !i };
+  });
+  if (!side) feet.sort((a, b) => a.y - b.y); else feet.reverse();
+  const hipY = q.y - 8 - bob;
+  for (const line of [true, false]) for (const f of feet) {
+    const w = 4, fx = f.x - 2, fy = f.y - 2 - f.lift, n = Math.max(2, Math.round(fy - hipY)), dx = f.hip - f.x;
+    for (let j = 0; j < n; j++) { // been van schoen naar heup, in hele tekenpixels ten opzichte van de voet
+      const k = j / n, bend = f.lift && side ? Math.round(Math.sin(k * Math.PI) * f.lift * 0.6) * face : 0, x = fx + Math.round(dx * k) + bend;
+      if (line) { g.fillStyle = OUT; g.fillRect(X(x - 1), Y(fy - 1 - j), w + 2, 1); } else { g.fillStyle = f.near ? JEANS : JEANSD; g.fillRect(X(x), Y(fy - 1 - j), w, 1); }
+    }
+    const sx = side && face < 0 ? fx - 1 : fx, sw = side ? 5 : 4;
+    if (line) { g.fillStyle = OUT; g.fillRect(X(sx - 1), Y(fy), sw + 2, 3); } else { g.fillStyle = SHOE; g.fillRect(X(sx), Y(fy), sw, 2); g.fillStyle = SHOEL; g.fillRect(X(sx), Y(fy), sw, 1); }
+  }
+}
+
 export function charSheet() {
-  const dirs = ['down', 'up', 'left', 'right'], sheet = {};
-  for (const d of dirs) {
-    sheet[d] = [0, 1, 2, 3].map((f) => makeSprite(16, 30, (p) => drawChar(p, d, f)));
-    sheet[d + 'Idle'] = makeSprite(16, 30, (p) => drawChar(p, d, 'idle'));
-    sheet[d + 'Use'] = makeSprite(16, 30, (p) => drawChar(p, d, 'idle', { armUp: 4 }));
+  const sheet = {};
+  for (const d of ['down', 'up', 'left', 'right']) {
+    sheet[d] = [0, 1].map((bob) => [-3, -2, -1, 0, 1, 2, 3].map((swing) => makeSprite(16, 30, (p) => drawChar(p, d, { swing, bob }))));
+    sheet[d + 'Idle'] = makeSprite(16, 30, (p) => drawChar(p, d));
+    sheet[d + 'Use'] = makeSprite(16, 30, (p) => drawChar(p, d, null, { armUp: 4 }));
   }
   const lie = (closed) => {
-    const src = makeSprite(16, 30, (p) => drawChar(p, 'down', 'idle', { eyesClosed: closed }));
+    const src = makeSprite(16, 30, (p) => drawChar(p, 'down', null, { eyesClosed: closed }));
     const c = canvas(src.height, src.width), ctx = c.getContext('2d');
     ctx.translate(0, src.width); ctx.rotate(-Math.PI / 2); ctx.drawImage(src, 0, 0);
     return c;

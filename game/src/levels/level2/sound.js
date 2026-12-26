@@ -106,6 +106,7 @@ Sound.prototype.sfx = function (kind) {
   else if (kind === 'done') { [523, 659, 784, 1046].forEach((f, i) => tone(f, f, 0.12, 'square', 0.045, i * 0.08)); }
   else if (kind === 'bad') { tone(220, 160, 0.18, 'square', 0.05); }
   else if (kind === 'sleep') { [784, 659, 523, 392].forEach((f, i) => tone(f, f * 0.99, 0.35, 'triangle', 0.06, i * 0.3)); }
+  else if (kind === 'type') tone(1250, 1100, 0.025, 'square', 0.012);   // tikje per paar letters in een tekstvenster
   else if (kind === 'wash') { noise(0.6, 400, 0.5, 0.4, 'lowpass'); }
 };
 Sound.prototype.vacuum = function (on) {

@@ -4,14 +4,13 @@ import { PPM, canvas, rng } from './pix.js';
 import { Floor } from './world.js';
 import { buildGarden, makeHouseExterior, HX, HY, HW, HD, WORLD_W, WORLD_H, KITCHEN_DOOR, LIVING_DOOR, KITCHEN_WIN, LIVING_WIN, SPOTS, BEDS } from './garden.js';
 import { buildGround, buildAttic, IN, GROUND, LOFT } from './house.js';
-import { charSheet, butterflyFrames, birdFrames, toolIcon, dryingRack } from './sprites.js';
+import { charSheet, drawLegs, stepLength, butterflyFrames, birdFrames, toolIcon, dryingRack } from './sprites.js';
 import { Sound } from './sound.js';
 import { Farm, CROPS, CROP_KEYS, produceIcon } from './farm.js';
 import { Chickens, RUN, COOP, FEEDER } from './chickens.js';
 import { Hud } from './hud.js';
 
-const SPEED = 2.1 * PPM;           // px per seconde
-const STRIDE = 5;                  // px per loopstand (voeten 'plakken' aan de grond)
+const SPEED = 2 * PPM;           // px per seconde
 const MIN_PER_SEC = 10 / 7;        // 10 spelminuten per 7 seconden
 const SAVE_KEY = 'nieuwe-huis-save-v1';
 const MAX_WATER = 20;
@@ -57,7 +56,7 @@ export class Level2 {
     this.toolImgs = {}; for (const k of ['hoe', 'can', 'seeds', 'vacuum', 'sponge', 'hand']) this.toolImgs[k] = toolIcon(k);
     this.prodImgs = {}; for (const k of CROP_KEYS) this.prodImgs[k] = produceIcon(k);
     this.rackImgs = [dryingRack(false), dryingRack(true)];
-    this.player = { x: SPOTS.start[0] * PPM, y: SPOTS.start[1] * PPM, dir: 'down', dist: 0, moving: false, carry: null };
+    this.player = { x: SPOTS.start[0] * PPM, y: SPOTS.start[1] * PPM, dir: 'down', u: 0.25, amp: 0, wx: 0, wy: 1, moving: false, carry: null };
     this.cam = { x: 0, y: 0 };
     const bf = butterflyFrames(), bf2 = butterflyFrames('#f8d860', '#8a5a20');
     this.critters = [];
@@ -246,6 +245,7 @@ export class Level2 {
       this.hud.msg(`Zaadjes: ${CROPS[this.seedKind].name} (${this.state.seeds[this.seedKind] || 0})`, 1.5);
       return;
     }
+    this.hud.$('#l2tasks').classList.remove('show');
     this.tool = id;
     if (id === 'seeds' && !(this.state.seeds[this.seedKind] > 0)) { const k = CROP_KEYS.find((q) => this.state.seeds[q] > 0); if (k) this.seedKind = k; }
     const names = { hand: 'Hand: oogsten, kippen aaien, dingen pakken', hoe: 'Schoffel: maak een stukje gras of aarde klaar om te zaaien', can: 'Gieter: water geven (vullen bij de regenton)', seeds: `Zaadjes: ${CROPS[this.seedKind].name}\n(tik nog eens om te wisselen)`, vacuum: 'Stofzuiger: loop over het stof in huis' };
@@ -384,7 +384,7 @@ export class Level2 {
     this.t += dt; this.phaseT += dt;
     const p = this.player, inp = this.input.read(), s = this.state;
     if (this.phase === 'white' && this.phaseT > 7.5) { this.phase = 'waking'; this.phaseT = 0; }
-    if (this.phase === 'waking' && this.phaseT > 1.2) { this.phase = 'awake'; this.phaseT = 0; this.hud.msg('Je wordt wakker in de zonovergoten tuin\nvan je nieuwe huis.'); }
+    if (this.phase === 'waking' && this.phaseT > 1.2) { this.phase = 'awake'; this.phaseT = 0; this.hud.msg('Je wordt wakker in de zonovergoten tuin van je nieuwe huis.'); }
     if (this.phase === 'awake' && this.phaseT > 4 && !this._hint1) { this._hint1 = true; this.hud.msg('Beweeg om op te staan.'); }
     if (this.phase === 'awake' && (Math.abs(inp.mx) > 0.3 || Math.abs(inp.my) > 0.3) && this.phaseT > 1) this._getUp();
     if (this.phase === 'getup' && this.phaseT > 0.6) {
@@ -410,20 +410,27 @@ export class Level2 {
       const len = Math.hypot(mx, my);
       if (len > 0.18) {
         this._pushing = true;
-        if (len > 1) { mx /= len; my /= len; }
+        // acht looprichtingen, zoals op de SNES: een voetstap past dan altijd precies bij de beweging
+        const a = Math.atan2(my, mx), oct = Math.PI / 4;
+        let d8 = Math.round(a / oct);
+        if (this._d8 != null) { let df = a - this._d8 * oct; df -= Math.round(df / (2 * Math.PI)) * 2 * Math.PI; if (Math.abs(df) < 0.52) d8 = this._d8; } // niet heen en weer springen op de grens
+        this._d8 = d8; mx = Math.round(Math.cos(d8 * oct) * 1.4) * (d8 % 2 ? Math.SQRT1_2 : 1); my = Math.round(Math.sin(d8 * oct) * 1.4) * (d8 % 2 ? Math.SQRT1_2 : 1);
         const sp = SPEED * Math.min(1, len * 1.25) * (s.energy <= 0 ? 0.6 : 1);
         const x0 = p.x, y0 = p.y;
-        this._move(mx * sp * dt, 0); this._move(0, my * sp * dt);
-        const moved = Math.hypot(p.x - x0, p.y - y0);
-        if (Math.abs(mx) > Math.abs(my) * 1.1) p.dir = mx > 0 ? 'right' : 'left'; else if (Math.abs(my) > 0.01) p.dir = my > 0 ? 'down' : 'up';
+        this._move(mx * sp * dt, 0); const x1 = p.x; this._move(0, my * sp * dt);
+        const vx = mx ? x1 - x0 : 0, vy = my ? p.y - y0 : 0, moved = Math.hypot(vx, vy);
+        // kijk in de richting waarin je echt beweegt; schuin blijft de huidige kijkrichting staan als die past
+        const bx = mx && (Math.abs(vx) > 0.01 || !my), by = my && (Math.abs(vy) > 0.01 || !mx), hor = mx > 0 ? 'right' : 'left', ver = my > 0 ? 'down' : 'up';
+        if (bx && by) { if (p.dir !== hor && p.dir !== ver) p.dir = hor; } else if (bx) p.dir = hor; else if (by) p.dir = ver;
         if (moved > 0.01) {
           p.moving = true;
-          const before = Math.floor(p.dist / STRIDE);
-          p.dist += moved;
-          const after = Math.floor(p.dist / STRIDE);
-          if (after !== before && after % 2 === 0) this.sound.step(STEP_MAT[this.floor.matAt(p.x, p.y)] || 'stone');
+          if (!p.walking) p.u = 0.25;            // begin met de voeten naast elkaar
+          p.wx = vx / moved; p.wy = vy / moved;
+          const half = Math.floor(p.u * 2);
+          p.u += moved / (2 * stepLength(p.wx, p.wy));
+          if (Math.floor(p.u * 2) !== half) this.sound.step(STEP_MAT[this.floor.matAt(p.x, p.y)] || 'stone'); // geluid zodra een voet neerkomt
         }
-      }
+      } else this._d8 = null;
       this._triggers();
       const c = s.chores;
       const vac = this.tool === 'vacuum' && this.floorIdx === HUIS;
@@ -436,6 +443,7 @@ export class Level2 {
       }
     } else if (this.sound) this.sound.vacuum(false);
 
+    p.walking = p.moving; p.amp = p.moving ? 1 : Math.max(0, p.amp - dt * 9);   // bij stilstaan sluiten de voeten snel aan
     const inHouse = this.floorIdx !== TUIN;
     const room = this.floor.rooms[this.floor.roomAt(p.x, p.y)];
     const rname = inHouse && room ? room.name : (this.phase === 'play' ? 'Tuin' : '');
@@ -463,12 +471,14 @@ export class Level2 {
     for (const q of this.particles) { q.t -= dt; q.x += q.vx * dt; q.y += q.vy * dt; if (!q.img && !q.heart) q.vy += 120 * dt; }
     this.particles = this.particles.filter((q) => q.t > 0);
 
+    // tijdens het wakker worden ligt het poppetje wat hoger in beeld, boven het tekstvenster
+    this._low = this.phase === 'play' ? Math.max(0, (this._low || 0) - dt * 1.2) : 1;
     this._snapCam();
     this.hud.update();
   }
 
   // De camera zit vast aan de speler: geen naloop, dus het poppetje trilt niet ten opzichte van het beeld.
-  _snapCam() { const p = this.player; this.cam.x = p.x - this.vw / 2; this.cam.y = p.y - 16 - this.vh / 2 - this._look(); this._clampCam(); }
+  _snapCam() { const p = this.player; this.cam.x = p.x - this.vw / 2; this.cam.y = p.y - 16 - this.vh / 2 - this._look() + 34 * (this._low || 0); this._clampCam(); }
   // vlak bij het huis kijkt de camera iets omhoog, zodat je de hele gevel met het pannendak ziet
   _look() {
     if (this.floorIdx !== TUIN) return 0;
@@ -551,12 +561,16 @@ export class Level2 {
 
     const actors = [];
     const ph = this.phase;
-    let img, ox = 9, oy = 31;
+    let img, walk = null, ox = 9, oy = 31;
     if (ph === 'white' || ph === 'waking') { img = this.sheet.lie; ox = 16; oy = 14; }
     else if (ph === 'awake') { img = this.sheet.lieOpen; ox = 16; oy = 14; }
     else if (ph === 'getup') { const up = this.phaseT >= 0.3; img = up ? this.sheet.downIdle : this.sheet.lieOpen; ox = up ? 9 : 16; oy = up ? 31 : 14 + Math.round(this.phaseT * 20); }
     else if (this.busy > 0) img = this.sheet[p.dir + 'Use'];
-    else img = p.moving ? this.sheet[p.dir][Math.floor(p.dist / STRIDE) % 4] : this.sheet[p.dir + 'Idle'];
+    else if (p.amp > 0.05) {
+      const c2 = Math.cos(p.u * 2 * Math.PI);      // 1 en -1: voeten het verst uit elkaar; 0: voeten langs elkaar
+      walk = { bob: Math.abs(c2) < 0.6 && p.moving ? 1 : 0 };
+      img = this.sheet[p.dir][walk.bob][3 + Math.round(c2 * -3 * p.amp)];
+    } else img = this.sheet[p.dir + 'Idle'];
     const toolImg = this.busy > 0 ? this.toolImgs[this.busyTool || 'hand'] : null;
     const vacOn = this.tool === 'vacuum' && ph === 'play' && this.floorIdx === HUIS;
     actors.push({ base: p.y, drawFn: (g) => {
@@ -570,6 +584,7 @@ export class Level2 {
       }
       if (vacOn && p.dir !== 'down') g.drawImage(this.toolImgs.vacuum, px + (p.dir === 'left' ? 9 : p.dir === 'right' ? -9 : 0), py + 17);
       if (toolImg && p.dir === 'up') g.drawImage(toolImg, px, py + 4);
+      if (walk) drawLegs(g, sx, sy, p, walk.bob);
       g.drawImage(img, px, py);
       if (toolImg && p.dir !== 'up') g.drawImage(toolImg, px + DIRV[p.dir][0] * 9, py + 11 + DIRV[p.dir][1] * 5 - (Math.floor(this.busy * 10) % 2));
       if (vacOn && p.dir === 'down') g.drawImage(this.toolImgs.vacuum, px, py + 22);
@@ -608,7 +623,7 @@ export class Level2 {
   _zones(ctx, cx, cy) {
     const f = this.floor, p = this.player, id = f.roomAt(p.x, p.y), z0 = f.zones.find((z) => z.id === id);
     if (z0 && z0.group !== this._zone) { if (!this._zone) for (const z of f.zones) z.a = z.group === z0.group ? 0 : 1; this._zone = z0.group; }
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = 'bold 7px "Courier New", monospace';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '10px "Jersey 15", monospace';
     for (const z of f.zones) {
       z.a += ((z.group === this._zone ? 0 : 1) - z.a) * 0.14;
       if (z.a < 0.02) continue;
@@ -621,9 +636,10 @@ export class Level2 {
   _plate(ctx, text, x, y, a, exit = false) {
     const w = 2 * Math.ceil(ctx.measureText(text).width / 2) + 6; x = Math.round(x); y = Math.round(y);
     ctx.globalAlpha = a * 0.92;
-    ctx.fillStyle = '#5c3420'; ctx.fillRect(x - w / 2 - 1, y - 6, w + 2, 12);
-    ctx.fillStyle = exit ? '#f8d878' : '#f4e6c0'; ctx.fillRect(x - w / 2, y - 5, w, 10);
-    ctx.fillStyle = '#3c2014'; ctx.fillText(text, x, y + 0.5);
+    ctx.fillStyle = '#1a1008'; ctx.fillRect(x - w / 2 - 2, y - 7, w + 4, 14);
+    ctx.fillStyle = exit ? '#f8d868' : '#8890b8'; ctx.fillRect(x - w / 2 - 1, y - 6, w + 2, 12);
+    ctx.fillStyle = '#141848'; ctx.fillRect(x - w / 2, y - 5, w, 10);
+    ctx.fillStyle = exit ? '#ffe890' : '#ffffff'; ctx.fillText(text, x, y + 0.5);
     ctx.globalAlpha = 1;
   }
 

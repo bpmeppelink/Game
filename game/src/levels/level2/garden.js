@@ -85,7 +85,11 @@ export function buildGarden(f) {
   // --- buren en verte ---
   const far = [[1.6, 29, 26, 22, 71], [5.6, 27.4, 22, 18, 72], [4.6, 33.4, 28, 23, 73], [1.0, 36.6, 24, 20, 74], [5.8, 38.6, 24, 20, 75], [2.4, 43.2, 28, 22, 76], [6.4, 45.8, 22, 18, 77],
     [24.4, 30.2, 25, 21, 81], [28.2, 33, 28, 23, 82], [23.8, 36, 23, 19, 83], [27.0, 39.6, 27, 22, 84], [23.4, 43, 25, 20, 85], [18.6, 45.9, 24, 18, 86], [28.6, 45.6, 26, 21, 87], [31.4, 37.6, 24, 20, 88], [31.6, 29.6, 24, 20, 89], [31.8, 43.6, 24, 20, 90]];
-  for (const [x, y, rx, ry, s] of far) { f.add(F.tree({ rx, ry, th: 18, tw: 6, ramp: [RAMP.leaf, RAMP.ivy, RAMP.bright, RAMP.hedge][s % 4], seed: s }), x, y, { base: y }); shade(x + 0.6, y - 0.2, rx, 7); }
+  for (const [x, y, rx, ry, s] of far) { f.add(F.roundTree(rx, ry - 2, [RAMP.leaf, RAMP.hedge, RAMP.bright, RAMP.leaf][s % 4], s), x, y, { base: y }); shade(x + 0.5, y - 0.2, rx, 6); }
+  // weiland van de buren: klaverveldjes in rijen en een afrastering van ronde paaltjes
+  const klaver = (x0, y0, nx, ny) => { for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) f.add(F.clover(), x0 + i * 1.02, y0 + j * 0.98); };
+  klaver(2.9, 39.4, 3, 2); klaver(25.2, 27.6, 5, 2); klaver(29.2, 35.2, 2, 3); klaver(1.0, 40.4, 2, 2);
+  f.add(F.logFence(6), 3.6, 24.9); f.add(F.logFence(8), 27.4, 41.2);
   for (const [x, y, s] of [[22.9, 33.6, 1], [25.9, 36.4, 2], [16.6, 46, 3], [4.0, 30.2, 4]]) f.add(F.conifer(s), x, y);
   f.add(O.neighbourHouse(8.8, 12.5, 'slate'), 27.6, 24.5, { base: 23 });
   for (let i = 0; i < 7; i++) f.add(F.bush(24 + (i * 7) % 13, 20 + (i * 5) % 9, [RAMP.leaf, RAMP.hedge, RAMP.bright][i % 3], 50 + i), 23.0 + i * 1.35, 25.9 + ((i * 7) % 5) * 0.3);

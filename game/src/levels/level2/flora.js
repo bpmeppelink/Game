@@ -20,6 +20,42 @@ export function tree({ rx = 26, ry = 21, th = 20, tw = 5, ramp = RAMP.leaf, seed
     leaves(p, clump(w / 2, ry + 1, rx, ry, seed, n), ramp, seed);
   });
 }
+// ronde boom in klassieke SNES-vorm: brede kruin met schubben van bladeren in lichtringen, en een korte stam met wortels
+export function roundTree(rx, ry, ramp = RAMP.leaf, seed = 1) {
+  const w = rx * 2 + 4, th = 13, h = ry * 2 + th;
+  return makeSprite(w, h, (p) => {
+    const cx = w / 2, cy = ry + 1, by = h - 1, W = '#a87444';
+    for (const [d, len] of [[-1, 11], [1, 11], [-1, 6], [1, 6]]) for (let i = 0; i < 9; i++) { const x = cx + d * (len * (i / 9) ** 1.6 + 2), y = by - 9 + i; p.rect(x - 2, y, 4, 2, d < 0 ? W : shade(W, -0.3)); }
+    p.rect(cx - 6, by - 14, 12, 13, W); p.rect(cx - 6, by - 14, 3, 13, shade(W, 0.25)); p.rect(cx + 2, by - 14, 4, 13, shade(W, -0.35)); p.rect(cx - 1, by - 8, 2, 7, shade(W, -0.45)); p.rect(cx - 6, by - 14, 12, 3, shade(W, -0.55));
+    const c = ramp.map(hex), lx = cx - rx * 0.12, ly = cy - ry * 0.22;
+    for (let y = -ry; y <= ry; y++) for (let x = -rx; x <= rx; x++) {
+      const e = (x / rx) ** 2 + (y / ry) ** 2; if (e > 1) continue;
+      const X = Math.round(cx + x), Y = cy + y, d = Math.hypot((X - lx) / rx, (Y - ly) / ry);
+      // schubben: halve boogjes in rijen, om en om verspringend
+      const row = Math.floor((y + 200) / 5), u = ((x + 200 + (row & 1) * 4) % 8) - 3.5, v = (y + 200) % 5, arc = v - (u * u) / 4.2;
+      let k = d < 0.34 ? 4 : d < 0.66 ? 3 : d < 0.98 ? 2 : 1;
+      if (arc < 0) k -= 1; else if (arc < 1 && d < 0.8) k += 1;
+      if (e > 0.88) k = Math.min(k, 1);
+      p.px(X, Y, c[Math.max(0, Math.min(5, k))]);
+    }
+    const r = rng(seed); for (let i = 0; i < 5; i++) { const a = r() * 6.28, q = 0.3 + r() * 0.4; p.rect(cx + Math.cos(a) * rx * q, cy + Math.sin(a) * ry * q, 2, 1, c[5]); }
+  });
+}
+// laag klaverstruikje: vier ronde bladeren met een donker hart, in rijen te planten
+export function clover(ramp = RAMP.leaf) {
+  return makeSprite(15, 14, (p) => {
+    for (const [x, y] of [[3.5, 3], [10.5, 3], [3.5, 9.5], [10.5, 9.5]]) { p.ellipse(x, y, 3, 3, ramp[2]); p.ellipse(x - 0.5, y - 0.5, 2, 2, ramp[3]); p.rect(x - 1, y - 2, 2, 1, ramp[4]); p.px(x + 1, y + 1, ramp[1]); }
+    p.rect(6, 5, 3, 3, ramp[1]); p.px(7, 6, ramp[0]);
+  });
+}
+// afrastering van ronde paaltjes met twee liggers; n = aantal vakken van 1 m
+export function logFence(n) {
+  const w = n * 16 + 8, W = '#b88450';
+  return makeSprite(w, 20, (p) => {
+    for (const y of [7, 13]) { p.rect(2, y, w - 4, 3, W); p.rect(2, y, w - 4, 1, shade(W, 0.35)); p.rect(2, y + 2, w - 4, 1, shade(W, -0.4)); }
+    for (let i = 0; i <= n; i++) { const x = i * 16; p.rect(x, 3, 7, 17, W); p.rect(x, 3, 2, 17, shade(W, 0.22)); p.rect(x + 5, 3, 2, 17, shade(W, -0.35)); p.ellipse(x + 3, 2, 3, 2, shade(W, 0.4)); p.rect(x + 2, 2, 3, 1, shade(W, -0.2)); p.rect(x, 5, 7, 1, shade(W, -0.35)); }
+  });
+}
 // de oude perenboom met witte lampion
 export function pearTree() {
   const w = 96, h = 104;

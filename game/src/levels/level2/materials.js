@@ -7,16 +7,16 @@ const pick = (v, cols) => cols[Math.min(cols.length - 1, Math.floor(v * cols.len
 export const MAT = {
   grass(x, y) {
     // zonnig gazon: grote zachte vlekken, daarover losse sprietjes in lichte en donkere tinten
-    const n = vnoise(x, y, 26, 1) * 0.7 + vnoise(x, y, 9, 2) * 0.3 + (((x + y) & 1) ? 0.03 : -0.03);
-    let k = n < 0.34 ? 0 : n < 0.55 ? 1 : n < 0.74 ? 2 : 3;
-    const cols = [[78, 146, 48], [94, 164, 52], [110, 180, 56], [130, 196, 64]];
+    const n = vnoise(x, y, 40, 1);
+    const k = n < 0.36 ? 0 : 1;                       // rustige, egale vlakken in twee tinten
+    const cols = [[88, 160, 60], [102, 176, 66]];
     const tx = Math.floor(x / 5), ty = Math.floor(y / 4), lx = x - tx * 5, ly = y - ty * 4, h = hash(tx, ty, 3);
     const ox = Math.floor(hash(tx, ty, 4) * 3), oy = Math.floor(hash(tx, ty, 5) * 2);
-    if (h < 0.5) {
+    if (h < 0.13) {
       if (lx === ox && (ly === oy || ly === oy + 1)) return [162, 214, 84];
       if (lx === ox + 1 && (ly === oy + 1 || ly === oy + 2)) return [62, 128, 46];
-      if (h < 0.2 && lx === ox + 2 && ly === oy) return [146, 204, 76];
-    } else if (h < 0.68 && lx === ox && ly === oy + 1) return [66, 132, 46];
+      if (h < 0.09 && lx === ox + 2 && ly === oy) return [146, 204, 76];
+    } else if (h < 0.17 && lx === ox && ly === oy + 1) return [66, 132, 46];
     if (hash(tx, ty, 9) < 0.012) { if (lx === 2 && ly === 2) return [252, 226, 96]; if ((lx === 1 || lx === 3) && ly === 2) return [252, 252, 244]; if (lx === 2 && (ly === 1 || ly === 3)) return [252, 252, 244]; }
     return cols[k];
   },
