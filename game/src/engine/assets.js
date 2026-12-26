@@ -53,9 +53,11 @@ export function scan(name, { surf, normalScale = 1, maps = 'dna', ...opts } = {}
 export const layer = (name) => ({ map: tex(name + '_d'), normalMap: tex(name + '_n') });
 
 // Geverfd hout: dekkende verf met een vleugje nerf, die hier en daar tot op het hout is afgebladderd.
-export function paint(color, { peel = -0.52, dirt = 0.6, low = 0.3, roughness = 0.42, floor = 0, ceil = 1000, ...opts } = {}) {
-  const m = new THREE.MeshStandardMaterial({ map: tex('plaster_d'), normalMap: tex('oak_n'), color, roughness, ...opts });
-  m.normalScale.set(0.22, 0.22);
+// grain: textuurrichting van de kwaststreken is v.
+export function paint(color, { peel = -0.52, dirt = 0.6, low = 0.3, roughness = 0.42, floor = 0, ceil = 1000, smooth = false, ...opts } = {}) {
+  const m = new THREE.MeshStandardMaterial({ map: tex('verf_d'), normalMap: tex('verf_n'), color, roughness, ...opts });
+  m.normalScale.set(0.8, 0.8);
+  if (smooth) { m.map = tex('plaster_d'); m.normalMap = tex('oak_n'); m.normalScale.set(0.12, 0.12); } // emaille en keramiek: geen kwaststreken
   m.userData.surf = { peel, low, dirt, floor, ceil, layer: layer('peel'), layerRough: 0.85 };
   return m;
 }

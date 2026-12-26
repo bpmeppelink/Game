@@ -56,7 +56,7 @@ export function buildSurroundings(level, b, scene, colliders) {
 
   // ---- extra materialen ----
   const mat = {
-    asphalt: scan('asphalt', { envMap: env, surf: { dirt: 0.25, wet: true } }),
+    asphalt: scan('asphalt', { envMap: env, surf: { dirt: 0.35, wet: true, moss: 0.45 } }),
     grass: scan('grass', { envMap: env, normalScale: 1.6, surf: { dirt: 0.7, floor: -5 } }),
     line: scan('concrete', { envMap: env, color: 0xffffff, surf: { dirt: 1, floor: -5 } }),
     white: paint(0xe6e4dc, { envMap: env, peel: -0.62 }),
@@ -65,12 +65,12 @@ export function buildSurroundings(level, b, scene, colliders) {
     hull: new THREE.MeshStandardMaterial({ color: 0x202428, roughness: 0.6, metalness: 0.3, envMap: env, envMapIntensity: 0.5 }),
     cabinWhite: paint(0xc8c8c4, { envMap: env }),
     cabinWood: scan('planks', { envMap: env, surf: { dirt: 0.8, floor: 0 } }),
-    warmWin: new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: litWindowTex(), emissiveIntensity: 0.9, roughness: 0.15, envMap: env }),
+    warmWin: new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: litWindowTex(), emissiveIntensity: 0.28, roughness: 0.15, envMap: env }),
     redWhite: new THREE.MeshStandardMaterial({ map: canvasTex(64, 8, (g) => { for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#e8e4dc' : '#b01818'; g.fillRect(i * 8, 0, 8, 8); } }), roughness: 0.5 }),
     redLamp: new THREE.MeshStandardMaterial({ color: 0x200000, emissive: 0xff1a0a, emissiveIntensity: 2.5 }),
     poleLamp: new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffc890, emissiveIntensity: 9 }),
   };
-  const facade = (name) => { const m = scan(name, { envMap: env, maps: 'da', emissiveMap: tex(name + '_e'), emissive: 0xffffff, emissiveIntensity: 1.5 }); return m; };
+  const facade = (name) => { const m = scan(name, { envMap: env, maps: 'da', emissiveMap: tex(name + '_e'), emissive: 0xffffff, emissiveIntensity: 0.3 }); return m; }; // bijna overal is de stroom weg
   mat.facTower = facade('facTower');
   mat.facDark = facade('facDark');
   mat.facRow = facade('facRow');
@@ -102,13 +102,22 @@ export function buildSurroundings(level, b, scene, colliders) {
   const chromeMat = new THREE.MeshStandardMaterial({ color: 0x9a9da0, roughness: 0.25, metalness: 1, envMap: env });
   const carMats = { glass: M.glass, dark: M.roofDark, tire: M.tire, rim: chromeMat, lamp: new THREE.MeshStandardMaterial({ color: 0xaab0b4, roughness: 0.08, metalness: 0.6, envMap: env }), tail: new THREE.MeshStandardMaterial({ color: 0x5a0604, roughness: 0.12, envMap: env }), plate: new THREE.MeshStandardMaterial({ color: 0xc8a018, roughness: 0.5 }) };
   const carGeo = [];
-  function car(cx, z, kind, colour, dir) {
+  const rust = scan('steelrust', { envMap: env, color: 0xb08a72, roughness: 1, surf: { dirt: 1, floor: 0.2, moss: 0.45 } }), burnt = new THREE.MeshStandardMaterial({ color: 0x0a0908, roughness: 0.95 });
+  // wreck: uitgebrand, zonder ruiten en banden, door de assen gezakt
+  function car(cx, z, kind, colour, dir, { wreck = false, ry = null } = {}) {
     const g = (carGeo[kind] ||= carGeometry(kind));
     const grp = new THREE.Group();
     const paint = new THREE.MeshPhysicalMaterial({ color: colour, roughness: 0.42, metalness: 0.35, clearcoat: 1, clearcoatRoughness: 0.09, envMap: env });
-    for (const [k, geo] of Object.entries(g)) { const m = new THREE.Mesh(geo, k === 'paint' ? paint : carMats[k]); m.castShadow = k !== 'glass'; m.receiveShadow = true; grp.add(m); }
-    grp.position.set(cx, 0, z);
+    for (const [k, geo] of Object.entries(g)) {
+      if (wreck && k === 'glass') { // stoelen en stuur in het lege wrak
+        for (const [x, z] of [[0.1, -0.36], [0.1, 0.36], [-0.75, 0]]) for (const [w, h, y, o] of [[0.42, 0.1, 0.88, 0], [0.1, 0.52, 1.08, -0.24]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, x < 0 ? 1.2 : 0.46), burnt); m.position.set(x + o, y, z); grp.add(m); }
+      }
+      if (wreck && (k === 'glass' || k === 'lamp' || k === 'tail')) continue;
+      const m = new THREE.Mesh(geo, wreck ? (k === 'paint' ? rust : k === 'plate' ? carMats.plate : burnt) : k === 'paint' ? paint : carMats[k]); m.castShadow = k !== 'glass'; m.receiveShadow = true; grp.add(m); }
+    grp.position.set(cx, wreck ? -0.12 : 0, z);
+    if (wreck) { grp.rotation.z = 0.025 * dir; grp.rotation.x = 0.03; }
     if (dir < 0) grp.rotation.y = Math.PI;
+    if (ry !== null) { grp.rotation.y = ry; for (const t of [-1.5, -0.5, 0.5, 1.5]) colliders.push({ type: 'circle', x: cx + Math.cos(ry) * t, z: z - Math.sin(ry) * t, r: 0.95 }); scene.add(grp); return; }
     scene.add(grp);
     solid(cx - 2.25, z - 0.92, cx + 2.25, z + 0.92);
   }
@@ -150,6 +159,7 @@ export function buildSurroundings(level, b, scene, colliders) {
     if (Math.abs(x - BX) < BW + 3) continue;
     trees.push([x, (L.grass[0] + L.grass[1]) / 2, i]);
   }
+  level.nearTrees = trees.filter(([x]) => Math.abs(x) < 30).map(([x, z]) => [x, z]);
   // vier boomvormen, telkens anders gedraaid en geschaald (instanties: goedkoop voor de telefoon)
   const forest = [];
   for (const [x, z, i] of trees) {
@@ -158,13 +168,14 @@ export function buildSurroundings(level, b, scene, colliders) {
   }
 
   // ---- hoge straatlantaarns langs de weg (grijze paal met klein lampkopje) ----
-  for (let x = -120; x < 100; x += 22) {
+  for (let x = -120, n = 0; x < 100; x += 22, n++) {
     if (Math.abs(x - BX) < BW + 2) continue;
+    const works = n % 3 !== 1; // een deel van de lampen is stuk
     const z = L.road[1] + 0.25;
     add('metal', new THREE.CylinderGeometry(0.06, 0.09, 8, 8).translate(x, 4, z));
     add('metal', new THREE.BoxGeometry(0.12, 0.08, 1.2).translate(x, 7.95, z - 0.55));
-    add('poleLamp', new THREE.BoxGeometry(0.22, 0.04, 0.45).translate(x, 7.89, z - 1.0));
-    if (Math.abs(x) < 75) level.bakeLights.push({ p: [x, 7.8, z - 1.0], d: [0, -1, -0.12], c: [105, 78, 50], angle: 1.25, pen: 0.8, g: 0, direct: true });
+    add(works ? 'poleLamp' : 'hull', new THREE.BoxGeometry(0.22, 0.04, 0.45).translate(x, 7.89, z - 1.0));
+    if (works && Math.abs(x) < 75) level.bakeLights.push({ p: [x, 7.8, z - 1.0], d: [0, -1, -0.12], c: [105, 78, 50], angle: 1.25, pen: 0.8, g: 0, direct: true });
     colliders.push({ type: 'circle', x, z, r: 0.12 });
   }
 
@@ -332,14 +343,17 @@ export function buildSurroundings(level, b, scene, colliders) {
       box('metal', x - 0.9, 4.1, zf + 0.1, x + 0.9, 4.15, zf + 0.16);
       // voordeurtje met lampje
       box('cabinWhite', x + 1.8, 0.1, zf - 0.05, x + 2.6, 2.3, zf + 0.02);
-      add('poleLamp', new THREE.BoxGeometry(0.12, 0.2, 0.06).translate(x + 2.2, 2.55, zf + 0.05));
+      if (Math.round(x) % 3 === 0) add('poleLamp', new THREE.BoxGeometry(0.12, 0.2, 0.06).translate(x + 2.2, 2.55, zf + 0.05));
     }
     // zwart hekje langs de voortuintjes
     for (let x = x0; x < x1; x += 0.15) box('metal', x - 0.012, 0.12, 0.55, x + 0.012, 0.95, 0.58);
     box('metal', x0, 0.9, 0.54, x1, 0.95, 0.59);
     box('grass', x0, 0.08, zf, x1, 0.14, 0.55);
     // geparkeerde auto's op de klinkerstraat
-    [[-15, 1, 0x23262b, 1], [-31, 0, 0x4a1512, -1], [-43, 1, 0x8d9092, 1], [-55, 0, 0x1c2a38, 1]].forEach(([cx, kind, col, dir]) => car(cx, L.street[0] + 1.0, kind, col, dir));
+    [[-15, 1, 0x23262b, 1, true], [-31, 0, 0x4a1512, -1], [-43, 1, 0x8d9092, 1, true], [-55, 0, 0x1c2a38, 1]].forEach(([cx, kind, col, dir, wreck]) => car(cx, L.street[0] + 1.0, kind, col, dir, { wreck }));
+    // dwars over de weg blijven staan
+    car(5.5, 13.2, 0, 0, 1, { wreck: true, ry: 0.7 });
+    car(-16.5, 14.4, 1, 0x59646a, 1, { ry: 2.6 });
     solid(-25.7, L.street[0] + 0.1, -21.3, L.street[0] + 1.95); // auto onder een hoes (model in buildStreetProps)
     // fietsenrek bij de bomenstrook
     for (let k = 0; k < 6; k++) add('metal', new THREE.TorusGeometry(0.35, 0.02, 4, 10, Math.PI).translate(-19 + k * 0.5, 0.12, L.grass[0] - 0.05));
@@ -406,7 +420,7 @@ export function buildSurroundings(level, b, scene, colliders) {
     // geparkeerde auto's vlak voor de bouwhekken
     car(47.5, L.street[0] + 1.0, 0, 0x1e2f4a, -1);
     car(42.3, L.street[0] + 1.0, 1, 0x35393d, -1);
-    car(17.5, L.street[0] + 1.0, 1, 0x5b1a16, -1);
+    car(17.5, L.street[0] + 1.0, 1, 0x5b1a16, -1, { wreck: true });
     // zwart-wit paaltje en rood-wit hek bij de vangrail, vlak rechts van de flat
     {
       const px = 5.5, pz = L.street[1] + 0.6;
@@ -450,7 +464,7 @@ export function buildSurroundings(level, b, scene, colliders) {
     for (const x of [-22, 2, 26]) level.bakeLights.push({ p: [x, 2.4, zr + 1.0], c: [16, 9.6, 4.6], g: 0, direct: true });
     for (const x of [-22, -6, 9, 23, 41]) forest.push([x, 0, -16 - (x % 3), x, 0.95, x + 50]);
     // rij van drie lagen: rode baksteen, witte kozijnen, betonnen balkonbanden, leien dak met dakkapellen
-    mat.facBack = facade('facBack');
+    mat.facBack = facade('facBack'); mat.facBack.emissiveIntensity = 0.15;
     b.material('facBack', mat.facBack, { tile: 9, castShadow: false });
     b.material('slate', scan('roof', { envMap: env, side: THREE.DoubleSide }), { tile: 1.6 });
     for (let x0 = -40, k = 0; x0 < 60; x0 += 12, k++) {
@@ -465,7 +479,7 @@ export function buildSurroundings(level, b, scene, colliders) {
       if (k % 3 === 1) {
         // opgetopt: witte bovenverdieping met grote ramen in plaats van een kap
         box('cabinWhite', x0, h, zr - 9, x1, h + 3, zr - 0.5);
-        for (let x = x0 + 1; x < x1 - 1; x += 2.6) box((x * 7) % 5 < 1 ? 'warmWin' : 'glass', x, h + 0.6, zr - 0.52, x + 1.4, h + 2.4, zr - 0.49);
+        for (let x = x0 + 1; x < x1 - 1; x += 2.6) box(Math.abs(Math.sin(x * 12.9) * 437.5) % 1 < 0.1 ? 'warmWin' : 'glass', x, h + 0.6, zr - 0.52, x + 1.4, h + 2.4, zr - 0.49);
         box('roofDark', x0 - 0.1, h + 3, zr - 9.1, x1 + 0.1, h + 3.2, zr - 0.4);
       } else {
         // leien schilddak met een paar dakkapellen
@@ -476,7 +490,7 @@ export function buildSurroundings(level, b, scene, colliders) {
         for (let x = x0 + 1.5; x < x1 - 2; x += 4) {
           box('cabinWhite', x, h + 0.6, zr - 1.4, x + 2.2, h + 2.0, zr - 0.6);
           box('roofDark', x - 0.1, h + 2.0, zr - 1.5, x + 2.3, h + 2.15, zr - 0.5);
-          box((x * 3) % 4 < 1 ? 'warmWin' : 'glass', x + 0.2, h + 0.8, zr - 0.59, x + 2.0, h + 1.8, zr - 0.57);
+          box(Math.abs(Math.sin(x * 7.3) * 437.5) % 1 < 0.16 ? 'warmWin' : 'glass', x + 0.2, h + 0.8, zr - 0.59, x + 2.0, h + 1.8, zr - 0.57);
         }
       }
       // buitenlampje naast de tuindeur
@@ -494,6 +508,9 @@ export function buildSurroundings(level, b, scene, colliders) {
       const close = Math.abs(x) < 26 && z > 0 && z < 20, k = Math.abs(Math.round(i));
       sets[close ? k % 3 : 3 + (k % 2)].m.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(Y, ry), new THREE.Vector3(sc, sc * (1 + (k % 4) * 0.03), sc)));
     }
+    // omgewaaide boom, half over de weg
+    sets[1].m.push(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(1.46, 0.35, 0, 'YXZ')).scale(new THREE.Vector3(1.1, 1.15, 1.1)).setPosition(9.4, 0.32, 9.2));
+    for (let t = 0; t < 7; t += 0.5) colliders.push({ type: 'circle', x: 9.4 + Math.sin(0.35) * t, z: 9.2 + Math.cos(0.35) * t, r: 0.3 });
     for (const { g, m } of sets) {
       if (!m.length) continue;
       const im = new THREE.InstancedMesh(g, M.bark, m.length);
@@ -534,9 +551,12 @@ export function buildStreetProps(level, parent, colliders) {
     const z = line === 0 ? front + 0.05 : line === 1 ? L.walk - 0.03 : L.street[1] + 0.06;
     ps.add('weed_plant_02', at(x, line === 0 ? 0.12 : 0.13, z, R() * 6, 0.8 + R()), { center: true, only: new RegExp(`02_${W[i % 5]}_`) });
   }
-  for (let i = 0; i < 15; i++) { const x = -20 + R() * 40; if (Math.abs(x + 2.5) < 4) continue; ps.add('nettle_plant', at(x, 0.08, L.grass[0] + 0.15 + R() * 1.6, R() * 6, 1.4 + R() * 1.6), { center: true, only: new RegExp(`plant_${N[i % 6]}_`) }); }
+  for (let i = 0; i < 8; i++) { const x = -20 + R() * 40; if (Math.abs(x + 2.5) < 4) continue; ps.add('nettle_plant', at(x, 0.08, L.grass[0] + 0.15 + R() * 1.6, R() * 6, 1.4 + R() * 1.6), { center: true, only: new RegExp(`plant_${N[i % 6]}_`) }); }
   for (let i = 0; i < 9; i++) ps.add('dry_branches_medium_01', at(-18 + i * 4.3 + R(), 0.1, L.grass[0] + 0.4 + R() * 1.1, R() * 6, 0.6 + R() * 0.5), { center: true, only: new RegExp(`01_${'abc'[i % 3]}`) });
   for (const [x, z] of [[14.6, 9.4]]) ps.add('shrub_04', at(x, 0.08, z, x, 3.2), { center: true });
+  for (const [x, z, s] of [[-3.0, 0.3, 0.9], [1.5, 0.55, 0.8], [7.7, 0.6, 1.1], [-9.4, 0.5, 1]]) ps.add('fern_02', at(x, 0.11, z, x * 3, s), { center: true, only: new RegExp(`02_${'abcd'[Math.floor(R() * 4)]}\\b`) });
+  ps.add('dead_tree_trunk_02', at(-13.5, -0.05, 9.4, 0.2, 0.7)); for (const d of [-1, 0, 1]) solid(-13.5 + d, 9.4, 0.5);
+  ps.add('concrete_road_barrier_02', at(12.5, 0, 12.2, 0.5)); solid(12.5, 12.2, 0.7);
   ps.add('concrete_road_barrier_02', at(51.8, 0, 4.2, P / 2));
   for (const m of ps.build(parent, { env: level.env })) level.outdoorProps = (level.outdoorProps || []).concat(m);
 }

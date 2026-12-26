@@ -1,3 +1,4 @@
+import { moulding } from '../../engine/door.js';
 import * as THREE from 'three';
 import { PropSet } from '../../engine/assets.js';
 import { bevelBox } from '../../engine/batch.js';
@@ -64,6 +65,7 @@ export function furnish({ level, batches, rooms, colliders, M }) {
     lbox('doorPaint', m, -w / 2, y0, 0.018, -w / 2 + s, y0 + h, 0.034); lbox('doorPaint', m, w / 2 - s, y0, 0.018, w / 2, y0 + h, 0.034);
     lbox('doorPaint', m, -w / 2 + s, y0, 0.018, w / 2 - s, y0 + s, 0.034); lbox('doorPaint', m, -w / 2 + s, y0 + h - s, 0.018, w / 2 - s, y0 + h, 0.034);
     for (let i = 1; i < n; i++) { const y = y0 + s + i * (ph + gap) - gap; lbox('doorPaint', m, -w / 2 + s, y, 0.018, w / 2 - s, y + gap, 0.034); }
+    for (let i = 0; i < n; i++) { const y = y0 + s + i * (ph + gap); geo('doorPaint', m, moulding(-w / 2 + s, y, w / 2 - s, y + ph, 0.034, 0.021, 0.017).rotateY(-PI / 2)); }
     if (handle) { geo('chrome', m, new THREE.SphereGeometry(0.014, 14, 10).translate(handle * (w / 2 - 0.04), y0 + h * 0.5, 0.05)); }
   };
 
@@ -418,7 +420,11 @@ export function furnish({ level, batches, rooms, colliders, M }) {
     { const v = at(-3.88, -4.5, facing(-1, 0), F + 1.62); const B = outline([[0, -0.175], [0.07, -0.165], [0.103, -0.11], [0.09, -0.05], [0.058, -0.02], [0.056, 0.03], [0.078, 0.06], [0.082, 0.11], [0.05, 0.165], [0, 0.178], [-0.05, 0.165], [-0.082, 0.11], [-0.078, 0.06], [-0.056, 0.03], [-0.058, -0.02], [-0.09, -0.05], [-0.103, -0.11], [-0.07, -0.165]]);
       geo('violin', v, slab(B, 0.032, 0.006).translate(0, 0, 0.02)); lbox('fretboard', v, -0.014, -0.01, 0.062, 0.014, 0.29, 0.07, 0.003); geo('violin', v, new THREE.CylinderGeometry(0.012, 0.014, 0.15, 12).translate(0, 0.24, 0.05)); geo('violin', v, new THREE.TorusGeometry(0.013, 0.008, 10, 20).rotateY(PI / 2).translate(0, 0.35, 0.045)); lbox('fretboard', v, -0.011, -0.16, 0.06, 0.011, -0.055, 0.068, 0.004); lbox('oak', v, -0.02, -0.035, 0.058, 0.02, -0.032, 0.085, 0); for (const s of [-1, 1]) { geo('soot', v, tube([[s * 0.048, -0.065, 0.0595], [s * 0.04, -0.03, 0.0595], [s * 0.034, 0.005, 0.0595]], 0.0024, 10, 5)); for (const y of [0.3, 0.325]) cyl('fretboard', mv(v, s * 0.022, y, 0.045, 0, 0, PI / 2), 0.004, 0.006, 0.02, 0, 0, 0, 8); } for (let k = 0; k < 4; k++) lbox('chrome', v, -0.0085 + k * 0.0056, -0.06, 0.0745, -0.008 + k * 0.0056, 0.3, 0.075, 0); }
     // schelpvormige wandlamp en ronde plafonnière
-    for (const l of [at(-2.41, -4.6, facing(1, 0)), at(-4.9, -3.05, facing(1, 0))]) { lbox('ceramic', l, -0.03, 1.88, 0, 0.03, 1.98, 0.02); geo('milkGlass', l, new THREE.SphereGeometry(0.1, 24, 14, 0, PI).scale(0.8, 1.25, 0.8).translate(0, 1.98, 0.015)); }
+    for (const l of [at(-2.41, -4.6, facing(1, 0)), at(-4.9, -3.05, facing(1, 0))]) { // open schelp van melkglas met ribbels, op een messing plaatje
+      const g = new THREE.SphereGeometry(1, 56, 14, 0, PI, PI / 2, PI / 2), p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getZ(i), p.getX(i)), y = -p.getY(i), k = 1 + 0.045 * Math.cos(a * 18) * (1 - y * 0.6); p.setXYZ(i, p.getX(i) * 0.15 * k, 2.0 - y * 0.135, p.getZ(i) * 0.105 * k + 0.004); }
+      g.computeVertexNormals(); geo('milkGlass', l, g); geo('soot', l, new THREE.CircleGeometry(1, 28, 0, PI).rotateX(PI / 2).scale(0.142, 1, -0.099).rotateZ(PI).translate(0, 1.985, 0.004));
+    }
     geo('milkGlass', at(-3.0, -5.36, 0, C), new THREE.SphereGeometry(0.15, 32, 12, 0, PI * 2, PI / 2, PI / 2).scale(1, 0.55, 1)); geo('ceramic', at(-3.0, -5.36, 0, C - 0.012), new THREE.CylinderGeometry(0.165, 0.165, 0.024, 36));
     geo('coir', at(-1.5, -4.78), sheeted(1.0, 0.014, 0.8, 9, 14));
     // verwarmingsbuizen onder het plafond
@@ -431,16 +437,17 @@ export function furnish({ level, batches, rooms, colliders, M }) {
 
   // ================= Slaapkamer 7,0 m² =================
   {
-    const m = at(-1.68, -1.65, facing(-1, 0));
+    // hoofdeinde tegen de deurwand, voeteneind naar het raam (zoals op de foto's)
+    const m = at(-2.53, -2.67, 0), E = (z) => at(-1.68, z, facing(-1, 0));
     lbox('darkwood', m, -0.82, 0.1, 0.02, 0.82, 0.3, 2.04, 0.006); for (const x of [-0.76, 0.76]) for (const z of [0.1, 1.95]) lbox('darkwood', m, x - 0.04, 0, z - 0.04, x + 0.04, 0.12, z + 0.04);
     geo('mattress', mv(m, 0, 0.28, 1.03), cushion(1.6, 0.24, 1.98, { r: 0.06, puff: 0.01, seed: 2, seg: 14 })); geo('blanket', mv(m, 0, 0.18, 1.32), sheeted(1.68, 0.38, 1.5, 4, 34));
     for (const x of [-0.4, 0.4]) geo('pillowStripe', mv(m, x, 0.5, 0.3, x * 0.2, 0.18), cushion(0.68, 0.16, 0.42, { r: 0.065, puff: 0.035, seed: 3 + x, wrinkle: 0.007, seg: 14 }));
     lsolid(m, -0.82, 0, 0.82, 2.08);
-    pic('balloon', m, 0.05, 1.75, 1.3, 1.02, { canvas: true });
-    pic('map', at(-2.15, -2.67, 0), 0, 1.55, 0.62, 0.46, { mat: 0.05 });
-    { const s = at(-2.3, -2.67, 0); lbox('kitchenWhite', s, -0.4, 1.0, 0, 0.4, 1.045, 0.22); geo('milkGlass', s, new THREE.SphereGeometry(0.075, 24, 16).translate(-0.28, 1.12, 0.11)); ps.add('alarm_clock_01', mv(s, 0.02, 1.045, 0.1)); }
+    pic('balloon', m, 0.0, 1.75, 1.3, 1.02, { canvas: true });
+    pic('map', E(-1.75), 0, 1.6, 0.74, 0.5, { mat: 0.05 });
+    { const s = E(-2.1); lbox('kitchenWhite', s, -0.4, 1.0, 0, 0.4, 1.045, 0.22); geo('milkGlass', s, new THREE.SphereGeometry(0.075, 24, 16).translate(-0.28, 1.12, 0.11)); ps.add('alarm_clock_01', mv(s, 0.02, 1.045, 0.1)); }
     // tv op een arm in de hoek
-    { const t = mv(at(-3.1, -2.67, 0), 0, 1.5, 0.22, 0.45); lbox('blackPlastic', t, -0.32, -0.2, 0, 0.32, 0.2, 0.035, 0.005); geo('screen', t, new THREE.PlaneGeometry(0.61, 0.37).translate(0, 0.005, 0.0355)); geo('blackMetal', at(-3.1, -2.67, 0), tube([[0.1, 1.5, 0], [0.16, 1.5, 0.12], [0, 1.5, 0.22]], 0.014, 14, 8)); }
+    { const t = mv(E(-0.98), 0, 1.5, 0.22, -0.45); lbox('blackPlastic', t, -0.32, -0.2, 0, 0.32, 0.2, 0.035, 0.005); geo('screen', t, new THREE.PlaneGeometry(0.61, 0.37).translate(0, 0.005, 0.0355)); geo('blackMetal', E(-0.98), tube([[-0.1, 1.5, 0], [-0.16, 1.5, 0.12], [0, 1.5, 0.22]], 0.014, 14, 8)); }
     // wastafel met marmeren spatplaat, planchet, facetspiegel
     { const w = at(-4.85, -1.575, facing(1, 0)); geo('ceramic', w, slab(outline([[-0.28, 0], [0.28, 0], [0.29, 0.2], [0.24, 0.38], [0, 0.43], [-0.24, 0.38], [-0.29, 0.2]]), 0.11, 0.016).rotateX(PI / 2).translate(0, 0.86, 0)); geo('ceramic', w, new THREE.SphereGeometry(0.21, 28, 14).scale(1, 0.5, 0.72).translate(0, 0.78, 0.2)); geo('grimeWater', w, new THREE.CircleGeometry(0.17, 28).rotateX(-PI / 2).scale(1.2, 1, 0.75).translate(0, 0.8765, 0.23)); lbox('ceramic', w, -0.28, 0.85, 0, 0.28, 0.93, 0.05, 0.01); geo('chrome', w, tube([[0, 0.92, 0.05], [0, 1.03, 0.06], [0, 1.06, 0.12], [0, 1.0, 0.18]], 0.009, 24, 10, 0.4)); for (const x of [-0.06, 0.06]) cyl('chrome', w, 0.014, 0.018, 0.035, x, 0.95, 0.05, 14); geo('ivoryPlastic', w, tube([[0, 0.72, 0.18], [0, 0.55, 0.18], [0, 0.46, 0.12], [0, 0.55, 0.06], [0, 0.55, 0]], 0.019, 30, 10, 0.4)); lbox('marbleWhite', w, -0.27, 0.93, 0, 0.27, 1.3, 0.015); lbox('marbleWhite', w, -0.27, 1.3, 0, 0.27, 1.32, 0.13, 0.005); for (const x of [-0.2, 0.2]) geo('brass', w, tube([[x, 1.2, 0.015], [x, 1.23, 0.08], [x, 1.3, 0.11]], 0.006, 10, 6)); lbox('mirror', w, -0.24, 1.4, 0, 0.24, 2.0, 0.006, 0); cyl('jarGlass', w, 0.03, 0.027, 0.1, 0.1, 1.37, 0.07, 20, true); ps.add('bleach_bottle', mv(w, -0.15, 1.32, 0.07, 0, 0, 0, 0.5)); lsolid(w, -0.3, 0, 0.3, 0.42); }
     pic('photo13', at(-4.54, -0.99, PI), 0, 1.62, 0.34, 0.46, { mat: 0.05 });
@@ -453,6 +460,47 @@ export function furnish({ level, batches, rooms, colliders, M }) {
     geo('chrome', W0, new THREE.CylinderGeometry(0.011, 0.011, 2.1, 10).rotateZ(PI / 2).translate(-2.7, H.head1 + 0.13, -0.47));
     for (const [x, s, k] of [[-3.0, 0.9, 'potted_plant_04'], [-2.35, 1.1, 'potted_plant_04'], [-2.05, 0.35, 'potted_plant_02']]) ps.add(k, mv(at(x, -0.24), 0, H.sill1 - F + 0.012, 0, x * 3, 0, 0, s), { tint: 0xc8b890 });
     radiator(at(-2.65, -0.35, PI), 1.2, 0.5);
+  }
+
+  // ================= Kleine dingen in elk vertrek =================
+  {
+    // stopcontact en schakelaar in een oude witte lijst; 'los' = uit de muur getrokken aan zijn draden
+    const plate = (m, x, y, kind = 'stop', los = 0) => {
+      const q = los ? mv(m, x + 0.012, y - 0.05, 0.03, 0.35, 0.5, 0.35) : mv(m, x, y, 0, 0, 0, 0.015);
+      if (los) { lbox('soot', m, x - 0.03, y - 0.03, 0.0005, x + 0.03, y + 0.03, 0.002, 0); for (const [k, s] of [['redLacquer', -1], ['blanket', 0], ['blackPlastic', 1]]) geo(k, m, tube([[x + s * 0.012, y + 0.01, 0], [x + s * 0.02, y - 0.004, 0.03], [x + 0.012 + s * 0.008, y - 0.045, 0.032]], 0.0018, 10, 5)); }
+      lbox('ivoryPlastic', q, -0.04, -0.04, 0, 0.04, 0.04, 0.009, 0.004);
+      if (kind === 'stop') { geo('ivoryPlastic', q, new THREE.TorusGeometry(0.0215, 0.0022, 8, 28).translate(0, 0, 0.009)); geo('blackPlastic', q, new THREE.CircleGeometry(0.0205, 28).translate(0, 0, 0.0092)); geo('ivoryPlastic', q, new THREE.CircleGeometry(0.0185, 28).translate(0, 0, 0.0096)); for (const s of [-1, 1]) geo('soot', q, new THREE.CircleGeometry(0.0028, 10).translate(s * 0.0095, 0, 0.0099)); }
+      else { lbox('ivoryPlastic', mv(q, 0, 0, 0.009, 0, 0.07), -0.026, -0.026, -0.002, 0.026, 0.026, 0.005, 0.002); }
+      geo('steel', q, new THREE.CircleGeometry(0.0024, 8).translate(0, kind === 'stop' ? 0 : -0.034, 0.0101));
+    };
+    enter('woon');
+    const ow = facing(-1, 0), ww = facing(1, 0);
+    plate(at(-5.02, -3.95, ow), 0, 1.08, 'knop'); plate(at(-8.6, -0.5, ww), 0, 0.3); plate(at(-8.6, -0.41, ww), 0, 0.3, 'stop', 1);
+    // snoeren: tv en schemerlamp, slordig langs de plint
+    geo('blackPlastic', W0, tube([[-5.035, F + 1.05, -1.6], [-5.035, F + 0.8, -1.63], [-5.04, F + 0.6, -1.7]], 0.004, 12, 6));
+    enter('rest');
+    plate(at(-5.38, -5.35, ow), 0, 1.08, 'knop'); plate(at(-8.6, -7.9, ww), 0, 0.32); plate(at(-5.38, -7.6, ow), 0, 0.32, 'stop', 1);
+    plate(at(-3.6, -2.67), 0, 1.08, 'knop'); plate(at(-1.68, -2.35, ow), 0, 0.55); plate(at(-3.88, -4.75, ow), 0, 1.1, 'knop'); plate(at(-1.12, -4.26, PI), 0, 1.1, 'knop', 1); plate(at(-2.1, -5.82), 0, 0.3);
+    plate(at(-3.17, -6.1, ww), 0, 1.08, 'knop'); plate(at(-0.99, -7.9, ow), 0, 0.32);
+    // thermostaat en deurbel in de gang
+    { const t = at(-4.9, -4.72, ww); geo('ivoryPlastic', t, new THREE.CylinderGeometry(0.04, 0.043, 0.022, 32).rotateX(PI / 2).translate(0, 1.22, 0.011)); geo('brass', t, new THREE.CylinderGeometry(0.026, 0.026, 0.004, 28).rotateX(PI / 2).translate(0, 1.22, 0.024)); lbox('soot', mv(t, 0, 1.22, 0.0265, 0, 0, 0.6), -0.0012, 0, 0, 0.0012, 0.022, 0.0006, 0); }
+    { const d = at(-1.35, -4.26, PI); lbox('ivoryPlastic', d, -0.06, 2.0, 0, 0.06, 2.15, 0.04, 0.01); for (let i = 0; i < 6; i++) lbox('soot', d, -0.035, 2.03 + i * 0.012, 0.0402, 0.035, 2.034 + i * 0.012, 0.0408, 0); geo('ivoryPlastic', d, tube([[0.02, 2.15, 0.008], [0.022, 2.4, 0.006], [0.02, C - F - 0.02, 0.006]], 0.003, 8, 5)); }
+    // snoer en trekkoordje van de wandlampen
+    for (const l of [at(-2.41, -4.6, ww), at(-4.9, -3.05, ww)]) { geo('brass', l, new THREE.SphereGeometry(0.045, 24, 12).scale(1, 1.3, 0.35).translate(0, 1.86, 0)); geo('brass', l, new THREE.SphereGeometry(0.012, 12, 8).translate(0, 1.858, 0.022)); geo('blackPlastic', l, tube([[0.02, 1.84, 0.012], [0.026, 1.6, 0.006], [0.022, 1.2, 0.005], [0.03, 0.1, 0.006]], 0.0022, 20, 6)); geo('matboard', l, tube([[-0.02, 1.85, 0.012], [-0.021, 1.68, 0.014]], 0.0012, 4, 4)); geo('brass', l, new THREE.SphereGeometry(0.007, 10, 8).translate(-0.021, 1.675, 0.014)); }
+    // verwarmingsbuizen langs het plafond van de voorslaapkamer
+    for (const y of [0.08, 0.14]) geo('radiator', W0, tube([[-4.2, C - y, -0.4], [-1.74, C - y, -0.4], [-1.73, C - y, -0.46], [-1.73, C - y, -2.6]], 0.011, 26, 8, 0.05));
+    for (const [x, z] of [[-3.6, -0.4], [-2.2, -0.4]]) lbox('radiator', at(x, z, PI, C), -0.012, -0.17, -0.05, 0.012, -0.05, 0.016, 0.002);
+    // verfschilfers en kalkbrokjes langs de plinten
+    const R = rng(77), rect = (zone, x0, z0, x1, z1, n) => { enter(zone); const w = [Math.abs(x1 - x0), Math.abs(z1 - z0)]; for (let i = 0; i < n; i++) {
+      const t = R(), near = R() ** 2.2 * 0.4, side = R() * 2 * (w[0] + w[1]) | 0; let x, z;
+      const along = R() * (w[0] + w[1]);
+      if (along < w[0]) { x = x0 + along; z = side % 2 ? z0 + near : z1 - near; } else { z = z0 + along - w[0]; x = side % 2 ? x0 + near : x1 - near; }
+      const s = 0.008 + R() ** 3 * 0.05, k = R(); const m = at(x, z, R() * 6.28, F + 0.003);
+      if (k < 0.72) { const a = [0, 1, 2, 3, 4].map((j) => { const q = (j / 5) * 6.28 + R() * 0.7, r = s * (0.5 + R() * 0.6); return [Math.cos(q) * r, Math.sin(q) * r]; }); const sh = new THREE.Shape(a.map((p) => new THREE.Vector2(...p))); const g = new THREE.ShapeGeometry(sh).rotateX(-PI / 2), p = g.attributes.position; for (let j = 0; j < p.count; j++) p.setY(j, Math.abs(p.getX(j)) * 0.3 * t); g.computeVertexNormals(); geo(k < 0.5 ? 'matboard' : 'trim', m, g); }
+      else geo('rubble', m, new THREE.DodecahedronGeometry(s * 0.45, 0).scale(1, 0.6, 0.8).translate(0, s * 0.2, 0));
+    } };
+    rect('woon', -8.55, -4.3, -5.08, 0.1, 90); rect('rest', -8.55, -8.5, -5.43, -5.1, 90); rect('rest', -4.8, -2.62, -1.73, -0.4, 60); rect('rest', -3.8, -5.78, -1.05, -4.95, 50); rect('rest', -4.85, -4.9, -3.92, -2.9, 40); rect('rest', -3.1, -8.5, -1.05, -6.05, 40); rect('rest', -5.2, -8.5, -3.35, -6.05, 30);
+    enter('rest');
   }
 
   // ================= Balkon =================

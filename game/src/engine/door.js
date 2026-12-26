@@ -1,6 +1,18 @@
 import * as THREE from 'three';
 import { Batch } from './batch.js';
 
+// Schuin lijstwerk rond een verdiept paneel, aan beide kanten van de deur: van de stijl (x = xo) naar het paneel (x = xi).
+export function moulding(z0, y0, z1, y1, xo, xi, w = 0.016) {
+  const pos = [], O = [[z0, y0], [z1, y0], [z1, y1], [z0, y1]], c = [[1, 1], [-1, 1], [-1, -1], [1, -1]];
+  for (const s of [1, -1]) for (const [a, b, xa, xb] of [[0, 0.35, xo, xo - (xo - xi) * 0.12], [0.35, 1, xo - (xo - xi) * 0.4, xi]]) for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4, P = (k, t, x) => [s * x, O[k][1] + c[k][1] * w * t, O[k][0] + c[k][0] * w * t];
+    const A = P(i, a, xa), B = P(j, a, xa), C = P(j, b, xb), D = P(i, b, xb), q = s > 0 ? [A, C, B, A, D, C] : [A, B, C, A, C, D];
+    for (const v of q) pos.push(...v);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+  return g;
+}
+
 // Scharnierende deur. Werkt voor elke level: geef scharnierpunt, eindpunt en materialen mee.
 // style: 'panel' (matglas bovenin, liggende panelen, jaren-30) | 'glass' (suitedeur met ruitjes) | 'glassTop' (matglas boven)
 export class Door {
@@ -20,7 +32,7 @@ export class Door {
     this.pivot.add(leaf);
     const T = thickness;
     const b = new Batch({ bevel: 0.004 });
-    b.material('wood', wood, { tile: 0.9 }); b.material('glass', glass, { tile: 0.12, castShadow: false }); if (knob) b.material('knob', knob);
+    b.material('wood', wood, { tile: 0.9, grain: 'v' }); b.material('glass', glass, { tile: 0.12, castShadow: false }); if (knob) b.material('knob', knob);
     const box = (z0, y0, z1, y1, th, k = 'wood', x = 0) => b.box(k, x - th / 2, y0, z0, x + th / 2, y1, z1);
     const H = height, s = 0.105, base = s * 1.7; // stijlbreedte, onderregel
     box(0.005, 0.006, s, H, T); box(W - s, 0.006, W - 0.005, H, T);
@@ -28,7 +40,7 @@ export class Door {
     // paneel met een smal lijstje eromheen
     const panel = (y0, y1) => {
       box(s, y0, W - s, y1, T * 0.42);
-      for (const x of [-1, 1]) { const q = x * T * 0.32; box(s, y0, s + 0.012, y1, 0.008, 'wood', q); box(W - s - 0.012, y0, W - s, y1, 0.008, 'wood', q); box(s, y0, W - s, y0 + 0.012, 0.008, 'wood', q); box(s, y1 - 0.012, W - s, y1, 0.008, 'wood', q); }
+      b.add('wood', moulding(s, y0, W - s, y1, T / 2, T * 0.21, 0.02));
     };
     if (style === 'panel') {
       const gy = H - s - 0.24, n = 4, gap = 0.075, ph = (gy - gap - base - gap * (n - 1)) / n;
@@ -47,6 +59,10 @@ export class Door {
       b.box('knob', Math.min(x * T / 2, x * (T / 2 + 0.006)), 0.93, W - 0.07, Math.max(x * T / 2, x * (T / 2 + 0.006)), 1.1, W - 0.035);
       const q = (px, y, z) => new THREE.Vector3(x * (T / 2 + px), y, W - z);
       b.add('knob', new THREE.TubeGeometry(new THREE.CatmullRomCurve3([q(0, 1.04, 0.052), q(0.045, 1.04, 0.052), q(0.05, 1.04, 0.07), q(0.046, 1.032, 0.17)], false, 'catmullrom', 0.1), 14, 0.0075, 8));
+    }
+    if (knob) for (const x of [-1, 1]) { // sleutelgat en scharnieren
+      b.add('knob', new THREE.CylinderGeometry(0.0045, 0.0045, 0.003, 12).rotateZ(Math.PI / 2).translate(x * (T / 2 + 0.007), 0.975, W - 0.052)); b.add('knob', new THREE.BoxGeometry(0.003, 0.012, 0.004).translate(x * (T / 2 + 0.007), 0.967, W - 0.052));
+      for (const y of [0.25, H - 0.25]) { b.box('knob', x * T / 2 - 0.0015, y - 0.045, 0.004, x * T / 2 + 0.0015, y + 0.045, 0.026); for (const k of [-0.03, 0, 0.03]) b.add('knob', new THREE.SphereGeometry(0.0032, 8, 6).translate(x * (T / 2 + 0.002), y + k, 0.017)); }
     }
     for (const y of [0.25, H - 0.25]) b.add('wood', new THREE.CylinderGeometry(0.008, 0.008, 0.1, 10).translate(T / 2, y, 0.002));
     this.meshes = Object.values(b.build(leaf));

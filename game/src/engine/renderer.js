@@ -4,6 +4,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { Mirror } from './mirror.js';
+import { giUniforms } from './gi.js';
 
 // Camerabeeld: een scherpe nachtopname zoals van een moderne camera. Lichte lensvervorming van kleur
 // aan de randen, verscherping, contrast, fijne korrel en vignet. Alleen bij een schrikmoment
@@ -74,6 +76,9 @@ export class Renderer {
 
     this.maxScale = Math.min(window.devicePixelRatio || 1, 1.5);
     this.scale = Math.min(1.0, this.maxScale);
+    this.mirror = new Mirror();
+    this.quality = 2; // 2 = alles, 1 = kleinere spiegelbeelden, 0 = geen spiegelbeelden en geen reliëf
+    this._drops = 0;
     this.composer = null;
     this.grainPass = null;
     this._frameTimes = [];
@@ -126,8 +131,12 @@ export class Renderer {
     if (this._frameTimes.length > 120) this._frameTimes.shift();
     if (now - this._lastAdjust < 2000 || this._frameTimes.length < 60) return;
     const avg = this._frameTimes.reduce((a, b) => a + b, 0) / this._frameTimes.length;
-    let s = this.scale;
-    if (avg > 0.026 && s > 0.6) s = Math.max(0.6, s - 0.15);
+    let s = this.scale, q = this.quality;
+    // te traag: eerst de spiegelingen zuiniger, dan de resolutie; loopt het ruim, dan in omgekeerde volgorde terug
+    if (avg > 0.026 && q > 0 && (q > 1 || s <= 0.85)) { q--; this._drops++; }
+    else if (avg < 0.0172 && s >= this.maxScale && q < 2 && this._drops < 3) q++;
+    if (q !== this.quality) { this.quality = q; this.mirror.setQuality(q); giUniforms.uRelief.value = q > 0 ? 1 : 0; this._frameTimes.length = 0; }
+    else if (avg > 0.026 && s > 0.6) s = Math.max(0.6, s - 0.15);
     else if (avg < 0.017 && s < this.maxScale) s = Math.min(this.maxScale, s + 0.1);
     if (s !== this.scale) {
       this.scale = s;
@@ -135,11 +144,13 @@ export class Renderer {
       this._frameTimes.length = 0;
     }
     this._lastAdjust = now;
-    if (this.stats) this.stats.textContent = `${(1 / avg).toFixed(0)} fps  schaal ${this.scale.toFixed(2)}  calls ${this.renderer.info.render.calls}`;
+    if (this.stats) this.stats.textContent = `${(1 / avg).toFixed(0)} fps  schaal ${this.scale.toFixed(2)}  kwaliteit ${this.quality}  calls ${this.renderer.info.render.calls}`;
   }
 
   render(dt, time) {
     this.grainPass.uniforms.uTime.value = time;
+    giUniforms.uGiTime.value = time % 1000;
+    this.mirror.render(this.renderer, this.scene, this.camera, window.innerWidth * this.scale, window.innerHeight * this.scale);
     this.composer.render(dt);
     this._adapt(dt, performance.now());
   }

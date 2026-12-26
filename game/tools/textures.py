@@ -46,7 +46,6 @@ def scan(name, src, f=None, size=1024, ns=None, rough=None):
 scan('brick', 'red_brick', lambda d: sat(d, .85) * [1.02, .9, .86])
 scan('plinth', 'red_brick_03', lambda d: d * [.86, .8, .84])
 scan('concrete', 'concrete_wall_006', lambda d: sat(d, .5) * 1.25)
-scan('klinker', 'herringbone_brick_02', lambda d: np.clip(sat(d, .55) * (.6 + .6 * noise(1024, 16, 3, 5)[..., None]) * [.86, .6, .56], 0, 1))
 scan('asphalt', 'asphalt_02', lambda d: sat(d, .6) * .8)
 scan('grass', 'leafy_grass', lambda d: sat(d, .8) * [.55, .6, .42])
 scan('roof', 'grey_roof_tiles', lambda d: sat(d, .25) * [.8, .82, .88])
@@ -55,10 +54,36 @@ scan('plaster', 'white_plaster_02', lambda d: tint(d, [.80, .78, .73], .4), 1024
 if want('plaster'): save('plaster', 'n', load('plastered_wall_02', 'nor'))
 scan('flaking', 'white_rough_plaster', lambda d: sat(d, .8) * [.92, .88, .8])
 scan('ruined', 'damaged_plaster', lambda d: sat(d, .85))
-scan('laminate', 'laminate_floor_02', lambda d: d * [1.0, .93, .82], rough=(.8, 0))
-scan('oak', 'oak_veneer_01', None, 512)
-scan('darkwood', 'dark_wood', lambda d: sat(d, .7) * [.62, .62, .66], 512)
-scan('wornwood', 'wood_table_worn', None)
+def pop(d, k, c=(1, 1, 1)):  # nerf en vlammen sterker laten spreken
+    l = lum(d)[..., None]; m = blur(lum(d), 60)[..., None]; return np.clip(d * np.clip((l / m), .2, 2.5) ** k * np.array(c, np.float32), 0, 1)
+def amber(d):  # honingkleurig gelakt hout met levendige tekening, zoals de voordeuren
+    l = lum(d); l = np.clip((l - blur(l, 90)) * 1.7 + .5 + (noise(l.shape[0], 5, 3, 4) - .5) * .5, 0, 1)[..., None]
+    return np.array([.34, .15, .045]) * (1 - l) + np.array([.78, .48, .18]) * l
+scan('laminate', 'laminate_floor_03', lambda d: pop(sat(d, .85), 1.1, [1.0, .97, .93]), 2048, 1024, rough=(.8, 0))
+scan('oak', 'oak_veneer_01', lambda d: pop(d, 1.0))
+scan('darkwood', 'wood_table_001', lambda d: pop(sat(d, .62), .45, [1.15, 1.2, 1.25]))
+scan('wornwood', 'coated_pine', lambda d: pop(sat(d, .62), .7, [1.15, 1.0, 1.05]))
+scan('gelakt', 'smoked_walnut_veneer', amber, 1024, 512)
+if want('verf'):  # oude lakverf op hout: kwaststreken, haarscheurtjes langs de nerf, vergeeld
+    N = 1024; x = np.arange(N); r = np.random.default_rng(17)
+    st = lambda cx, cy, sd: np.asarray(Image.fromarray((noise(N, cx, 3, sd) * 255).astype(np.uint8)).resize((N, N * cy)).crop((0, 0, N, N))).astype(np.float32) / 255
+    brush = st(128, 12, 1) * .6 + st(256, 9, 2) * .4; brush = brush * .5 + brush[::-1] * .5
+    big = noise(N, 6, 4, 3); q = noise(N, 24, 4, 5); wob = (noise(N, 32, 3, 6) - .5) * 30
+    y, xx = np.mgrid[0:N, 0:N]; cx = ((xx + wob) % N).astype(int); cy = ((y + wob.T) % N).astype(int)
+    ln = np.zeros((N, N), np.float32); im = Image.new('L', (N, N), 0); dr = ImageDraw.Draw(im)
+    for _ in range(150):  # scheurtjes, vooral langs de nerf
+        a, b = r.random(2) * N; L = r.integers(30, 190); P = [(a, b)]
+        for _ in range(L // 9): a += r.normal(0, 1.6); b += 9; P.append((a, b))
+        for ox in (-N, 0, N):
+            for oy in (-N, 0): dr.line([(u + ox, v + oy) for u, v in P], fill=int(r.integers(90, 255)), width=1)
+    for _ in range(260):
+        a, b = r.random(2) * N; dr.line([(a, b), (a + r.normal(0, 14), b + r.normal(0, 3))], fill=int(r.integers(40, 150)), width=1)
+    ln = np.asarray(im).astype(np.float32) / 255 * np.clip((big - .38) * 5, 0, 1)
+    chips = np.clip((noise(N, 40, 4, 9) * .6 + noise(N, 9, 3, 10) * .4 - .735) * 30, 0, 1)
+    d = np.array([.83, .815, .765]) * (1 + (brush - .5) * .10 + (q - .5) * .10)[..., None]
+    d = d * (1 - np.clip(big - .45, 0, 1)[..., None] * np.array([.18, .30, .55]))
+    d = d * (1 - ln[..., None] * [.62, .68, .74]); d = d * (1 - chips[..., None]) + np.array([.50, .41, .31]) * (.6 + .8 * brush)[..., None] * chips[..., None]
+    save('verf', 'd', d); save('verf', 'n', normal(.5 + (brush - .5) * .30 + (q - .5) * .25 - ln * .12 - chips * .22, 3.2))
 def cream(d):  # de donkere verf wordt crèmewit, het kale hout blijft
     paint = np.clip((d[..., 2] * 1.12 - d[..., 0]) * 14 + .5, 0, 1)[..., None]; l = lum(d)[..., None]
     return paint * np.array([.80, .77, .69]) * np.clip(.72 + l * 1.2, 0, 1.05) + (1 - paint) * sat(d, .8) * .8
@@ -96,7 +121,7 @@ def tiles(name, src, nx, ny, joint, colour, grout, gloss, bevel=3, size=1024, di
     tx = r.normal(0, tilt, (ny, nx))[j, i]; ty = r.normal(0, tilt, (ny, nx))[j, i]
     H = m * 1.0 + (tx * (fx - w / 2) + ty * (fy - h / 2)) * m * .4 + noise(size, 40, 3, 9) * .25
     n = normal(H.astype(np.float32), 1.1)
-    a = np.stack([.45 + .55 * m, np.clip(.95 * (1 - m) + m * (gloss + grime * .7 + .15 * dn), .03, 1), 0 * m], -1)
+    a = np.stack([.45 + .55 * m, np.clip(.95 * (1 - m) + m * (gloss + grime * .7 + .15 * dn), .03, 1), np.clip(H / 1.3, 0, 1) if name == 'stoep' else 0 * m], -1)
     save(name, 'd', d); save(name, 'n', n); save(name, 'a', half(a))
 c = lambda *v: (lambda i, j: np.broadcast_to(np.array(v, np.float32), i.shape + (3,)))
 tiles('stoep', 'concrete_wall_008', 4, 4, 2.2, c(.36, .355, .34), [.10, .10, .07], .72, tilt=.012, speck=.8, dirt=.45)
@@ -105,6 +130,95 @@ tiles('tilebeige', 'concrete_wall_008', 2, 4, 1.6, c(.60, .54, .45), [.35, .31, 
 tiles('tiledark', 'granite_tile', 2, 2, 1.6, c(.13, .14, .15), [.09, .09, .09], .3, speck=1, dirt=.2)
 tiles('vinyl', 'concrete_wall_006', 3, 3, 1.0, c(.05, .05, .055), [.02, .02, .02], .3, speck=.7, dirt=.5, tilt=.004)
 tiles('checker', 'marble_rock_02', 8, 8, 1.6, lambda i, j: np.where(((i + j) % 2 == 0)[..., None], np.array([.36, .10, .07]), np.array([.68, .63, .55])).astype(np.float32), [.2, .17, .14], .22, speck=.5, dirt=.5, tilt=.014)
+
+# ---- klinkers: gebakken straatstenen van 20 x 6,7 cm in keperverband, los gelegd en afgesleten ----
+# rood kanaal = schaduw in de voeg, groen = ruwheid, blauw = hoogte (voor het reliëf in gi.js)
+if want('klinker'):
+    N, C = 2048, 24; w = N / C; r = np.random.default_rng(42)
+    wx = (noise(N, 48, 3, 51) - .5) * 9 + (noise(N, 192, 2, 52) - .5) * 5; wy = (noise(N, 48, 3, 53) - .5) * 9 + (noise(N, 192, 2, 54) - .5) * 5
+    y, x = np.mgrid[0:N, 0:N].astype(np.float32); X, Y = (x + wx) % N, (y + wy) % N
+    i, j = (X // w).astype(int) % C, (Y // w).astype(int) % C; k = (i - j) % 6
+    hor = k < 3; i0 = np.where(hor, (i - k) % C, i); j0 = np.where(hor, j, (j - (5 - k)) % C)
+    u = np.where(hor, X - (X // w) * w + k * w, X % w); v = np.where(hor, Y % w, Y - (Y // w) * w + (5 - k) * w)
+    a_, b_ = np.where(hor, 3 * w, w), np.where(hor, w, 3 * w)
+    rnd = lambda sc=1.: (r.normal(0, sc, (C, C)).astype(np.float32))[j0, i0]
+    # elke steen ligt een beetje scheef en is niet overal even groot
+    rot = rnd(.016); cu, cv = u - a_ / 2, v - b_ / 2; cu, cv = cu + cv * rot + rnd(1.6), cv - cu * rot + rnd(1.6)
+    e = np.minimum(a_ / 2 - np.abs(cu), b_ / 2 - np.abs(cv)); corner = np.hypot(np.maximum(np.abs(cu) - a_ / 2 + 15, 0), np.maximum(np.abs(cv) - b_ / 2 + 15, 0)); e = np.where(corner > 0, np.minimum(e, 15 - corner), e)
+    chip = np.clip(noise(N, 64, 4, 61) - .56, 0, 1) * 60; e = e - 3.2 - chip * .8 - np.abs(rnd(1.2))
+    m = np.clip(e / 5, 0, 1); m = m * m * (3 - 2 * m); dome = np.clip(e / 22, 0, 1) ** .55
+    base = load('worn_brick_floor', 'diff', N); grain = lum(base); grain = np.clip(grain / blur(grain, 40) - 1, -.5, .6)
+    fine, mid = noise(N, 256, 3, 71), noise(N, 40, 5, 72)
+    pal = np.array([[.40, .285, .255], [.36, .25, .235], [.43, .30, .25], [.33, .255, .25], [.47, .345, .285], [.29, .215, .215], [.40, .32, .29]], np.float32)
+    col = pal[r.choice(7, (C, C), p=[.29, .27, .14, .14, .05, .07, .04])[j0, i0]] * (1 + rnd(.09))[..., None]
+    col = col * (1 + .62 * grain + .42 * (fine - .5) + .5 * (mid - .5))[..., None]
+    burnt = np.clip(rnd() * .5 + (mid - .5) * 3, 0, 1)[..., None] * .45; col = col * (1 - burnt) + np.array([.17, .14, .15]) * burnt
+    edge = np.clip(1 - e / 9, 0, 1) * m; col = col * (1 + .28 * edge)[..., None]  # sleet: lichte randen
+    sand = np.array([.36, .325, .27]) * (.55 + .75 * noise(N, 128, 4, 81) + .5 * (fine - .5))[..., None]
+    d = sand * (1 - m[..., None]) + col * m[..., None]
+    sunk = noise(N, 6, 3, 91) * .16 + rnd(.045)
+    jointh = .28 + .22 * noise(N, 24, 4, 92)
+    H = jointh * (1 - m) + (.56 + .3 * dome + sunk - .08 + .16 * grain + .05 * (fine - .5)) * m; H = np.clip(H, 0, 1).astype(np.float32)
+    ao = np.clip(.5 + (H - blur(H, 14)) * 2.6 + .38, .25, 1)
+    save('klinker', 'd', d); save('klinker', 'n', normal(blur(H, .8), 8.5))
+    save('klinker', 'a', half(np.stack([ao, np.clip(.78 + .2 * (1 - m) - .2 * dome * m + .2 * (mid - .5), .3, 1), H], -1)))
+
+# ---- klimop en dorre bladeren (losse bladeren, met doorzichtige achtergrond) ----
+if want('flora'):
+    N = 2048; Q = N // 2; r = np.random.default_rng(5)
+    img = Image.new('RGBA', (N, N), (22, 28, 12, 0)); hh = Image.new('L', (N, N), 0)
+    def leafshape(kind):
+        if kind == 'ivy': ang = np.radians([90, 66, 40, 18, -8, -34, -60, -84]); rad = [1, .56, .78, .46, .66, .42, .40, .16]
+        else: ang = np.radians([90, 70, 45, 15, -20, -55, -80]); rad = [1, .72, .56, .48, .5, .55, .7]
+        P = [(np.cos(a) * q, np.sin(a) * q) for a, q in zip(ang, rad)]; return P + [(-a, b) for a, b in P[::-1]][:-1]
+    def smooth(P, n=5):
+        P = np.array(P); out = []
+        for i in range(len(P)):
+            p0, p1, p2, p3 = P[i - 1], P[i], P[(i + 1) % len(P)], P[(i + 2) % len(P)]
+            for t in np.linspace(0, 1, n, endpoint=False): out.append(.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t ** 3))
+        return np.array(out)
+    SH = {k: smooth(leafshape(k)) for k in ('ivy', 'dry')}
+    def leaf(cx, cy, s, a, kind, depth, box):
+        P = SH[kind] * s * [r.uniform(.75, 1.05), 1]; R2 = np.array([[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]]); pts = P @ R2.T + [cx, cy]
+        if pts[:, 0].min() < box[0] + 6 or pts[:, 0].max() > box[2] - 6 or pts[:, 1].min() < box[1] + 6 or pts[:, 1].max() > box[3] - 6: return
+        if kind == 'ivy': c = np.array([[52, 74, 30], [40, 62, 26], [66, 86, 36], [84, 92, 38], [96, 74, 34]][r.choice(5, p=[.34, .32, .2, .09, .05])]) * (.45 + .6 * depth)
+        else: c = np.array([[112, 74, 38], [84, 56, 32], [134, 96, 48], [70, 50, 34], [96, 84, 44]][r.integers(5)]) * (.6 + .5 * depth)
+        L = Image.new('RGBA', (int(s * 2.6), int(s * 2.6)), tuple(int(v) for v in c) + (0,)); o = np.array([cx, cy]) - s * 1.3; dr = ImageDraw.Draw(L); dh = Image.new('L', L.size, 0); dhh = ImageDraw.Draw(dh)
+        loc = [tuple(p - o) for p in pts]; dr.polygon(loc, fill=tuple(int(v) for v in c) + (255,)); dhh.polygon(loc, fill=int(90 + 110 * depth))
+        half_ = [tuple(p - o) for p in pts[:len(pts) // 2 + 1]]; dr.polygon(half_, fill=tuple(int(v * .84) for v in c) + (255,)); dhh.polygon(half_, fill=int(72 + 110 * depth))
+        base_ = np.array([0, -.15 * s]) @ R2.T + [cx, cy] - o; vein = tuple(int(min(255, v * 1.45 + 10)) for v in c) + (255,)
+        for tip in (90, 40, 140, -8, 188) if kind == 'ivy' else (90, 60, 120, 30, 150):
+            q = np.array([np.cos(np.radians(tip)), np.sin(np.radians(tip))]) * s * (.85 if tip == 90 else .6); q = q @ R2.T + [cx, cy] - o; dr.line([tuple(base_), tuple(q)], fill=vein, width=max(1, int(s / 26))); dhh.line([tuple(base_), tuple(q)], fill=int(50 + 110 * depth), width=max(1, int(s / 20)))
+        p0 = (int(o[0]), int(o[1])); sh = L.getchannel('A').filter(ImageFilter.GaussianBlur(s / 9)).point(lambda v: int(v * .55))
+        al = img.crop((p0[0], p0[1], p0[0] + L.width, p0[1] + L.height)); dark = Image.new('RGBA', L.size, (8, 10, 5, 255)); dark.putalpha(Image.composite(sh, Image.new('L', L.size, 0), al.getchannel('A')))
+        img.alpha_composite(dark, (max(0, p0[0]), max(0, p0[1]))) if min(p0) >= 0 else None
+        img.alpha_composite(L, (max(0, p0[0]), max(0, p0[1]))); hh.paste(dh, p0, L.getchannel('A'))
+    def stem(P, wd, c=(58, 44, 28)):
+        ImageDraw.Draw(img).line([tuple(p) for p in P], fill=c + (255,), width=wd, joint='curve'); ImageDraw.Draw(hh).line([tuple(p) for p in P], fill=60, width=wd)
+    # twee dichte klimopplukken, een sliert (hangend) en dorre bladeren
+    for q, (bx, by) in enumerate([(0, 0), (Q, 0)]):
+        B = (bx, by, bx + Q, by + Q); c = np.array([bx + Q / 2, by + Q / 2])
+        for _ in range(9):
+            a = r.random() * 6.3; P = [c.copy()]
+            for _ in range(9): a += r.normal(0, .35); P.append(P[-1] + 48 * np.array([np.cos(a), np.sin(a)]))
+            stem(P, 7)
+        n = 330 if q == 0 else 190
+        for t in range(n):
+            a = r.random() * 6.3; q2 = (r.random() ** .62) * Q * .46 * (1 + .12 * np.sin(a * 5 + q)); leaf(c[0] + np.cos(a) * q2, c[1] + np.sin(a) * q2, r.uniform(44, 88), r.normal(np.pi, .7), 'ivy', t / n, B)
+    B = (0, Q, Q, N)
+    for s_ in range(5):
+        P = [np.array([Q * (.14 + .18 * s_), Q + 8.])]
+        while P[-1][1] < Q + Q * (.55 + .4 * r.random()): P.append(P[-1] + [r.normal(0, 9), 32])
+        stem(P, 5)
+        for t, p in enumerate(P[1:]):
+            for sd in (-1, 1):
+                if r.random() < .82: leaf(p[0] + sd * 26, p[1] + 14, r.uniform(28, 52) * (1.1 - .5 * t / len(P)), r.normal(np.pi, .5) + sd * .7, 'ivy', r.random(), B)
+    for t in range(150): leaf(Q + r.random() * Q, Q + r.random() * Q, r.uniform(34, 66), r.random() * 6.3, 'dry', r.random(), (Q, Q, N, N))
+    # kleur van de bladeren doortrekken in de doorzichtige randen (geen donkere randjes)
+    A = np.asarray(img).astype(np.float32); al = A[..., 3:] / 255; bl = lambda z: np.asarray(Image.fromarray(z.astype('uint8')).filter(ImageFilter.GaussianBlur(14))).astype(np.float32)
+    fill = bl(A[..., :3] * al) / np.maximum(bl(np.repeat(al * 255, 3, -1)) / 255, .02); rgb = A[..., :3] * al + np.clip(fill, 0, 255) * (1 - al)
+    Image.fromarray(np.concatenate([rgb, A[..., 3:]], -1).astype('uint8')).resize((1024, 1024), Image.LANCZOS).save(f'{O}/flora_d.png')
+    h = np.asarray(hh.filter(ImageFilter.GaussianBlur(2.2)).resize((1024, 1024), Image.LANCZOS)).astype(np.float32) / 255; save('flora', 'n', normal(h, 5))
 
 # ---- gevels in de verte: baksteen met echte ramen (kozijn, gordijn, diepte) ----
 def facade(name, src, colour, cols, rows, meters, lit, seed, ww=.5, wh=.62, frame=(.75, .73, .68), balc=None, s=.35):

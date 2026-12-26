@@ -6,6 +6,7 @@ import { H } from './building.js';
 import { furnish } from './furniture.js';
 import { rng } from './shapes.js';
 import ART from './data/art.json';
+import { growInside } from './overgrowth.js';
 
 // Het appartement op de eerste verdieping links, precies naar de plattegrond.
 // Omrekening plattegrond -> wereld: x = -8.6 + X, z = 0.34 - D (X en D in meters vanaf
@@ -110,17 +111,17 @@ export function buildApartment(level, scene) {
   const cloth = (name, color, o = {}) => scan(name, { envMap: env, color, side: THREE.DoubleSide, surf: { dirt: 0.55, floor: -9 }, ...o });
   const M = {
     // schil
-    plaster: scan('plaster', { envMap: env, color: 0xf0ece2, surf: { ...wall, peel: -0.46, low: 0.3, dirt: 0.85, layer: layer('flaking'), layerScale: 0.9 } }),
-    plasterDirty: scan('plaster', { envMap: env, color: 0xd8d0c0, surf: { ...wall, peel: -0.2, low: 0.3, dirt: 1, layer: layer('ruined'), layerScale: 0.8 } }),
-    red: scan('plaster', { envMap: env, color: 0x9a3026, surf: { ...wall, peel: -0.44, low: 0.32, dirt: 0.7, layer: layer('ruined'), layerScale: 0.8 } }),
-    paintGrey: scan('plaster', { envMap: env, color: 0x8c8c88, roughness: 0.7, surf: { ...wall, peel: -0.42, low: 0.3, dirt: 0.8, layer: layer('flaking'), layerScale: 0.9 } }),
-    ceiling: scan('plaster', { envMap: env, color: 0xeae6dc, surf: { ...wall, peel: -0.34, dirt: 1.1, layer: layer('flaking'), layerScale: 0.8 } }),
+    plaster: scan('plaster', { envMap: env, color: 0xf0ece2, surf: { leak: true, ...wall, peel: -0.46, low: 0.3, dirt: 0.85, layer: layer('flaking'), layerScale: 0.9 } }),
+    plasterDirty: scan('plaster', { envMap: env, color: 0xd8d0c0, surf: { leak: true, ...wall, peel: -0.2, low: 0.3, dirt: 1, layer: layer('ruined'), layerScale: 0.8 } }),
+    red: scan('plaster', { envMap: env, color: 0x9a3026, surf: { leak: true, ...wall, peel: -0.44, low: 0.32, dirt: 0.7, layer: layer('ruined'), layerScale: 0.8 } }),
+    paintGrey: scan('plaster', { envMap: env, color: 0x8c8c88, roughness: 0.7, surf: { leak: true, ...wall, peel: -0.42, low: 0.3, dirt: 0.8, layer: layer('flaking'), layerScale: 0.9 } }),
+    ceiling: scan('plaster', { envMap: env, color: 0xeae6dc, surf: { leak: true, ...wall, peel: -0.34, dirt: 1.1, layer: layer('flaking'), layerScale: 0.8 } }),
     vault: scan('plaster', { envMap: env, color: 0xece8de, side: THREE.DoubleSide, surf: { ...wall, peel: -0.4, dirt: 0.8, layer: layer('flaking') } }),
     ceilingPlain: scan('plaster', { envMap: env, color: 0xdedad0 }),
-    floor: scan('laminate', { envMap: env, roughness: 0.8, surf: { peel: -0.6, dirt: 0.95, floor: -9, layer: layer('mud'), layerScale: 1.2, layerRough: 1 } }),
+    floor: scan('laminate', { envMap: env, roughness: 0.8, surf: { leak: true, mirror: true, dirt: 0.8, floor: -9, wood: [0.4, 1, 0.55] } }),
     woodFloor: scan('planks', { envMap: env, color: 0xb08868, surf: { dirt: 0.8, floor: -9 } }),
-    tileFloor: scan('concrete', { envMap: env, surf: { dirt: 1, floor: -9, wet: true } }),
-    kitchenFloor: scan('vinyl', { envMap: env, color: 0xd0d0d0, surf: { peel: -0.55, dirt: 0.9, floor: -9, layer: layer('mud'), layerScale: 1.2, layerRough: 1 } }),
+    tileFloor: scan('concrete', { envMap: env, surf: { moss: 0.5, dirt: 1, floor: -9, wet: true } }),
+    kitchenFloor: scan('vinyl', { envMap: env, color: 0xd0d0d0, surf: { leak: true, mirror: true, peel: -0.55, dirt: 0.9, floor: -9, layer: layer('mud'), layerScale: 1.2, layerRough: 1 } }),
     tileWhite: scan('tilewhite', { envMap: env, surf: { dirt: 0.75, floor: F + 0.9 } }),
     tileBeige: scan('tilebeige', { envMap: env, color: 0xf0e8da, surf: { ...wall, dirt: 0.8 } }),
     tileDark: scan('tiledark', { envMap: env, surf: { ...wall, dirt: 0.5 } }),
@@ -131,11 +132,11 @@ export function buildApartment(level, scene) {
     lath: scan('planks', { envMap: env }),
     rubble: scan('flaking', { envMap: env }),
     // hout
-    oak: scan('oak', { envMap: env, surf: { dirt: 0.6, floor: -9 } }), oakTrim: scan('oak', { envMap: env, color: 0xe8dcc8 }),
-    beech: scan('oak', { envMap: env, color: 0xffd9a0, roughness: 0.75, surf: { dirt: 0.6, floor: -9 } }),
-    darkwood: scan('darkwood', { envMap: env, color: 0xffe2d2, surf: { dirt: 0.4, floor: -9 } }), wornwood: scan('wornwood', { envMap: env, color: 0xffe6cc, surf: { dirt: 0.35, floor: -9 } }),
+    oak: scan('oak', { envMap: env, surf: { dirt: 0.6, floor: -9, wood: [0.7, 1, 0.3] } }), oakTrim: scan('oak', { envMap: env, color: 0xe8dcc8, surf: { dirt: 0.7, floor: -9, wood: [0.7, 1, 0.3] } }),
+    beech: scan('oak', { envMap: env, color: 0xffd9a0, roughness: 0.75, surf: { dirt: 0.6, floor: -9, wood: [0.6, 1, 0.35] } }),
+    darkwood: scan('darkwood', { envMap: env, color: 0xfff0e6, surf: { dirt: 0.4, floor: -9, wood: [0.55, 1, 0.6] } }), wornwood: scan('wornwood', { envMap: env, color: 0xfff0e0, surf: { dirt: 0.35, floor: -9, wood: [0.6, 0, 0.5] } }),
     planks: scan('planks', { envMap: env }), blackWood: scan('planks', { envMap: env, color: 0x4a4642 }),
-    whiteWood: paint(0xe8e6e0, { envMap: env, peel: -0.4 }), violin: scan('wornwood', { envMap: env, color: 0xffb468, roughness: 0.45 }), fretboard: scan('darkwood', { envMap: env, color: 0x6a5850 }),
+    whiteWood: paint(0xe8e6e0, { envMap: env, peel: -0.4 }), violin: scan('gelakt', { envMap: env, color: 0xe0a070, surf: { dirt: 0.2, floor: -9, wood: [0.4, 0, 0.8] } }), fretboard: scan('darkwood', { envMap: env, color: 0x6a5850 }),
     // stof en leer
     leather: cloth('leather', 0xc8a890, { roughness: 0.95 }), leatherDark: cloth('leather', 0x9a7460),
     linen: cloth('linen', 0xffffff), drape: cloth('linen', 0xefe2c6), sheet: cloth('linen', 0xe4dccc), mattress: cloth('linen', 0xd8ccb0, { surf: { dirt: 1, floor: -9 } }),
@@ -144,8 +145,8 @@ export function buildApartment(level, scene) {
     // metaal, glas, kunststof
     chrome: std({ color: 0xb4b4b0, roughness: 0.22, metalness: 1 }), steel: scan('concrete', { envMap: env, color: 0xe0e0e0, metalness: 0.9, roughness: 0.42, maps: 'd' }), brass: std({ color: 0xa07c3c, roughness: 0.38, metalness: 1 }), brassFrame: std({ color: 0x9a7a44, roughness: 0.5, metalness: 0.7 }),
     blackMetal: std({ color: 0x16161a, roughness: 0.55, metalness: 0.5 }), blackLacquer: std({ color: 0x0c0b0a, roughness: 0.28 }), blackPlastic: std({ color: 0x141415, roughness: 0.45 }), rubber: std({ color: 0x101010, roughness: 0.85 }), whitePlastic: std({ color: 0xd8d4c8, roughness: 0.4 }), ivoryPlastic: std({ color: 0xd0c09a, roughness: 0.35 }),
-    kitchenWhite: paint(0xe8e6de, { envMap: env, peel: -0.85, dirt: 0.7, roughness: 0.32, ...wall }), greyLacquer: paint(0xb4b8bc, { envMap: env, peel: -0.95, dirt: 0.6, roughness: 0.22, ...wall }), enamel: paint(0xeceae4, { envMap: env, peel: -0.9, dirt: 0.75, roughness: 0.2, floor: F }), ceramic: paint(0xeceadf, { envMap: env, peel: -9, dirt: 0.55, roughness: 0.12, floor: F }), radiator: paint(0xdedacc, { envMap: env, peel: -0.5, roughness: 0.4, floor: F }),
-    redLacquer: std({ color: 0x7a0e0c, roughness: 0.18 }), mirror: std({ color: 0x8a908e, roughness: 0.42, metalness: 1, envMapIntensity: 0.3 }),
+    kitchenWhite: paint(0xe8e6de, { envMap: env, peel: -0.85, dirt: 0.7, roughness: 0.32, ...wall }), greyLacquer: paint(0xb4b8bc, { smooth: true, envMap: env, peel: -0.95, dirt: 0.6, roughness: 0.22, ...wall }), enamel: paint(0xeceae4, { smooth: true, envMap: env, peel: -0.9, dirt: 0.75, roughness: 0.2, floor: F }), ceramic: paint(0xeceadf, { smooth: true, envMap: env, peel: -9, dirt: 0.55, roughness: 0.12, floor: F }), radiator: paint(0xdedacc, { envMap: env, peel: -0.5, roughness: 0.4, floor: F }),
+    redLacquer: std({ color: 0x7a0e0c, roughness: 0.18 }), mirror: std({ color: 0x9ea6a4, roughness: 0.06, metalness: 1, envMapIntensity: 2.6 }),
     marble: scan('marble', { envMap: env, color: 0xffeee4, roughness: 0.55, surf: { dirt: 0.5, floor: -9 } }), marbleWhite: scan('marble', { envMap: env, color: 0xffffff, roughness: 0.4, maps: 'a', }),
     screen: std({ color: 0x050506, roughness: 0.1 }), ovenGlass: std({ color: 0x060607, roughness: 0.12 }), soot: std({ color: 0x0a0908, roughness: 0.95 }), stoveGlass: std({ color: 0x0c0a08, roughness: 0.08, transparent: true, opacity: 0.5, side: THREE.DoubleSide }),
     glassFrost: scan('linen', { envMap: env, maps: 'n', map: null, color: 0xb0aea4, roughness: 0.35, normalScale: 2.5, transparent: true, opacity: 0.62, depthWrite: false }),
@@ -169,10 +170,10 @@ export function buildApartment(level, scene) {
   M.marbleWhite = std({ map: canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#d8d4cc'; g.fillRect(0, 0, w, h); const R = rng(4); for (let i = 0; i < 46; i++) { g.strokeStyle = `rgba(90,90,96,${0.05 + R() * 0.2})`; g.lineWidth = 0.5 + R() * 2; g.beginPath(); let x = R() * w, y = R() * h; g.moveTo(x, y); for (let k = 0; k < 9; k++) { x += (R() - 0.3) * 36; y += (R() - 0.4) * 30; g.lineTo(x, y); } g.stroke(); } }), roughness: 0.25 });
 
   // Drie bundels: de schil (altijd zichtbaar), de woonkamer (ook van buiten te zien) en de rest
-  const tiles = { plaster: 2.2, plasterDirty: 2.2, red: 2.2, paintGrey: 2.2, ceiling: 2.4, vault: 2.2, ceilingPlain: 1.5, floor: 1.35, woodFloor: 1.1, tileFloor: 1.8, kitchenFloor: 1.35, tileWhite: 1.2, tileBeige: 1.2, tileDark: 1.2, brick: 1.28, concrete: 2, rubble: 0.6, lath: 0.8,
-    oak: 0.8, oakTrim: 0.8, beech: 0.9, darkwood: 0.7, wornwood: 0.9, planks: 1.2, blackWood: 1.2, violin: 0.5, fretboard: 0.4, trim: 0.9, doorPaint: 0.9, whiteWood: 0.8, kitchenWhite: 1.2, greyLacquer: 1.2, enamel: 1.2, ceramic: 1.1, radiator: 0.8,
+  const tiles = { plaster: 2.2, plasterDirty: 2.2, red: 2.2, paintGrey: 2.2, ceiling: 2.4, vault: 2.2, ceilingPlain: 1.5, floor: 2.1, woodFloor: 1.1, tileFloor: 1.8, kitchenFloor: 1.35, tileWhite: 1.2, tileBeige: 1.2, tileDark: 1.2, brick: 1.28, concrete: 2, rubble: 0.6, lath: 0.8,
+    oak: 0.8, oakTrim: 0.8, beech: 0.9, darkwood: 0.7, wornwood: 0.9, planks: 1.2, blackWood: 1.2, violin: 0.5, fretboard: 0.4, trim: 0.9, doorPaint: 0.9, gelakt: 0.7, whiteWood: 0.8, kitchenWhite: 1.2, greyLacquer: 1.2, enamel: 1.2, ceramic: 1.1, radiator: 0.8,
     leather: 0.42, leatherDark: 0.42, linen: 0.35, drape: 0.4, sheet: 0.4, mattress: 0.5, blanket: 0.45, pillowBlue: 0.3, pillowRust: 0.3, teal: 0.3, pillowStripe: 0.3, plaidBlue: 0.34, plaid: 0.22, checkRed: 0.12, darkCloth: 0.35, fabricGrey: 0.35, blind: 0.35, towel: 0.4, shaggy: 0.35, fringe: 0.2, coir: 0.5, shade: 0.3, shadeLit: 0.3, marble: 0.7, marbleWhite: 0.6, soil: 0.5, potGrey: 0.6, steel: 0.9, glassFrost: 0.12 };
-  const grains = { floor: 'v', woodFloor: 'v', oak: 'v', oakTrim: 'v', beech: 'v', darkwood: 'u', wornwood: 'u', planks: 'v', blackWood: 'v', violin: 'u', fretboard: 'u', lath: 'v' };
+  const grains = { floor: 'v', woodFloor: 'v', oak: 'v', oakTrim: 'v', beech: 'v', darkwood: 'v', wornwood: 'u', planks: 'v', blackWood: 'v', violin: 'u', fretboard: 'v', lath: 'v', trim: 'v', doorPaint: 'v', whiteWood: 'v' };
   delete grains.floor; delete grains.woodFloor;
   const keepUV = new Set(['canvas', 'photo', 'web', 'patchwork', 'sunburst', 'perforated']);
   const noShadow = new Set(['web', 'hole', 'underLight', 'shadeLit', 'glassFrost', 'glassClear', 'showerGlass', 'jarGlass', 'slat', 'fringe', 'chrome', 'stem', 'rope', 'fretboard', 'soil', 'canvas', 'photo', 'matboard']);
@@ -332,6 +333,8 @@ export function buildApartment(level, scene) {
         }
         continue;
       }
+      // houten dorpel in de deuropening, met slijtplek in het midden
+      along([s0, s1], z0 - 0.012, z1 + 0.012, F - 0.01, F + 0.014, o.outside ? 'concrete' : 'oak');
       // architraaf aan beide kanten
       const fw = 0.07, fd = 0.016;
       for (const [w0, w1] of [[z1, z1 + fd], [z0 - fd, z0]]) {
@@ -428,7 +431,7 @@ export function buildApartment(level, scene) {
   // ================= Verval: papieren, vlekken =================
   {
     const R2 = rng(7);
-    const spots = [[-6.4, -2.8, 1.4], [-2.6, -5.35, 0.9], [-6.6, -7.4, 1.2], [-3.2, -1.6, 0.7], [-4.4, -3.6, 0.3]];
+    const spots = [[-6.4, -2.8, 1.4], [-2.6, -5.35, 0.9], [-6.6, -7.4, 1.2], [-3.9, -1.6, 0.35], [-4.4, -3.6, 0.3]];
     for (let i = 0; i < 30; i++) {
       const g = new THREE.PlaneGeometry(0.21, 0.29);
       g.rotateX(-Math.PI / 2); g.rotateY(R2() * 6.28);
@@ -477,6 +480,8 @@ export function buildApartment(level, scene) {
     for (let i = 0; i < 14; i++) { const g = new THREE.CircleGeometry(0.03 + R3() * 0.05, 3); g.rotateX(-Math.PI / 2); g.rotateY(R3() * 6); g.translate(-2.6 + (R3() - 0.5) * 1.2, F + 0.005, -0.6 - R3() * 0.6); b.add('glassClear', g); }
   }
 
+  growInside({ F, C, rooms, b });
+
   const meshes = b.build(scene);
   for (const k of ['woon', 'rest']) { batches[k].build(rooms[k].group); }
 
@@ -523,6 +528,7 @@ export function buildApartment(level, scene) {
   };
 
   // alles wat binnen spiegelt gebruikt de spiegeling van de woonkamer
+  level.wallMirror = M.mirror;
   const materials = new Set([...Object.values(M)].filter((m) => m !== level.M.brick && m !== level.M.concrete && m !== level.M.frame));
   for (const { group } of Object.values(rooms)) group.traverse((o) => { if (o.isMesh) materials.add(o.material); });
   return { colliders, doors, meshes, M, update, materials, rooms: Object.values(rooms).map((r) => r.group) };

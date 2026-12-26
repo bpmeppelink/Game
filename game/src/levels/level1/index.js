@@ -2,12 +2,14 @@ import * as THREE from 'three';
 import { Batch } from '../../engine/batch.js';
 import { worldUV } from '../../engine/textures.js';
 import { initAssets, loadTextures, loadProps, scan, paint, layer, tex, PropSet } from '../../engine/assets.js';
+import { moulding } from '../../engine/door.js';
 import { loadGI, applyGI, giUniforms, giLuminance, giRaycast } from '../../engine/gi.js';
 import { showMessage, hideMessage, vibrate } from '../../engine/ui.js';
 import { H, buildBlock, buildRoof } from './building.js';
 import { bikeGeometry, lanternGeometry } from './props.js';
-import { buildApartment } from './apartment.js';
+import { buildApartment, ROOMS } from './apartment.js';
 import { buildSurroundings, buildStreetProps } from './surroundings.js';
+import { decayStreet, growStreet } from './overgrowth.js';
 import { Ending } from './ending.js';
 
 // Level 1 — de flat. Fase 1: de straat bij nacht.
@@ -52,7 +54,7 @@ function skyMaterial() {
 const MATS = ['brick', 'plinth', 'concrete', 'klinker', 'asphalt', 'grass', 'roof', 'bark', 'plaster', 'flaking', 'ruined', 'laminate', 'oak', 'darkwood', 'wornwood', 'peel', 'marble',
   'leather', 'linen', 'corduroy', 'carpet', 'terry', 'steelrust', 'greensteel', 'granito', 'planks', 'mud', 'stoep', 'tilewhite', 'tilebeige', 'tiledark', 'vinyl', 'checker'];
 const FACS = ['facTower', 'facDark', 'facRow', 'facOld', 'facNew', 'facRust', 'facRed', 'fac60', 'facBack'];
-const TEXTURES = [...MATS.flatMap((m) => [m + '_d', m + '_n', m + '_a']), ...FACS.flatMap((m) => [m + '_d', m + '_e', m + '_a']), 'noise_x', 'water_n', 'sky', 'art_d'];
+const TEXTURES = [...MATS.flatMap((m) => [m + '_d', m + '_n', m + '_a']), ...FACS.flatMap((m) => [m + '_d', m + '_e', m + '_a']), 'noise_x', 'water_n', 'sky', 'art_d', 'flora_d', 'flora_n', 'verf_d', 'verf_n', 'gelakt_d', 'gelakt_n', 'gelakt_a'];
 
 function curtainTexture() {
   // vitrage: lichte stof met verticale plooien en wat vlekken, gezien door donker glas
@@ -122,7 +124,7 @@ function portiekDoor(W, Hh, wood, glass, brass) {
   const part = (z0, y0, z1, y1, th, mat, x = 0) => {
     const geo = new THREE.BoxGeometry(th, y1 - y0, z1 - z0);
     geo.translate(x, (y0 + y1) / 2, (z0 + z1) / 2);
-    worldUV(geo, 0.9);
+    worldUV(geo, 0.62, 'u');
     const m = new THREE.Mesh(geo, mat);
     m.castShadow = m.receiveShadow = true;
     door.add(m);
@@ -139,8 +141,12 @@ function portiekDoor(W, Hh, wood, glass, brass) {
   part(gz1, gy0, W - st, gy1, T, wood);
   part(gz0, gy0 - 0.04, gz1, gy0, T, wood);
   part(gz0 - 0.02, gy0 - 0.06, gz1 + 0.02, gy0 - 0.03, T + 0.02, wood);
-  part(gz0, gy1, gz1, gy1 + 0.02, T, wood);
+  part(st, gy1, W - st, Hh - 0.2, T, wood);
   part(gz0, gy0, gz1, gy1, 0.012, glass);
+  // lijstwerk rond het glas en de panelen
+  const rim = (z0, y0, z1, y1, xi, w) => { const g = moulding(z0, y0, z1, y1, T / 2 + 0.002, xi, w); worldUV(g, 0.62, 'u'); const m = new THREE.Mesh(g, wood); m.castShadow = m.receiveShadow = true; door.add(m); };
+  rim(gz0, gy0, gz1, gy1, 0.007, 0.018); rim(st, 0.32, W - st, 0.6, T * 0.3, 0.022); rim(st, 0.64, W - st, gy0 - 0.04, T * 0.3, 0.022);
+  for (const x of [-1, 1]) for (const y of [0.22, Hh - 0.22]) { part(0.006, y - 0.05, 0.03, y + 0.05, 0.003, brass, x * (T / 2 + 0.001)); }
   // messing knop, sleutelgat en brievenbus
   const knob = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), brass);
   knob.position.set(T / 2 + 0.03, 1.0, W - 0.08); door.add(knob);
@@ -232,11 +238,11 @@ export class Level1 {
     // materialen
     const std = (o) => new THREE.MeshStandardMaterial({ envMap: env, ...o });
     const M = {
-      brick: scan('brick', { envMap: env, normalScale: 1.3, surf: { dirt: 0.55, floor: H.F1 } }),
-      plinth: scan('plinth', { envMap: env, normalScale: 1.3, surf: { dirt: 0.6, floor: 0.12 } }),
-      concrete: scan('concrete', { envMap: env, surf: { dirt: 0.9, floor: 0 } }),
-      street: scan('klinker', { envMap: env, normalScale: 1.2, surf: { dirt: 0.35, wet: true } }),
-      sidewalk: scan('stoep', { envMap: env, surf: { dirt: 0.5, wet: true } }),
+      brick: scan('brick', { envMap: env, color: 0xc4ccc8, normalScale: 1.3, surf: { dirt: 0.75, floor: H.F1, moss: 0.2 } }),
+      plinth: scan('plinth', { envMap: env, normalScale: 1.3, surf: { dirt: 0.8, floor: 0.12, moss: 0.7 } }),
+      concrete: scan('concrete', { envMap: env, surf: { dirt: 1, floor: 0, moss: 0.6 } }),
+      street: scan('klinker', { envMap: env, color: 0xd4dcda, normalScale: 1.25, surf: { dirt: 0.3, wet: true, moss: 0.5, relief: [0.026, 1 / 1.6] } }),
+      sidewalk: scan('stoep', { envMap: env, surf: { dirt: 0.6, wet: true, moss: 0.55, relief: [0.014, 1 / 1.2] } }),
       roof: scan('roof', { envMap: env, side: THREE.DoubleSide }),
       frame: paint(0xf0eee8, { envMap: env, peel: -0.56 }),
       wood: scan('oak', { envMap: env, color: 0x8a5230, roughness: 0.6, surf: { dirt: 0.5, floor: 0 } }),
@@ -251,13 +257,14 @@ export class Level1 {
       granite: scan('granito', { envMap: env, color: 0xb0aeaa, roughness: 0.75, surf: { dirt: 0.8, floor: -2 } }),
     };
     M.water.normalScale.set(0.32, 0.32);
+    M.water.userData.mirror = true;
     this.M = M;
 
     const b = new Batch({ bevel: 0.008 });
     b.material('brick', M.brick, { tile: 1.28 });
     b.material('plinth', M.plinth, { tile: 1.3 });
     b.material('concrete', M.concrete, { tile: 2 });
-    b.material('street', M.street, { tile: 1.5, castShadow: false });
+    b.material('street', M.street, { tile: 1.6, castShadow: false });
     b.material('sidewalk', M.sidewalk, { tile: 1.2, castShadow: false });
     b.material('roof', M.roof, { keepUV: true, castShadow: false });
     b.material('frame', M.frame);
@@ -278,6 +285,7 @@ export class Level1 {
     // Straat, bomenstrook, weg, kanaal, ophaalbrug, woonboten, overkant
     const colliders = [];
     buildSurroundings(this, b, scene, colliders);
+    decayStreet(this, b, colliders);
 
     this.meshes = b.build(scene);
 
@@ -346,6 +354,7 @@ export class Level1 {
     this.streetProps = new THREE.Group();
     scene.add(this.streetProps);
     buildStreetProps(this, this.streetProps, colliders);
+    this.fire = growStreet(this, this.streetProps);
 
     // Maanlicht met scherpe schaduwen van bomen en kozijnen (de schaduw wordt één keer getekend)
     const moon = new THREE.DirectionalLight(0x9db2e0, 0.55);
@@ -440,16 +449,47 @@ export class Level1 {
     const shoot = (x, y, z, far) => { const p = new THREE.Vector3(x, y, z); const t = this.pmrem.fromScene(scene, 0, 0.12, far, { size: 128, position: p }).texture; return [t, Math.max(0.004, giLuminance(p))]; };
     this.setZone(false, true);
     const [street, sl] = shoot(-2.5, 2.4, 9.5, 190);
-    const [room, rl] = shoot(-7.0, H.F1 + 1.55, -2.9, 40);
+    // van elke kamer een eigen opname; in update() krijgt alles binnen die van de kamer waar je staat
+    this.probes = [];
+    for (const [name, x, z] of [['woon', -6.6, -2.7], ['eet', -6.7, -6.4], ['keuken', -4.25, -7.2], ['slaap1', -3.7, -1.5], ['slaap2', -2.2, -7.2], ['bad', -2.35, -9.45], ['entree', -4.0, -5.35]]) {
+      const P = ROOMS[name], xs = P.map((q) => q[0]), zs = P.map((q) => q[1]), [t, l] = shoot(x, H.F1 + 1.5, z, 40);
+      this.probes.push({ name, t, l, pos: new THREE.Vector4(x, H.F1 + 1.5, z, 1), min: new THREE.Vector3(Math.min(...xs), H.F1, Math.min(...zs)), max: new THREE.Vector3(Math.max(...xs), H.F1 + (name === 'bad' ? 2.4 : 2.8), Math.max(...zs)) });
+    }
+    const { t: room, l: rl } = this.probes[0];
+    this.roomMats = []; this.roomBox = { pos: { value: this.probes[0].pos.clone() }, min: { value: this.probes[0].min.clone() }, max: { value: this.probes[0].max.clone() } };
     for (const m of mats) {
       if (!m.isMeshStandardMaterial || !m.envMap) continue;
       const i = inner.has(m);
       m.envMap = i ? room : street;
       (m.userData.envLum ||= { value: 1 }).value = i ? rl : sl;
+      if (i) { this.roomMats.push(m); m.userData.box = this.roomBox; m.needsUpdate = true; }
     }
     this.pmrem.dispose();
+    // wat er meedoet in de spiegelbeelden: buiten (laag 1) en in de woning (laag 2)
+    const inApt = (o) => { for (let q = o; q; q = q.parent) if (this.apt.rooms.includes(q)) return true; return false; };
+    scene.traverse((o) => {
+      if (o.isLight) { o.layers.enable(1); o.layers.enable(2); return; }
+      if (!(o.isMesh || o.isSprite || o.isPoints) || o.userData.noMirror) return;
+      const ms = Array.isArray(o.material) ? o.material : [o.material];
+      if (ms.some((m) => m.defines && 'GI_MIRROR' in m.defines)) return;
+      const room = inApt(o), flat = ms.some((m) => inner.has(m));
+      if (!room) o.layers.enable(1);
+      if (room || flat || o === this.sky) o.layers.enable(2);
+    });
     player.flashlight.intensity = flash;
     this.setZone(false);
+  }
+
+  // Spiegelingen van de kamer waar je in staat (buiten: de woonkamer, die zie je door het raam)
+  _probe(p) {
+    let best = this.probes[0];
+    if (this._zone === 'in') for (const q of this.probes) if (p.x > q.min.x && p.x < q.max.x && p.z > q.min.z && p.z < q.max.z) best = q;
+    if (this._zone === 'in' && best === this.probes[0] && p.z < -4.5) best = this.probes[6];
+    if (best === this._probeNow) return;
+    this._probeNow = best;
+    for (const m of this.roomMats) { m.envMap = best.t; m.userData.envLum.value = best.l; }
+    this.wallMirror.envMapIntensity = Math.min(9, Math.max(1.2, 0.05 / best.l)); // de zaklamp licht ook de kamer in de spiegel op
+    this.roomBox.pos.value.copy(best.pos); this.roomBox.min.value.copy(best.min); this.roomBox.max.value.copy(best.max);
   }
 
   // Alleen tekenen wat je vanaf deze plek kunt zien
@@ -459,6 +499,9 @@ export class Level1 {
     this._zone = key;
     for (const g of this.apt.rooms) g.visible = all || inside || g.userData.street;
     this.streetProps.visible = all || !inside;
+    // spiegelvlak: de natte straat, of de vloer van de woning
+    const mir = this.engine.renderer.mirror;
+    if (all) mir.set(false); else if (inside) mir.set(true, H.F1, 2, 2.6); else mir.set(true, 0, 1, 14);
     for (const m of this.outdoorCasters) m.castShadow = all || !inside;
   }
 
@@ -532,7 +575,7 @@ export class Level1 {
     const pivot = new THREE.Group();
     pivot.position.set(-0.84, F1, doorZ0 + 0.01);
     // gelakte houten deur met smalle matglasstrook, zoals op de overloop in het echt
-    const woodMat = scan('oak', { maps: 'dn', color: 0xd8803c, roughness: 0.34, normalScale: 0.35, envMap: this.env, surf: { dirt: 0.45, floor: F1 } });
+    const woodMat = scan('gelakt', { color: 0xfff4e4, normalScale: 0.6, envMap: this.env, surf: { dirt: 0.55, floor: F1, wood: [0.55, 0, 0.75] } });
     const brass = new THREE.MeshStandardMaterial({ color: 0xc8a050, metalness: 1, roughness: 0.3, envMap: this.env });
     const frosted = new THREE.MeshStandardMaterial({ color: 0xb8b4a8, roughness: 0.35, transparent: true, opacity: 0.7, envMap: this.env, envMapIntensity: 1.2 });
     const door = portiekDoor(W, doorH, woodMat, frosted, brass);
@@ -738,10 +781,19 @@ export class Level1 {
     this._hit = this._hit === undefined ? hit : this._hit + (hit - this._hit) * Math.min(1, dt * 5);
     const expo = Math.min(this.state === 'inside' ? 1 : 2, Math.max(0.03, (this._hit / 3.4) ** 1.5));
     this.setZone(player.pos.x < -0.75 && player.pos.z < 0.6 && this.state === 'inside');
+    this._probe(player.pos);
     player.flashlight.intensity = player.flashBase * k * expo * (this.ending && ['reveal', 'laugh', 'blink'].includes(this.ending.phase) ? 0.25 : 1);
     if (this.bounce) {
       this.bounce.position.copy(cam.position).addScaledVector(dir, Math.max(0.1, this._hit * 0.65));
       this.bounce.intensity = player.flashlight.intensity * 0.036 * (this._hit < 9 ? 1 : 0);
+      this.bounce.distance = 7;
+      // op straat is dezelfde lamp het vuur in de ton (een lamp minder om door te rekenen)
+      const fd = this._zone === 'out' ? Math.hypot(cam.position.x - this.fire.pos.x, cam.position.z - this.fire.pos.z) : 99;
+      if (fd < 40 && cam.position.z > -0.5) {
+        const t = this.time, fl = 0.8 + 0.12 * Math.sin(t * 11.3) + 0.1 * Math.sin(t * 17.9 + 1.3) + 0.08 * Math.sin(t * 29.1);
+        this.bounce.position.set(this.fire.pos.x + Math.sin(t * 9) * 0.04, this.fire.pos.y + Math.sin(t * 13) * 0.05, this.fire.pos.z + Math.cos(t * 7) * 0.04);
+        this.bounce.color.setRGB(1, 0.42, 0.11); this.bounce.intensity = 17 * fl; this.bounce.distance = 13;
+      } else this.bounce.color.setRGB(1, 0.75, 0.48);
     }
     if (this.engine.audio) this.engine.audio.setIndoor(indoor);
     if (this._battEl) {

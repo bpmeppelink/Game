@@ -26,7 +26,7 @@ const P = {
   buiten: {
     covered_car: { t: 9000, x: 1024 }, utility_box_02: { t: 3000, x: 512 }, metal_trash_can: { t: 4500, x: 512, n: /rust/ }, water_manhole_cover: { t: 1500, x: 512 }, old_tyre: { t: 1200, x: 256 },
     weed_plant_02: { t: 5000, x: 512 }, nettle_plant: { t: 9000, x: 512 }, shrub_04: { t: 12000, x: 512 }, concrete_road_barrier_02: { t: 2500, x: 512 }, outdoor_table_chair_set_01: { t: 7000, x: 512, ramp: darkOak, rampMat: /./ },
-    plastic_crate_02: { t: 3000, x: 256 }, fern_02: { t: 5000, x: 512 },
+    plastic_crate_02: { t: 3000, x: 256 }, fern_02: { t: 5000, x: 512 }, dead_tree_trunk_02: { t: 3000, x: 512 },
   },
 };
 await MeshoptSimplifier.ready; await MeshoptEncoder.ready; await MeshoptDecoder.ready;
