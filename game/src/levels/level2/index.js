@@ -4,7 +4,7 @@ import { PPM, canvas, rng } from './pix.js';
 import { Floor } from './world.js';
 import { buildGarden, makeHouseExterior, HX, HY, HW, HD, WORLD_W, WORLD_H, KITCHEN_DOOR, LIVING_DOOR, KITCHEN_WIN, LIVING_WIN, SPOTS, BEDS } from './garden.js';
 import { buildGround, buildAttic, IN, GROUND, LOFT } from './house.js';
-import { charSheet, drawLegs, stepLength, butterflyFrames, birdFrames, toolIcon, dryingRack } from './sprites.js';
+import { charSheet, walkCycle, WALK_FRAMES, butterflyFrames, birdFrames, toolIcon, dryingRack } from './sprites.js';
 import { Sound } from './sound.js';
 import { Farm, CROPS, CROP_KEYS, produceIcon } from './farm.js';
 import { Chickens, RUN, COOP, FEEDER } from './chickens.js';
@@ -56,7 +56,7 @@ export class Level2 {
     this.toolImgs = {}; for (const k of ['hoe', 'can', 'seeds', 'vacuum', 'sponge', 'hand']) this.toolImgs[k] = toolIcon(k);
     this.prodImgs = {}; for (const k of CROP_KEYS) this.prodImgs[k] = produceIcon(k);
     this.rackImgs = [dryingRack(false), dryingRack(true)];
-    this.player = { x: SPOTS.start[0] * PPM, y: SPOTS.start[1] * PPM, dir: 'down', u: 0.25, amp: 0, wx: 0, wy: 1, moving: false, carry: null };
+    this.player = { x: SPOTS.start[0] * PPM, y: SPOTS.start[1] * PPM, dir: 'down', u: 0.25, wx: 0, moving: false, carry: null };
     this.cam = { x: 0, y: 0 };
     const bf = butterflyFrames(), bf2 = butterflyFrames('#f8d860', '#8a5a20');
     this.critters = [];
@@ -424,10 +424,10 @@ export class Level2 {
         if (bx && by) { if (p.dir !== hor && p.dir !== ver) p.dir = hor; } else if (bx) p.dir = hor; else if (by) p.dir = ver;
         if (moved > 0.01) {
           p.moving = true;
-          if (!p.walking) p.u = 0.25;            // begin met de voeten naast elkaar
-          p.wx = vx / moved; p.wy = vy / moved;
+          if (!p.walking) p.u = 0.8;             // begin met een been dat naar voren komt
+          p.wx = vx / moved;
           const half = Math.floor(p.u * 2);
-          p.u += moved / (2 * stepLength(p.wx, p.wy));
+          p.u += moved / walkCycle(p.wx);
           if (Math.floor(p.u * 2) !== half) this.sound.step(STEP_MAT[this.floor.matAt(p.x, p.y)] || 'stone'); // geluid zodra een voet neerkomt
         }
       } else this._d8 = null;
@@ -443,7 +443,7 @@ export class Level2 {
       }
     } else if (this.sound) this.sound.vacuum(false);
 
-    p.walking = p.moving; p.amp = p.moving ? 1 : Math.max(0, p.amp - dt * 9);   // bij stilstaan sluiten de voeten snel aan
+    p.walking = p.moving;
     const inHouse = this.floorIdx !== TUIN;
     const room = this.floor.rooms[this.floor.roomAt(p.x, p.y)];
     const rname = inHouse && room ? room.name : (this.phase === 'play' ? 'Tuin' : '');
@@ -561,16 +561,13 @@ export class Level2 {
 
     const actors = [];
     const ph = this.phase;
-    let img, walk = null, ox = 9, oy = 31;
+    let img, ox = 9, oy = 31;
     if (ph === 'white' || ph === 'waking') { img = this.sheet.lie; ox = 16; oy = 14; }
     else if (ph === 'awake') { img = this.sheet.lieOpen; ox = 16; oy = 14; }
     else if (ph === 'getup') { const up = this.phaseT >= 0.3; img = up ? this.sheet.downIdle : this.sheet.lieOpen; ox = up ? 9 : 16; oy = up ? 31 : 14 + Math.round(this.phaseT * 20); }
     else if (this.busy > 0) img = this.sheet[p.dir + 'Use'];
-    else if (p.amp > 0.05) {
-      const c2 = Math.cos(p.u * 2 * Math.PI);      // 1 en -1: voeten het verst uit elkaar; 0: voeten langs elkaar
-      walk = { bob: Math.abs(c2) < 0.6 && p.moving ? 1 : 0 };
-      img = this.sheet[p.dir][walk.bob][3 + Math.round(c2 * -3 * p.amp)];
-    } else img = this.sheet[p.dir + 'Idle'];
+    else if (p.moving) img = this.sheet[p.dir][Math.floor((p.u - Math.floor(p.u)) * WALK_FRAMES)];
+    else img = this.sheet[p.dir + (this.t % 3.7 < 0.13 ? 'Blink' : 'Idle')];
     const toolImg = this.busy > 0 ? this.toolImgs[this.busyTool || 'hand'] : null;
     const vacOn = this.tool === 'vacuum' && ph === 'play' && this.floorIdx === HUIS;
     actors.push({ base: p.y, drawFn: (g) => {
@@ -584,7 +581,6 @@ export class Level2 {
       }
       if (vacOn && p.dir !== 'down') g.drawImage(this.toolImgs.vacuum, px + (p.dir === 'left' ? 9 : p.dir === 'right' ? -9 : 0), py + 17);
       if (toolImg && p.dir === 'up') g.drawImage(toolImg, px, py + 4);
-      if (walk) drawLegs(g, sx, sy, p, walk.bob);
       g.drawImage(img, px, py);
       if (toolImg && p.dir !== 'up') g.drawImage(toolImg, px + DIRV[p.dir][0] * 9, py + 11 + DIRV[p.dir][1] * 5 - (Math.floor(this.busy * 10) % 2));
       if (vacOn && p.dir === 'down') g.drawImage(this.toolImgs.vacuum, px, py + 22);
