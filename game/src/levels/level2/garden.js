@@ -65,7 +65,7 @@ export function buildGarden(f) {
 
   // --- erfgrenzen ---
   const block = (r) => f.block(r);
-  block([0, 0, 8.4, WORLD_H]); block([21.4, 0, WORLD_W, WORLD_H]); block([0, 0, WORLD_W, 10.6]); block([0, 0, HX, YB]); block([0, 45.2, WORLD_W, WORLD_H]); block([16.5, 41.3, 21.4, WORLD_H]);
+  block([0, 0, 8.4, WORLD_H]); block([21.4, 0, WORLD_W, WORLD_H]); block([0, 0, WORLD_W, 10.6]); block([0, 0, HX, YB]); block([HX, HY, HX + HW, YB]); block([0, 45.2, WORLD_W, WORLD_H]); block([16.5, 41.3, 21.4, WORLD_H]);
   // links: buurhuis met oranje dak, schutting met wingerd
   f.add(O.neighbourHouse(8.6, 13.5), 3.1, 22.9, { base: 21 });
   f.add(O.airco(), 6.6, 22.1, { base: 21.1 });

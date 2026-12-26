@@ -17,7 +17,8 @@ export function persian(wM, dM, base, dark, light, seed = 1) { // versleten Perz
         const u = Math.abs(x - w / 2 + 0.5), v = Math.abs(y - d / 2 + 0.5), q = u / (w / 2 - 6) + v / (d / 2 - 6);
         if (Math.abs(q - 0.55) < 0.06) c = D; else if (q < 0.5) c = (Math.floor(u) + Math.floor(v)) % 4 === 0 ? L : mix(D, B, 0.35); else if ((mx * 3 + my * 5) % 11 < 2) c = L; else if ((mx + my * 2) % 7 === 0) c = D;
       }
-      const h = hash(x, y, seed); if (h < 0.16) c = mix(c, L, 0.35); else if (h > 0.9) c = mix(c, D, 0.3);
+      if (e > 1) c = mix(c, B, 0.62);        // zacht patroon, zodat het poppetje en de meubels eruit springen
+      if (hash(x >> 1, y >> 1, seed) < 0.12) c = mix(c, L, 0.12);
       p.px(x, y, c);
     }
     for (let y = 0; y < d; y += 2) { p.px(0, y, '#e8dcc8'); p.px(w - 1, y, '#e8dcc8'); }

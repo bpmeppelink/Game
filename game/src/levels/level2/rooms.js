@@ -1,4 +1,4 @@
-// Hoge achterwanden per kamer. Ben je in een kamer, dan staat de noordmuur in volle hoogte overeind
+// De achterwand (noordmuur) van elke kamer staat in volle hoogte overeind,
 // met alles wat er op de foto's aan of tegen die muur zit.
 import { PPM, hash, hex, makeSprite, mix, rng, shade } from './pix.js';
 import { RAMP, brickAt, PAL, glass, leaves, wood } from './art.js';
@@ -46,75 +46,63 @@ export function books(p, x, y, w, h, seed) {
   const r = rng(seed); let i = 0;
   while (i < w) { const t = r() < 0.75 ? 1 : 2, c = BOOKS[Math.floor(r() * BOOKS.length)], hh = h - Math.floor(r() * 3); if (r() < 0.06) { i += 2; continue; } p.rect(x + i, y + h - hh, Math.min(t, w - i), hh, c); if (r() < 0.4) p.px(x + i, y + h - hh + 1, shade(c, 0.45)); i += t; }
 }
-function door(p, x, w, col, kind = 'panel') { // dichte/half open deur tegen de wand
-  p.rect(x - 2, 7, w + 4, 35, '#f6f2e8'); p.rect(x, 9, w, 33, col); p.rect(x, 9, w, 1, shade(col, 0.35)); p.rect(x + w - 1, 9, 1, 33, shade(col, -0.3));
-  if (kind === 'plank') for (let i = 4; i < w; i += 4) p.rect(x + i, 10, 1, 32, shade(col, -0.22));
-  else { p.rect(x + 2, 12, w - 4, 11, shade(col, -0.12)); p.rect(x + 3, 13, w - 5, 10, shade(col, 0.1)); p.rect(x + 2, 27, w - 4, 11, shade(col, -0.12)); p.rect(x + 3, 28, w - 5, 10, shade(col, 0.1)); }
-  p.rect(x + w - 3, 25, 1, 3, '#3a3a3a');
-}
 
-// ================= begane grond =================
+// tekening een stuk naar rechts schuiven
+function shift(p, dx, fn) { p.ctx.save(); p.ctx.translate(dx, 0); fn(p); p.ctx.restore(); }
+function bookcase(p, x0, x1, h, seed) { // witte vakkenkast tot het plafond, met kastjes eronder
+  p.rect(x0, 5, x1 - x0, h - 5, '#f4f0e6'); p.rect(x1 - 1, 5, 1, h - 5, '#c4bdac');
+  const n = Math.max(1, Math.round((x1 - x0) / 14)), cw = (x1 - x0) / n;
+  for (let c = 0; c < n; c++) {
+    const x = Math.round(x0 + c * cw) + 2, w = Math.round(cw) - 3;
+    for (let r = 0; r < 3; r++) { const y = 7 + r * 7; p.rect(x, y, w, 6, '#8a7c6c'); p.rect(x, y, w, 1, '#5c5048'); if ((c * 3 + r) % 5 !== 2) books(p, x, y + 1, w, 5, seed + c * 7 + r); else { p.rect(x + 2, y + 2, 4, 4, '#a8642c'); p.rect(x + 7, y + 3, 3, 3, '#d8c8a8'); } }
+    p.rect(x, 30, w, 9, '#d6d0c2'); p.rect(x + 1, 31, w - 1, 8, '#fbf8f0'); p.px(x + w - 2, 34, '#4a4a4a');
+  }
+}
+const painting = (p, x, y, w, h, bg, a, col) => frame(p, x, y, w, h, (X, Y, W, H) => { p.rect(X, Y, W, H, bg); p.rect(X, Y + (H >> 1), W, H - (H >> 1), a); }, col);
+
+// ================= begane grond (breedtes horen bij de kamers in house.js) =================
 export const WALLS = {
-  // boekenwand met balk en mintgroene deur (deur zit in de opening links)
-  woonkamer: () => backdrop(3.97, { holes: [[0.19, 1.03]] }, (p, w, h) => {
-    // mintgroene deur, open tegen de muur
-    p.rect(17, 9, 5, 33, '#5e9c8c'); p.rect(17, 9, 1, 33, '#8cc8b4'); p.rect(21, 9, 1, 33, '#34665c'); p.rect(18, 14, 4, 1, '#2c3a3a'); p.rect(18, 34, 4, 1, '#2c3a3a'); p.px(20, 26, '#1c2424');
-    const x0 = 23;
-    p.rect(x0, 5, w - x0, h - 5, '#f4f0e6'); p.rect(w - 1, 5, 1, h - 5, '#c4bdac');
-    const cols = [[x0 + 1, 7], [x0 + 13, 8], [x0 + 22, 8], [x0 + 31, 8]];
-    cols.forEach(([x, cw], c) => { for (let r = 0; r < 4; r++) { const y = 6 + r * 6; p.rect(x, y, cw, 5, '#8a7c6c'); p.rect(x, y, cw, 1, '#5c5048'); if ((c === 1 && r === 0) || (c === 3 && r === 2)) continue; books(p, x, y + 1, cw, 4, 11 + c * 7 + r); } });
-    p.rect(x0 + 15, 7, 4, 4, '#a8642c'); p.rect(x0 + 16, 6, 2, 2, '#e8b878'); // beeldje
-    p.rect(x0 + 34, 18, 3, 5, '#c06a3c'); p.rect(x0 + 34, 18, 3, 2, '#ecc090'); p.px(x0 + 35, 18, '#7a4a2c');
-    p.rect(x0 + 9, 4, 4, h - 4, '#5c3c2c'); p.rect(x0 + 9, 4, 1, h - 4, '#8c6448'); for (let y = 6; y < h; y += 5) p.px(x0 + 11, y, '#3a241c');
-    // witte kastjes eronder
-    p.rect(x0, 30, 9, 11, '#fbf8f0'); p.rect(x0 + 13, 30, w - x0 - 13, 11, '#fbf8f0'); p.rect(x0, 30, w - x0, 1, '#ffffff'); p.rect(x0, 40, w - x0, 1, '#b4ad9e');
-    for (const x of [x0 + 1, x0 + 14, x0 + 23, x0 + 32]) { p.rect(x, 32, 7, 7, '#d6d0c2'); p.rect(x + 1, 33, 6, 6, '#fbf8f0'); p.px(x + 5, 35, '#4a4a4a'); }
-    p.rect(x0 + 9, 30, 4, 12, '#5c3c2c'); p.rect(x0 + 9, 30, 1, 12, '#8c6448');
-    hangingPlant(9, 17, 5)(p, w - 10, 5);
+  // boekenwand; links de opening naar de gang met de mintgroene deur
+  woonkamer: (w, holes) => backdrop(w, { holes }, (p, W, h) => {
+    p.rect(22, 9, 6, 33, '#5e9c8c'); p.rect(22, 9, 1, 33, '#8cc8b4'); p.rect(27, 9, 1, 33, '#34665c'); p.rect(23, 15, 4, 8, '#4c8678'); p.rect(23, 27, 4, 10, '#4c8678'); p.px(25, 25, '#1c2424');
+    bookcase(p, 32, W - 1, h, 11); hangingPlant(9, 17, 5)(p, W - 12, 5);
   }),
-  keuken: () => backdrop(3.83, { wall: '#93706c' }, (p, w, h) => {
-    for (let y = 16; y < h; y++) for (let x = 0; x < 42; x++) p.px(x, y, (x % 4 === 3 || y % 4 === 3) ? '#cfcfca' : '#f2f1ea');
-    // plank met potjes
-    p.rect(1, 15, 13, 2, '#fbf8f0'); p.rect(1, 17, 13, 1, '#b4a89c');
-    ['#c89048', '#a84a3a', '#e0c878', '#7c9a4c', '#d8d4c8'].forEach((c, i) => { p.rect(2 + i * 2.4, 11, 2, 4, '#dfe6e4'); p.rect(2 + i * 2.4, 12, 2, 3, c); p.rect(2 + i * 2.4, 10, 2, 1, '#8a6a4a'); });
-    for (let i = 0; i < 5; i++) p.rect(2 + i * 2, 20, 1, 4, i % 2 ? '#8a9298' : '#3a3c40'); p.rect(1, 19, 11, 1, '#34363a');
-    // witte schouw boven het fornuis
-    p.poly([[17, 6], [31, 6], [35, 19], [13, 19]], '#f4f1e8'); for (let x = 16; x < 34; x += 3) p.rect(x, 9, 1, 10, '#d4cfc2'); p.rect(12, 18, 25, 4, '#fdfbf4'); p.rect(12, 21, 25, 1, '#aaa292');
-    // balk + baksteen
-    for (let y = 4; y < h; y++) for (let x = 36; x < 40; x++) p.px(x, y, x < 38 ? brickAt(x, y, PAL.redBrick, '#c89c88') : hex(x === 38 ? '#7a5034' : '#553522'));
+  keuken: (w) => backdrop(w, { wall: '#a8827c' }, (p, W, h) => {
+    for (let y = 18; y < h; y++) for (let x = 0; x < 76; x++) p.px(x, y, (x % 4 === 3 || y % 4 === 3) ? '#cfcfca' : '#f2f1ea');
+    p.rect(2, 14, 13, 2, '#fbf8f0'); ['#c89048', '#a84a3a', '#e0c878', '#7c9a4c'].forEach((c, i) => { p.rect(3 + i * 3, 10, 2, 4, c); p.rect(3 + i * 3, 9, 2, 1, '#8a6a4a'); });
+    p.poly([[25, 5], [36, 5], [41, 18], [20, 18]], '#f4f1e8'); for (let x = 24; x < 40; x += 3) p.rect(x, 9, 1, 9, '#d4cfc2'); p.rect(19, 17, 24, 3, '#fdfbf4'); p.rect(19, 20, 24, 1, '#aaa292'); // schouw
+    p.rect(50, 13, 22, 2, '#fbf8f0'); for (const [x, c] of [[52, '#8cb0b8'], [57, '#e4dcc8'], [62, '#c86a4c'], [67, '#6c9a6c']]) p.rect(x, 9, 4, 4, c);
+    painting(p, 116, 9, 14, 13, '#e0c8a0', '#7c9c84', '#6c4c34');
   }),
-  bad: () => backdrop(2.27, { wall: '#dcd8d2' }, (p, w) => {
-    p.rect(0, 5, 15, 36, '#83888a'); for (let i = 0; i < 26; i++) p.px((i * 7) % 15, 5 + (i * 11) % 35, '#a4a8a8'); p.rect(0, 18, 15, 1, '#686e70'); p.rect(0, 31, 15, 1, '#686e70');
-    p.rect(6, 7, 1, 8, '#c4844c'); p.rect(4, 7, 6, 1, '#c4844c'); p.rect(4, 8, 6, 1, '#8c5a34'); p.rect(6, 24, 3, 3, '#c4844c');
-    for (const x of [19, 25]) p.rect(x, 8, 1, 21, '#26262a'); for (let y = 10; y < 28; y += 4) p.rect(19, y, 7, 1, '#26262a'); p.rect(20, 15, 5, 6, '#c8a08c'); p.rect(20, 21, 5, 4, '#7c5c5c'); p.rect(20, 17, 5, 1, '#e4c4b0');
-    hangingPlant(9, 16, 8)(p, w - 10, 5);
+  bad: (w) => backdrop(w, { wall: '#dcd8d2' }, (p, W) => {
+    p.rect(0, 5, 24, 36, '#83888a'); for (let i = 0; i < 40; i++) p.px((i * 7) % 24, 5 + (i * 11) % 35, '#a4a8a8'); p.rect(0, 17, 24, 1, '#686e70'); p.rect(0, 29, 24, 1, '#686e70');
+    p.rect(11, 7, 1, 9, '#c4844c'); p.rect(8, 7, 7, 1, '#c4844c'); p.rect(8, 8, 7, 1, '#8c5a34'); p.rect(11, 23, 3, 3, '#c4844c');
+    shift(p, 14, () => { for (const x of [19, 25]) p.rect(x, 8, 1, 21, '#26262a'); for (let y = 10; y < 28; y += 4) p.rect(19, y, 7, 1, '#26262a'); p.rect(20, 15, 5, 6, '#c8a08c'); p.rect(20, 21, 5, 4, '#7c5c5c'); });
+    hangingPlant(9, 16, 8)(p, W - 11, 5);
   }),
-  wc: () => backdrop(1.01, { wall: '#858585', lower: 'tile' }, (p) => { p.rect(1, 16, 14, 2, '#c08c54'); p.rect(1, 18, 14, 1, '#7a5432'); p.rect(2, 12, 3, 4, '#efe6d0'); p.rect(6, 9, 5, 7, '#d8b078'); p.rect(7, 10, 3, 5, '#e8908c'); p.px(8, 11, '#6ca04c'); p.rect(12, 13, 2, 3, '#e8d8c0'); p.px(12, 12, '#5a9a44'); p.px(13, 12, '#e8a03c'); p.rect(2, 26, 3, 4, '#c89868'); p.rect(1, 25, 4, 1, '#222'); }),
-  bijkeuken: () => backdrop(1.68, { wall: '#e8e6e0', lower: 'tile' }, (p) => { sashWindow(p, 9, 9, 10, 12, { blinds: false }); p.rect(1, 6, 6, 9, '#f6f4ee'); p.rect(1, 6, 6, 1, '#ffffff'); p.rect(1, 14, 6, 1, '#b8b4aa'); p.rect(22, 10, 1, 28, '#c04a3c'); p.rect(24, 9, 1, 29, '#3c7aa8'); p.rect(21, 36, 3, 4, '#d8b84c'); }),
-  gangNoord: () => backdrop(0.99, { lower: 'wains' }, (p) => { // voordeur van binnen
-    p.rect(1, 6, 14, 36, '#f6f2e8'); p.rect(2, 8, 12, 33, '#e9e5da'); p.rect(3, 10, 10, 13, '#8fc0cc'); p.rect(3, 17, 10, 6, '#7fae6c'); p.rect(6, 10, 1, 13, '#f6f2e8'); p.rect(9, 10, 1, 13, '#f6f2e8'); p.rect(3, 16, 10, 1, '#f6f2e8'); p.rect(5, 27, 6, 2, '#4a4e52'); p.rect(12, 26, 1, 3, '#b8b8b0'); p.rect(3, 31, 10, 8, '#d4cfc2'); p.rect(4, 32, 9, 7, '#f0ece2');
+  wc: (w) => backdrop(w, { wall: '#8c8c8c', lower: 'tile' }, (p) => { shift(p, 1, () => { p.rect(1, 16, 14, 2, '#c08c54'); p.rect(1, 18, 14, 1, '#7a5432'); p.rect(2, 12, 3, 4, '#efe6d0'); p.rect(12, 13, 2, 3, '#e8d8c0'); p.px(12, 12, '#5a9a44'); }); painting(p, 20, 9, 9, 9, '#d8b078', '#e8908c', '#4c3c30'); }),
+  bijkeuken: (w) => backdrop(w, { wall: '#e8e6e0', lower: 'tile' }, (p) => { sashWindow(p, 24, 8, 13, 13, { blinds: false }); p.rect(2, 7, 16, 9, '#f6f4ee'); p.rect(2, 7, 16, 1, '#ffffff'); p.rect(10, 8, 1, 7, '#c4c0b4'); p.rect(2, 15, 16, 1, '#b8b4aa'); p.rect(46, 9, 1, 28, '#c04a3c'); p.rect(50, 9, 1, 28, '#3c7aa8'); p.rect(44, 35, 4, 5, '#d8b84c'); }),
+  gangNoord: (w) => backdrop(w, { lower: 'wains' }, (p) => { // voordeur van binnen
+    shift(p, 16, () => { p.rect(0, 5, 16, 37, '#ffffff'); p.rect(1, 6, 14, 36, '#2f6a58'); p.rect(3, 9, 10, 13, '#8fc0cc'); p.rect(3, 16, 10, 6, '#7fae6c'); p.rect(6, 9, 1, 13, '#2f6a58'); p.rect(9, 9, 1, 13, '#2f6a58'); p.rect(5, 26, 6, 2, '#d8c070'); p.rect(12, 25, 1, 3, '#e8d890'); p.rect(3, 31, 10, 8, '#245244'); p.rect(4, 32, 9, 7, '#387a66'); });
+    painting(p, 3, 9, 9, 10, '#e4d4b0', '#b86850', '#26262a'); painting(p, 36, 9, 9, 10, '#a8c4c8', '#5c8468', '#26262a');
   }),
-  gang: () => backdrop(2.41, { lower: 'wains' }, (p) => { frame(p, 8, 9, 11, 10, (x, y, w, h) => { for (let i = 0; i < w; i += 2) for (let j = 0; j < h; j += 2) p.rect(x + i, y + j, 1 + (i % 3 ? 1 : 0), 1, (i + j) % 4 ? '#c89a58' : '#8c6234'); }, '#b48a50'); p.rect(26, 10, 1, 8, '#2c2c30'); p.rect(25, 17, 3, 1, '#2c2c30'); }),
-  kamer: () => backdrop(2.75, { wall: '#d9d3c4' }, (p) => { frame(p, 6, 9, 12, 14, (x, y, w, h) => { p.rect(x, y, w, h, '#88a8a0'); p.rect(x, y + 6, w, h - 6, '#caa868'); }, '#6c4c34'); frame(p, 22, 10, 9, 9, (x, y, w, h) => p.rect(x, y, w, h, '#b86850')); hangingPlant(10, 18, 6)(p, 33, 5); }),
-  // groene wand uit de werkkamer
-  werkkamer: () => backdrop(2.75, { wall: '#98a86c' }, (p) => { sashWindow(p, 5, 9, 12, 20); frame(p, 23, 10, 13, 12, (x, y, w, h) => { p.rect(x, y, w, h, '#4e7070'); p.rect(x + 2, y + 2, w - 4, h - 4, '#7ca09a'); }, '#f8f4ea'); }),
+  gang: (w) => backdrop(w, { lower: 'wains' }, (p) => { painting(p, 22, 8, 13, 11, '#c89a58', '#8c6234', '#b48a50'); }),
+  hal: (w, holes) => backdrop(w, { lower: 'wains', holes }, (p) => { painting(p, 32, 8, 11, 11, '#e8d8b8', '#7c9ca8', '#26262a'); }),
+  kamer: (w) => backdrop(w, { wall: '#d9d3c4' }, (p, W) => { painting(p, 30, 9, 13, 13, '#88a8a0', '#caa868', '#6c4c34'); painting(p, 47, 10, 9, 9, '#c87860', '#a85840', '#26262a'); hangingPlant(10, 18, 6)(p, W - 13, 5); }),
+  werkkamer: (w) => backdrop(w, { wall: '#98a86c' }, (p) => { sashWindow(p, 8, 8, 13, 20); painting(p, 38, 9, 16, 12, '#7ca09a', '#4e7070', '#f8f4ea'); }),
   // saliegroene slaapkamer: twee ramen aan weerszijden van het bed
-  slaapkamer: () => backdrop(4.4, { wall: '#879c78' }, (p, w) => {
-    sashWindow(p, 14, 8, 11, 21); sashWindow(p, 44, 8, 11, 21); hangingPlant(8, 13, 3)(p, 3, 5);
-    p.rect(58, 33, 12, 7, '#f2eee2'); for (let x = 59; x < 70; x += 2) p.rect(x, 34, 1, 5, '#c8c2b2');
-    p.rect(0, 4, w, 2, '#f4f0e4');
-  }),
+  slaapkamer: (w) => backdrop(w, { wall: '#879c78' }, (p, W) => { sashWindow(p, 20, 8, 13, 20); sashWindow(p, 79, 8, 13, 20); hangingPlant(8, 13, 3)(p, 3, 5); p.rect(0, 4, W, 2, '#f4f0e4'); }),
 };
 
 // ================= zolder =================
 export const ATTIC = {
-  slaap: () => backdrop(4.14, { beams: true, holes: [[2.42, 3.28]] }, (p) => { // boogvenster + deur
+  slaap: (w, holes) => backdrop(w, { beams: true, holes }, (p) => shift(p, 14, () => { // boogvenster
     p.rect(15, 11, 16, 24, '#fbf8ee'); p.ellipse(23, 13, 8, 6, '#fbf8ee'); p.ellipse(23, 13, 6, 5, '#a9c8cc'); p.rect(17, 13, 13, 20, '#a9c8cc'); for (let i = 0; i < 12; i++) p.rect(17 + i, 32 - i, 2, 1, '#dcece8');
     for (const x of [21, 25]) p.rect(x, 8, 1, 25, '#fbf8ee'); for (const y of [14, 20, 26]) p.rect(17, y, 13, 1, '#fbf8ee'); p.rect(14, 34, 18, 1, '#a9a292');
-  }),
-  overloop: () => backdrop(2.82, { beams: true, holes: [[0.55, 1.41], [1.9, 2.76]] }, (p) => { p.rect(25, 13, 4, 8, '#2c2c30'); p.rect(26, 14, 2, 6, '#e8dcc0'); p.rect(26, 8, 1, 5, '#2c2c30'); }),
-  sport: () => backdrop(2.9, { beams: true }, (p) => { skylight(p, 14, 8); p.rect(34, 28, 6, 7, '#d8d2c4'); p.rect(35, 29, 5, 6, '#a49c8c'); p.rect(36, 32, 2, 3, '#c89a68'); }),
-  kind: () => backdrop(4.43, { wall: '#c9beae', beams: true }, (p) => { skylight(p, 27, 7); p.rect(6, 29, 17, 9, '#f2efe6'); for (let x = 7; x < 23; x += 2) p.rect(x, 30, 1, 7, '#c4beb0'); }),
+  })),
+  overloop: (w, holes) => backdrop(w, { beams: true, holes }, (p) => shift(p, 32, () => { p.rect(25, 13, 4, 8, '#2c2c30'); p.rect(26, 14, 2, 6, '#e8dcc0'); p.rect(26, 8, 1, 5, '#2c2c30'); })),
+  sport: (w) => backdrop(w, { beams: true }, (p) => { skylight(p, 46, 8); }),
+  kind: (w) => backdrop(w, { wall: '#c9beae', beams: true }, (p) => { skylight(p, 45, 7); }),
 };
 function skylight(p, x, y) { p.rect(x, y, 14, 18, '#c49058'); p.rect(x, y, 14, 1, '#e8bc84'); p.rect(x + 2, y + 2, 10, 14, '#a8d4ea'); p.rect(x + 2, y + 2, 10, 5, '#d4ecf6'); p.rect(x + 4, y + 9, 6, 2, '#f4fafc'); p.rect(x + 6, y + 8, 3, 1, '#f4fafc'); }
 export { leaves, RAMP, wood, mix };
