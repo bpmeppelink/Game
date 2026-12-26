@@ -107,6 +107,9 @@ Sound.prototype.sfx = function (kind) {
   else if (kind === 'bad') { tone(220, 160, 0.18, 'square', 0.05); }
   else if (kind === 'sleep') { [784, 659, 523, 392].forEach((f, i) => tone(f, f * 0.99, 0.35, 'triangle', 0.06, i * 0.3)); }
   else if (kind === 'type') tone(1250, 1100, 0.025, 'square', 0.012);   // tikje per paar letters in een tekstvenster
+  else if (kind === 'quest') { [523, 523, 523, 698, 880, 1046].forEach((f, i) => { tone(f, f, i > 2 ? 0.22 : 0.09, 'square', 0.045, [0, 0.1, 0.2, 0.3, 0.45, 0.6][i]); tone(f / 2, f / 2, 0.2, 'triangle', 0.06, [0, 0.1, 0.2, 0.3, 0.45, 0.6][i]); }); }
+  else if (kind === 'sizzle') { noise(1.4, 5200, 0.8, 0.22, 'highpass'); }
+  else if (kind === 'eat') { for (let i = 0; i < 3; i++) noise(0.07, 900, 1.5, 0.6, 'bandpass', i * 0.16); }
   else if (kind === 'wash') { noise(0.6, 400, 0.5, 0.4, 'lowpass'); }
 };
 Sound.prototype.vacuum = function (on) {

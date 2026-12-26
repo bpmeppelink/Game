@@ -2,7 +2,8 @@
 // donkerblauwe vensters met een gouden sierrand en tekst die letter voor letter verschijnt. Alles eigen tekenwerk.
 import '@fontsource/jersey-15/latin-400.css';
 import { toolIcon } from './sprites.js';
-import { produceIcon, CROPS } from './farm.js';
+import { ITEMS, RECIPES, itemIcon } from './items.js';
+import { levelTitle } from './quests.js';
 
 // gouden sierrand als 9-delig plaatje (vier keer vergroot, zodat de pixels scherp blijven)
 function goldFrame() {
@@ -63,19 +64,29 @@ const css = () => `
 #l2act .lbl { padding: 0 6px; font-size: clamp(15px, 4.7vh, 22px); white-space: nowrap; }
 #l2act.off .lbl { opacity: 0; }
 #l2tasksBtn { position: absolute; right: 2vw; top: 1.5vh; padding: 0 1.2vh; font-size: clamp(16px, 5.2vh, 25px); pointer-events: auto; }
-#l2tasks { position: absolute; right: 2vw; top: calc(1.5vh + 6vh + 32px); padding: 0.4vh 1.2vh; font-size: clamp(15px, 4.7vh, 22px); line-height: 1.4; display: none; pointer-events: auto; max-height: 58vh; overflow: auto; z-index: 2; }
-#l2tasks.show { display: block; }
-#l2tasks b { color: #f8d868; font-weight: 400; }
-#l2tasks .done { color: #8f98c8; text-decoration: line-through; }
-#l2tasks .bag { margin-top: 6px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-#l2tasks .bag span { display: inline-flex; align-items: center; gap: 2px; }
-#l2tasks .bag img { width: 18px; height: 18px; image-rendering: pixelated; }
-#l2tasks .reset { margin-top: 8px; font-size: 13px; background: none; border: 2px solid #8890b8; border-radius: 3px; padding: 2px 8px; }
+#l2tasks { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 99vw; height: 99vh; box-sizing: border-box; padding: 0.8vh 2vh; background-color: #101448 !important; font-size: clamp(15px, 4.9vh, 23px); line-height: 1.3; display: none; pointer-events: auto; z-index: 5; }
+#l2tasks.show { display: flex; gap: 2.4vw; }
+#l2tasks .col { flex: 1 1 0; min-width: 0; overflow-y: auto; touch-action: pan-y; } #l2tasks .col.q { flex-grow: 1.35; }
+#l2tasks b { color: #f8d868; font-weight: 400; display: block; margin-top: 0.6vh; }
+#l2tasks .done { color: #7fce7a; }
+#l2tasks small { font-size: 0.86em; color: #c0c8f0; display: block; line-height: 1.15; }
+#l2tasks .bag { display: flex; gap: 2px 10px; flex-wrap: wrap; align-items: center; }
+#l2tasks .bag span { display: inline-flex; align-items: center; gap: 3px; }
+#l2tasks .bag img { width: 24px; height: 24px; image-rendering: pixelated; }
+#l2tasks button { font-size: 0.9em; background: #2a3890; border: 2px solid #8890b8; border-radius: 3px; padding: 2px 8px; min-height: 34px; margin: 4px 4px 0 0; display: inline-flex; align-items: center; gap: 4px; text-shadow: inherit; }
+#l2tasks button img { width: 20px; height: 20px; image-rendering: pixelated; }
+#l2tasks .close { border-color: #f8d868; } #l2tasks .reset { opacity: 0.7; }
+#l2top .lv { margin-left: 8px; } #l2top .xp { width: 54px; height: 9px; background: #100c18; outline: 2px solid #f8f0d8; border-radius: 2px; margin-left: 2px; } #l2top .xp i { display: block; height: 100%; background: #48a8f0; border-top: 2px solid #b8e8ff; box-sizing: border-box; }
+#l2quest { max-width: 32vw; color: #ffe890; font-size: 0.92em; line-height: 1.05; }
+#l2bar { position: relative; height: 34px; margin: 1.5vh 0 0.6vh; background: #100c18; border: 2px solid #8890b8; }
+#l2bar i, #l2bar u { position: absolute; top: 0; bottom: 0; background: #48b848; } #l2bar u { background: #f8e060; }
+#l2bar s { position: absolute; top: -8px; bottom: -8px; width: 6px; margin-left: -3px; background: #ffffff; border: 2px solid #100c18; }
 #l2dlg { position: absolute; inset: 0; display: none; align-items: flex-end; justify-content: center; padding-bottom: 1.5vh; box-sizing: border-box; background: rgba(8, 6, 20, 0.35); pointer-events: auto; z-index: 4; }
 #l2dlg.show { display: flex; }
 #l2dlg .box { box-sizing: border-box; padding: 0.6vh 2.4vh 1.2vh; width: min(66vw, 720px); max-height: 94vh; overflow: auto; font-size: clamp(17px, 6vh, 29px); line-height: 1.25; text-align: left; white-space: pre-line; }
 #l2dlg .opts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 1.4vh; }
 #l2dlg .opts button { background: #2a3890; border: 2px solid #8890b8; border-radius: 3px; padding: 0.8vh 1.6vh; min-height: 40px; font-size: clamp(16px, 5.2vh, 25px); display: inline-flex; align-items: center; gap: 6px; text-shadow: inherit; }
+#l2dlg .opts button.wide { flex-basis: 100%; }
 #l2dlg .opts button:first-child { border-color: #f8d868; }
 #l2dlg .opts button:active { background: #c08828; }
 #l2dlg .opts button img { width: 20px; height: 20px; image-rendering: pixelated; }
@@ -92,7 +103,7 @@ export const TOOLS = [
 
 export class Hud {
   constructor(game) {
-    this.g = game;
+    this.g = game; this._queue = [];
     const st = document.createElement('style'); st.textContent = css(); document.head.appendChild(st);
     const ui = this.el = document.createElement('div');
     ui.id = 'l2ui';
@@ -100,10 +111,11 @@ export class Hud {
       <div id="l2top"><div id="l2tube"><div id="l2en"></div></div><div>
         <div class="row t"></div>
         <div class="row" id="l2hearts">${'<img alt="">'.repeat(5)}</div>
-        <div class="row"><img class="ic coin" alt=""><span class="coins"></span></div>
+        <div class="row"><img class="ic coin" alt=""><span class="coins"></span><span class="lv"></span><span class="xp"><i></i></span></div>
+        <div id="l2quest"></div>
       </div></div>
       <div id="l2room" class="panel"></div>
-      <button id="l2tasksBtn" class="panel">Klusjes</button>
+      <button id="l2tasksBtn" class="panel">Opdrachten</button>
       <div id="l2tasks" class="panel"></div>
       <div id="l2msg" class="panel"></div>
       <div id="l2hot"></div>
@@ -118,7 +130,7 @@ export class Hud {
     this.icons = {};
     for (const t of TOOLS) this.icons[t.id] = toolIcon(t.id).toDataURL();
     this.produce = {};
-    for (const k of Object.keys(CROPS)) this.produce[k] = produceIcon(k).toDataURL();
+    for (const k of Object.keys(ITEMS)) this.produce[k] = itemIcon(k).toDataURL();
     const hot = this.$('#l2hot');
     TOOLS.forEach((t) => {
       const b = document.createElement('button'); b.className = 'slot'; b.dataset.tool = t.id;
@@ -129,10 +141,10 @@ export class Hud {
     this.$('#l2msg').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (this.g.phase === 'awake') this.g._getUp(); else this.hideMsg(); }); // tik = wegklikken
     const act = this.$('#l2act .btn');
     act.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.g.action(); });
-    this.$('#l2tasksBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); this.$('#l2tasks').classList.toggle('show'); this.renderTasks(); });
+    this.$('#l2tasksBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.book(true); });
     for (const id of ['#l2tasks', '#l2dlg', '#l2hot', '#l2act']) this.$(id).addEventListener('pointerdown', (e) => e.stopPropagation());
     window.addEventListener('keydown', (e) => {
-      if (e.code === 'Space' || e.code === 'KeyE' || e.code === 'Enter') { e.preventDefault(); if (this._dlgOpen) return; this.g.action(); }
+      if (e.code === 'Space' || e.code === 'KeyE' || e.code === 'Enter') { e.preventDefault(); if (this._tap) { this._tap(); return; } if (this._dlgOpen) return; this.g.action(); }
       const n = parseInt(e.key, 10); if (n >= 1 && n <= TOOLS.length) this.g.selectTool(TOOLS[n - 1].id, true);
     });
     this.setPlaying(false);
@@ -140,7 +152,7 @@ export class Hud {
   mount() { document.body.appendChild(this.el); }
   setPlaying(on) {
     for (const s of ['#l2top', '#l2tasksBtn', '#l2hot', '#l2act']) this.$(s).style.visibility = on ? 'visible' : 'hidden';
-    if (!on) this.$('#l2tasks').classList.remove('show');
+    if (!on) this.book(false);
   }
   update() {
     const g = this.g, s = g.state;
@@ -149,6 +161,11 @@ export class Hud {
     const txt = `${days[(s.day - 1) % 7]} · dag ${s.day}  ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
     if (txt !== this._t) { this.$('#l2top .t').textContent = txt; this._t = txt; }
     this.$('#l2top .coins').textContent = s.coins;
+    this.$('#l2top .lv').textContent = `Niv. ${s.level}`; this.$('#l2top .xp i').style.width = `${Math.round(g.prog.xpPart() * 100)}%`;
+    const q = g.prog.quest, qt = q && g.phase === 'play' ? `► ${q.title}${q.n > 1 ? ` ${Math.min(s.quest.n, q.n)}/${q.n}` : ''}` : '';
+    if (qt !== this._q) { this._q = qt; this.$('#l2quest').textContent = qt; }
+    // berichten in de wachtrij komen pas als het venster vrij is
+    if (this._queue.length && !this._dlgOpen && g.busy <= 0 && !g._sleeping && !g._switching && !this.$('#l2msg').classList.contains('show')) this.msg(this._queue.shift(), 6);
     const en = this.$('#l2en'); en.style.height = `${Math.max(0, s.energy)}%`; en.classList.toggle('low', s.energy < 25);
     const hp = Math.ceil(s.happy / 10);        // geluk in halve hartjes
     if (hp !== this._hp) { this._hp = hp; [...this.$('#l2hearts').children].forEach((im, i) => { im.src = this.hearts[Math.max(0, Math.min(2, hp - i * 2))]; }); }
@@ -165,14 +182,45 @@ export class Hud {
     act.classList.toggle('off', !a);
     const lbl = a ? a.label : '';
     if (lbl !== this._lbl) { act.querySelector('.lbl').textContent = lbl; this._lbl = lbl; }
-    if (this.$('#l2tasks').classList.contains('show') && (this._tick = (this._tick || 0) + 1) % 30 === 0) this.renderTasks();
+  }
+  // opdrachtenboek: verhaal en briefjes links, klusjes in het midden, rugzak rechts; het spel staat zolang stil
+  book(on) {
+    this.$('#l2tasks').classList.toggle('show', on); this._dlgOpen = on; this.g.input.enabled = !on;
+    if (on) { this.hideMsg(); this.renderTasks(); }
   }
   renderTasks() {
-    const g = this.g, s = g.state;
-    const items = g.choreList().map((c) => `<div class="${c.done ? 'done' : ''}">${c.done ? '✔' : '☐'} ${c.label}</div>`).join('');
-    const bag = Object.keys(CROPS).filter((k) => s.bag[k]).map((k) => `<span><img src="${this.produce[k]}">${s.bag[k]}</span>`).join('');
-    this.$('#l2tasks').innerHTML = `<b>Vandaag</b>${items}<div class="bag">${bag ? '<b>Rugzak:</b> ' + bag : ''}</div><button class="reset">Opnieuw beginnen</button>`;
-    this.$('#l2tasks .reset').addEventListener('pointerdown', (e) => { e.stopPropagation(); this.dialog('Alles wissen en opnieuw beginnen?', [{ label: 'Ja, wissen', fn: () => g.resetSave() }, { label: 'Nee' }]); });
+    const g = this.g, s = g.state, pr = g.prog, q = pr.quest;
+    const line = (done, label) => `<div class="${done ? 'done' : ''}">${done ? '✔' : '☐'} ${label}</div>`;
+    const orders = s.orders.map((o) => `<div>${pr.ready(o) ? '★' : '☐'} ${o.title} (${pr.have(o)}/${o.n})<small>${o.who} · ${o.coins} munten${pr.ready(o) ? ' · breng naar het prikbord' : ''}</small></div>`).join('');
+    const items = Object.keys(ITEMS).filter((k) => s.bag[k]);
+    const bag = items.map((k) => `<span><img src="${this.produce[k]}">${ITEMS[k].name} ${s.bag[k]}</span>`).join('') + (s.wood ? `<span>Hout ${s.wood}</span>` : '');
+    const eat = items.filter((k) => RECIPES[k]).map((k) => `<button data-eat="${k}"><img src="${this.produce[k]}">${RECIPES[k].name} eten</button>`).join('');
+    this.$('#l2tasks').innerHTML = `
+      <div class="col q"><b>Opdracht</b>${q ? `<div>${q.title}${q.n > 1 ? ` (${Math.min(s.quest.n, q.n)}/${q.n})` : ''}<small>${q.text}</small></div>` : '<div>Je hebt alle opdrachten van het verhaal gedaan!</div>'}<b>Briefjes van de buurt</b>${orders || '<div>Morgen hangen er nieuwe briefjes.</div>'}</div>
+      <div class="col"><b>Klusjes van vandaag</b>${g.choreList().map((c) => line(c.done, c.label)).join('')}<small>Alles af? Dan krijg je 25 munten.</small></div>
+      <div class="col"><button class="close">Sluiten</button><b>Niveau ${s.level}: ${levelTitle(s.level)}</b><b>Rugzak</b><div class="bag">${bag || 'Leeg'}</div>${eat}<div><button class="reset">Opnieuw beginnen</button></div></div>`;
+    const on = (sel, fn) => this.$('#l2tasks').querySelectorAll(sel).forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); fn(b); }));
+    on('.close', () => this.book(false));
+    on('[data-eat]', (b) => { this.book(false); g._eat(b.dataset.eat); });
+    on('.reset', () => { this.book(false); this.dialog('Alles wissen en opnieuw beginnen?', [{ label: 'Ja, wissen', fn: () => g.resetSave() }, { label: 'Nee' }]); });
+  }
+  // bericht dat niet verloren mag gaan: wacht tot het vorige venster weg is
+  say(text) { this._queue.push(text); }
+  // kookspelletje: stop het streepje in het groen (1) of precies in het geel (2)
+  timing(q, cb) {
+    this.dialog(q, [{ label: 'Nu!', keep: true, fn: () => this._tap && this._tap() }]);
+    const bar = document.createElement('div'); bar.id = 'l2bar'; const mid = 30 + Math.random() * 40;
+    bar.innerHTML = `<i style="left:${mid - 14}%;width:28%"></i><u style="left:${mid - 4}%;width:8%"></u><s></s>`;
+    this.$('#l2dlg .opts').before(bar);
+    const t0 = performance.now(), mark = bar.querySelector('s'); let pos = 0, raf = 0;
+    const run = () => { const t = ((performance.now() - t0) / 1100) % 2; pos = (t < 1 ? t : 2 - t) * 100; mark.style.left = `${pos}%`; raf = requestAnimationFrame(run); };
+    run();
+    this._tap = () => {
+      if (performance.now() - t0 < 350) return;     // de tik waarmee je het gerecht koos telt niet mee
+      this._tap = null; cancelAnimationFrame(raf); const d = Math.abs(pos - mid);
+      setTimeout(() => { bar.remove(); this.closeDialog(); cb(d <= 4.5 ? 2 : d <= 14.5 ? 1 : 0); }, 450);
+    };
+    this.$('#l2dlg').onpointerdown = () => this._tap && this._tap();
   }
   // Korte aanwijzingen verschijnen klein boven de gereedschappen; de rest als groot tekstvenster onderin, letter voor letter.
   msg(text, sec = 0) {
@@ -202,12 +250,13 @@ export class Hud {
   fade(on) { this.$('#l2fade').style.opacity = on ? '1' : '0'; }
   dialog(q, opts) {
     this.hideMsg();
+    const old = this.$('#l2bar'); if (old) old.remove();
     const d = this.$('#l2dlg'); this.$('#l2dlg .q').textContent = q;
     const box = this.$('#l2dlg .opts'); box.innerHTML = '';
     for (const o of opts) {
       const b = document.createElement('button');
       b.innerHTML = (o.icon ? `<img src="${o.icon}">` : '') + o.label;
-      if (o.disabled) b.disabled = true;
+      if (o.disabled) b.disabled = true; if (o.wide) b.className = 'wide';
       b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (o.keep) { o.fn && o.fn(); return; } this.closeDialog(); o.fn && o.fn(); });
       box.appendChild(b);
     }

@@ -39,12 +39,13 @@ export function cabinet(wM, dM, h, top, front, { doors = 0, planks = false, draw
 }
 
 // ---------- woonkamer ----------
-export function stove() {
+export function stove(lit = true) {
   return makeSprite(19, 54, (p) => {
     for (let y = 22; y < 52; y++) for (let x = 0; x < 19; x++) { const c = ['#8d8f90', '#a3a4a2', '#77797c', '#b2b1ac'][Math.floor(hash(Math.floor(x / 5), Math.floor(y / 5), 4) * 4)]; p.px(x, y, (x % 5 === 4 || y % 5 === 4) ? '#63656a' : c); }
     p.rect(0, 49, 19, 5, '#26262a'); p.rect(0, 49, 19, 1, '#4c4c52');
     p.rect(8, 0, 3, 32, '#1a1a1e'); p.rect(8, 0, 1, 32, '#46464e');
     p.rect(3, 28, 13, 23, '#202024'); p.rect(3, 28, 13, 2, '#4a4a52'); p.rect(3, 28, 1, 23, '#3a3a42'); p.rect(5, 33, 9, 10, '#0e0e10');
+    if (!lit) { p.rect(6, 40, 7, 3, '#4a3426'); p.rect(6, 40, 7, 1, '#6a4c36'); p.rect(5, 45, 9, 1, '#46464e'); p.rect(4, 51, 2, 2, '#121214'); p.rect(13, 51, 2, 2, '#121214'); return; }
     p.rect(6, 39, 7, 4, '#d8541c'); p.rect(7, 37, 2, 4, '#f08a2c'); p.rect(9, 35, 2, 6, '#f8b840'); p.rect(8, 41, 3, 2, '#fff0a0'); p.rect(5, 45, 9, 1, '#46464e'); p.rect(4, 51, 2, 2, '#121214'); p.rect(13, 51, 2, 2, '#121214');
   });
 }

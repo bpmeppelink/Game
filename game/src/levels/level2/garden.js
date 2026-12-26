@@ -17,7 +17,7 @@ const YB = HY + HD;                          // voet van de achtergevel (23,08)
 
 // plekken waar je iets kunt doen (m), gebruikt door index.js
 export const SPOTS = {
-  start: [15.9, 30.6], barrel: [10.5, 24.2], crate: [17.9, 26.7], rack: [16.1, 26.7], shedDoor: [9.9, 42.2], seedStand: [9.9, 36.9], bins: [14.4, 42.5],
+  start: [15.9, 30.6], barrel: [10.5, 24.2], crate: [17.9, 26.7], rack: [16.1, 26.7], shedDoor: [9.9, 42.2], seedStand: [9.9, 36.9], bins: [14.4, 42.5], board: [14.6, 28.3], pear: [20.3, 27.1], wood: [12.95, 42.4],
   pergola: [15.8, 35.6, 21.4, 41.2], lawn: [14.2, 27.2, 18.2, 34.6],
 };
 export const BEDS = [[9, 27], [9, 30], [9, 33]];   // bakken van 2 x 2 tegels

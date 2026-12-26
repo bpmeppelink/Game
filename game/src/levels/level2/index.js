@@ -6,26 +6,27 @@ import { buildGarden, makeHouseExterior, HX, HY, HW, HD, WORLD_W, WORLD_H, KITCH
 import { buildGround, buildAttic, IN, GROUND, LOFT } from './house.js';
 import { charSheet, walkCycle, WALK_FRAMES, butterflyFrames, birdFrames, toolIcon, dryingRack } from './sprites.js';
 import { Sound } from './sound.js';
-import { Farm, CROPS, CROP_KEYS, produceIcon } from './farm.js';
+import { Farm, CROPS, CROP_KEYS } from './farm.js';
+import { ITEMS, RECIPES, DECOR, itemIcon, decorImg, boardSprite, weedSprite, amount } from './items.js';
+import { Progress } from './quests.js';
 import { Chickens, RUN, COOP, FEEDER } from './chickens.js';
 import { Hud } from './hud.js';
 
 const SPEED = 2 * PPM;           // px per seconde
 const MIN_PER_SEC = 10 / 7;        // 10 spelminuten per 7 seconden
 const SAVE_KEY = 'nieuwe-huis-save-v1';
-const MAX_WATER = 20;
 const TUIN = 0, ZOLDER = 1, HUIS = 2;  // verdiepingen
 const LAYOUT = 4;                  // indeling van tuin en huis; oudere opgeslagen spellen verhuizen mee
 const STEP_MAT = { grass: 'grass', gravel: 'gravel', oak: 'wood', oakPale: 'wood', pine: 'wood', other: 'wood', terracotta: 'tile', whiteTile: 'tile', greyTile: 'tile', soil: 'grass', border: 'grass', darkwood: 'wood', bathWood: 'wood' };
 const DIRV = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
-const EGG_PRICE = 10, MEAT_PRICE = 40;
 
 function newState() {
   return {
-    day: 1, time: 9 * 60, coins: 50, energy: 100, happy: 60, water: MAX_WATER,
+    day: 1, time: 9 * 60, coins: 50, energy: 100, happy: 60, water: 20,
     seeds: { wortel: 6, sla: 6, tomaat: 3, aardbei: 0, pompoen: 0 },
     bag: {}, crate: {}, farm: [], chickens: [true, true], fed: false, eggs: 0, petted: [false, false],
     chores: null, layout: LAYOUT,
+    xp: 0, level: 1, quest: { i: 0, n: 0 }, orders: [], today: {}, decor: {}, wood: 0, stove: false,
   };
 }
 
@@ -37,12 +38,17 @@ export class Level2 {
     this.tool = 'hand'; this.seedKind = 'wortel';
     this.busy = 0; this.particles = [];
     this.state = newState();
+    this.prog = new Progress(this);
   }
+  get maxWater() { return this.state.level >= 3 ? 40 : 20; }
 
   build() {
     const f0 = new Floor(WORLD_W, WORLD_H, { bg: [64, 120, 52] });
     buildGarden(f0);
     this.chickens = new Chickens(f0);
+    const [bx, by] = SPOTS.board; f0.add(boardSprite(), bx, by, { solid: [bx - 0.7, by - 0.3, bx + 0.7, by] });
+    this.decor = {};
+    for (const [k, d] of Object.entries(DECOR)) this.decor[k] = f0.add(decorImg(k), d.at[0], d.at[1], { base: d.base || d.at[1], alpha: 0 });
     f0.bake();
     const dark = { bg: [24, 18, 24] };
     const f1 = new Floor(LOFT.w, LOFT.h, dark), f2 = new Floor(GROUND.w, GROUND.h, dark);
@@ -54,7 +60,8 @@ export class Level2 {
     f2.drawUnder = (ctx, cx, cy) => this._drawDust(ctx, cx, cy);
     this.sheet = charSheet();
     this.toolImgs = {}; for (const k of ['hoe', 'can', 'seeds', 'vacuum', 'sponge', 'hand']) this.toolImgs[k] = toolIcon(k);
-    this.prodImgs = {}; for (const k of CROP_KEYS) this.prodImgs[k] = produceIcon(k);
+    this.prodImgs = {}; for (const k of Object.keys(ITEMS)) this.prodImgs[k] = itemIcon(k);
+    this.weedImg = weedSprite();
     this.rackImgs = [dryingRack(false), dryingRack(true)];
     this.player = { x: SPOTS.start[0] * PPM, y: SPOTS.start[1] * PPM, dir: 'down', u: 0.25, wx: 0, moving: false, carry: null };
     this.cam = { x: 0, y: 0 };
@@ -94,6 +101,7 @@ export class Level2 {
       this.phase = 'play'; this.hud.setPlaying(true);
       this._placeInBed();
       this.hud.msg(`Goedemorgen! Dag ${this.state.day}.`, 3);
+      if (this.prog.quest) this.hud.say(`${this.prog.quest.who}: ${this.prog.quest.text}`);
     } else {
       this.state = newState();
       this._newDayChores(true);
@@ -120,6 +128,8 @@ export class Level2 {
       this.state = Object.assign(newState(), s);
       this.farm.load(s.farm);
       if (s.layout !== LAYOUT) this._moveIn(s.layout);
+      if (this.state.chores && !this.state.chores.weeds) this.state.chores.weeds = this._makeWeeds(4, this.state.day);
+      if (!this.state.orders.length) this.prog.fillBoard(rng(this.state.day * 313 + 7));
       return true;
     } catch { return false; }
   }
@@ -147,6 +157,15 @@ export class Level2 {
     }
     return dust;
   }
+  _makeWeeds(n, day) { // onkruid op vrije plekken van het gazon en het pad
+    const r = rng(day * 577 + 9), f = this.floors[TUIN], out = [];
+    for (let tries = 0; out.length < n && tries < 200; tries++) {
+      const x = Math.round((11.6 + r() * 6.4) * PPM), y = Math.round((27.4 + r() * 7) * PPM);
+      if (!this._fits(f, x, y) || this.farm.get(Math.floor(x / PPM), Math.floor((y - 2) / PPM)) || out.some((q) => Math.hypot(q[0] - x, q[1] - y) < 26)) continue;
+      out.push([x, y]);
+    }
+    return out;
+  }
   _newDayChores(first = false) {
     const s = this.state, d = s.day, r = rng(d * 7919 + 3);
     const dust = this._makeDust(7, d);
@@ -155,12 +174,13 @@ export class Level2 {
     s.chores = {
       dust, dust0: dust.length,
       windows: { kitchen: wins.includes('kitchen'), kdoor: wins.includes('kdoor'), ldoor: wins.includes('ldoor'), living: wins.includes('living') },
-      dishes: true, bed: true,
+      dishes: true, bed: true, weeds: this._makeWeeds(4, d), pears: true, bath: true, row: true,
       laundry: (d % 2 === 1) ? 'full' : 'none', washT: 0, rack: false,
       trash: (d % 2 === 1) ? 'full' : 'none',
       plants: (d % 2 === 1) ? [...Array(this.floors[HUIS].props.plants.length + this.floors[ZOLDER].props.plants.length).keys()] : [],
     };
-    s.petted = [false, false];
+    s.petted = [false, false]; s.today = {}; s.stove = false;
+    this.prog.fillBoard(rng(d * 313 + 7));
   }
   // kan de speler hier echt komen? (vlek vullen vanaf het bed, met de maat van het poppetje)
   _reachable(x, y) {
@@ -186,19 +206,26 @@ export class Level2 {
     if (c.laundry !== 'none' || c.rack) out.push({ label: c.laundry === 'washing' ? 'Was draait…' : c.laundry === 'wet' ? 'Was uit de machine halen' : c.laundry === 'carry' ? 'Was ophangen (droogrek op het terras)' : 'Was draaien (wasmand in de bijkeuken)', done: c.rack && c.laundry === 'none' });
     if (c.trash !== 'none' || c.trashDone) out.push({ label: c.trash === 'carry' ? 'Vuilniszak naar de kliko' : 'Vuilnis buiten zetten', done: c.trash === 'none' });
     if (c.plants.length || c.plantsDone) out.push({ label: `Planten water geven${c.plants.length ? ` (nog ${c.plants.length})` : ''}`, done: c.plants.length === 0 });
+    if (c.weeds) out.push({ label: `Onkruid wieden${c.weeds.length ? ` (nog ${c.weeds.length})` : ''}`, done: c.weeds.length === 0 });
     if (s.chickens.some(Boolean)) out.push({ label: 'Kippen voeren', done: s.fed });
     if (s.eggs > 0) out.push({ label: `Eieren rapen (${s.eggs})`, done: false });
     return out;
   }
-  _choreDone(text) {
+  // klusje klaar: geluk, ervaring en een tel voor de opdrachten (ev)
+  _choreDone(text, ev = null) {
     const s = this.state;
     s.happy = Math.min(100, s.happy + 4);
     s.energy = Math.max(0, s.energy - 2);
-    this.sound.sfx('done');
+    this.sound.sfx('done'); this._gain(6);
     const left = this.choreList().filter((c) => !c.done).length;
-    if (left === 0 && !s.allDoneBonus) { s.allDoneBonus = true; s.happy = Math.min(100, s.happy + 10); this.hud.msg('Alle klusjes gedaan! Je voelt je heerlijk. ♥', 3.5); }
+    if (left === 0 && !s.allDoneBonus) { s.allDoneBonus = true; s.happy = Math.min(100, s.happy + 10); s.coins += 25; this.hud.say('Alle klusjes gedaan! Je voelt je heerlijk. ♥\nJe krijgt 25 munten.'); this._gain(20); this.prog.ev('alldone'); }
     else this.hud.msg(text, 2);
+    if (ev) this.prog.ev(ev);
   }
+
+  // ervaring verdienen, met een klein '+5' dat boven je hoofd opstijgt
+  _gain(xp) { const p = this.player; this.particles.push({ x: p.x, y: p.y - 36, vx: 0, vy: -14, t: 1.1, text: `+${xp}` }); this.prog.xp(xp); }
+  _confetti() { const p = this.player, c = ['#f85878', '#f8d040', '#58c048', '#48a8e8', '#ffffff']; for (let i = 0; i < 26; i++) this.particles.push({ x: p.x + (Math.random() - 0.5) * 20, y: p.y - 34, vx: (Math.random() - 0.5) * 90, vy: -40 - Math.random() * 50, t: 1 + Math.random() * 0.5, c: c[i % 5] }); }
 
   _sleep(passedOut = false) {
     if (this._sleeping) return;
@@ -207,17 +234,18 @@ export class Level2 {
     setTimeout(() => {
       const s = this.state;
       let earned = 0;
-      for (const [k, n] of Object.entries(s.crate)) earned += n * (k === 'ei' ? EGG_PRICE : k === 'vlees' ? MEAT_PRICE : CROPS[k].price);
+      for (const [k, n] of Object.entries(s.crate)) earned += n * ITEMS[k].price;
       s.crate = {}; s.coins += earned;
       const undone = this.choreList().filter((c) => !c.done).length;
       s.happy = Math.max(0, s.happy - undone * 3);
       const alive = s.chickens.filter(Boolean).length;
       if (s.fed) s.eggs += alive;
       s.fed = false; s.allDoneBonus = false;
+      s.happy = Math.min(100, s.happy + 2 * Object.keys(s.decor).length);
       this.farm.newDay();
       s.day += 1; s.time = 6 * 60 + 30;
       s.energy = passedOut ? 60 : 100;
-      s.water = MAX_WATER;
+      s.water = this.maxWater;
       this._newDayChores();
       this._placeInBed();
       this._applyVisuals();
@@ -228,6 +256,8 @@ export class Level2 {
       if (s.eggs) lines.push('De kippen hebben eieren gelegd.');
       this.hud.msg(lines.join('\n'), 4.5);
       this._sleeping = false;
+      if (!passedOut) this.prog.ev('sleep');
+      this._save();
     }, 1400);
   }
   _placeInBed() {
@@ -245,7 +275,6 @@ export class Level2 {
       this.hud.msg(`Zaadjes: ${CROPS[this.seedKind].name} (${this.state.seeds[this.seedKind] || 0})`, 1.5);
       return;
     }
-    this.hud.$('#l2tasks').classList.remove('show');
     this.tool = id;
     if (id === 'seeds' && !(this.state.seeds[this.seedKind] > 0)) { const k = CROP_KEYS.find((q) => this.state.seeds[q] > 0); if (k) this.seedKind = k; }
     const names = { hand: 'Hand: oogsten, kippen aaien, dingen pakken', hoe: 'Schoffel: maak een stukje gras of aarde klaar om te zaaien', can: 'Gieter: water geven (vullen bij de regenton)', seeds: `Zaadjes: ${CROPS[this.seedKind].name}\n(tik nog eens om te wisselen)`, vacuum: 'Stofzuiger: loop over het stof in huis' };
@@ -262,39 +291,97 @@ export class Level2 {
     const add = (floor, [x, y], r, label, fn, tool = 'sponge') => out.push({ floor, x, y, r, label, fn, tool });
     if (!c) return out;
     const p0 = this.floors[HUIS].props, p1 = this.floors[ZOLDER].props;
-    if (c.dishes) add(HUIS, [p0.sink.x, p0.sink.y], 0.9, 'Afwassen', () => this._work(1.2, 'scrub', 'sponge', () => { c.dishes = false; this._applyVisuals(); this._choreDone('De afwas is gedaan.'); }));
+    if (c.dishes) add(HUIS, [p0.sink.x, p0.sink.y], 0.9, 'Afwassen', () => this._work(1.2, 'scrub', 'sponge', () => { c.dishes = false; this._applyVisuals(); this._choreDone('De afwas is gedaan.', 'dishes'); }));
     if (c.trash === 'full') add(HUIS, [p0.trash.x, p0.trash.y], 0.8, 'Vuilniszak pakken', () => { c.trash = 'carry'; this._applyVisuals(); this.hud.msg('Breng de vuilniszak naar de kliko\'s bij de schuur.', 2.5); });
-    if (c.trash === 'carry') add(0, SPOTS.bins, 1.1, 'Vuilnis weggooien', () => { c.trash = 'none'; c.trashDone = true; this._applyVisuals(); this.sound.sfx('hoe'); this._choreDone('Vuilnis staat buiten.'); });
-    if (c.bed) add(HUIS, [p0.bed.x, p0.bed.y], 1.1, 'Bed opmaken', () => this._work(0.9, 'scrub', 'hand', () => { c.bed = false; this._applyVisuals(); this._choreDone('Bed opgemaakt.'); }));
+    if (c.trash === 'carry') add(0, SPOTS.bins, 1.1, 'Vuilnis weggooien', () => { c.trash = 'none'; c.trashDone = true; this._applyVisuals(); this.sound.sfx('hoe'); this._choreDone('Vuilnis staat buiten.', 'trash'); });
+    if (c.bed) add(HUIS, [p0.bed.x, p0.bed.y], 1.1, 'Bed opmaken', () => this._work(0.9, 'scrub', 'hand', () => { c.bed = false; this._applyVisuals(); this._choreDone('Bed opgemaakt.', 'bed'); }));
     else add(HUIS, [p0.bed.x, p0.bed.y], 1.1, 'Slapen', () => this.hud.dialog(s.time < 18 * 60 ? 'Nu al gaan slapen? De dag is nog niet om.' : 'Gaan slapen?', [{ label: 'Slapen', fn: () => this._sleep() }, { label: 'Nog niet' }]));
     if (c.laundry === 'full') add(HUIS, [p0.basket.x, p0.basket.y], 0.9, 'Was in de machine', () => { c.laundry = 'washing'; c.washT = 40; this.sound.sfx('wash'); this._applyVisuals(); this.hud.msg('De wasmachine draait. Kom straks terug.', 2.5); });
     if (c.laundry === 'wet') add(HUIS, [p0.washer.x, p0.washer.y], 0.9, 'Was eruit halen', () => { c.laundry = 'carry'; this._applyVisuals(); this.hud.msg('Hang de was op aan het droogrek op het terras.', 2.5); });
-    if (c.laundry === 'carry') add(0, SPOTS.rack, 1.1, 'Was ophangen', () => this._work(1.0, 'scrub', 'hand', () => { c.laundry = 'none'; c.rack = true; this._applyVisuals(); this._choreDone('De was hangt te drogen in de zon.'); }));
+    if (c.laundry === 'carry') add(0, SPOTS.rack, 1.1, 'Was ophangen', () => this._work(1.0, 'scrub', 'hand', () => { c.laundry = 'none'; c.rack = true; this._applyVisuals(); this._choreDone('De was hangt te drogen in de zon.', 'laundry'); }));
     const plants = [...p0.plants.map((q, i) => ({ ...q, i })), ...p1.plants.map((q, i) => ({ ...q, i: p0.plants.length + i }))];
     for (const q of plants) if (c.plants.includes(q.i)) add(q.floor, [q.x, q.y - 0.2], 0.8, 'Plant water geven', () => {
       if (s.water <= 0) { this.sound.sfx('bad'); this.hud.msg('De gieter is leeg. Vul hem bij de regenton.', 2.5); return; }
-      s.water--; this._work(0.6, 'water', 'can', () => { c.plants = c.plants.filter((i) => i !== q.i); c.plantsDone = true; this._choreDone('De plant heeft water.'); });
+      s.water--; this._work(0.6, 'water', 'can', () => { c.plants = c.plants.filter((i) => i !== q.i); c.plantsDone = true; this._choreDone('De plant heeft water.', 'plant2'); });
     });
     const wy = HY + HD + 0.45;
-    for (const [k, rr] of [['kitchen', KITCHEN_WIN], ['kdoor', KITCHEN_DOOR], ['ldoor', LIVING_DOOR], ['living', LIVING_WIN]]) if (c.windows[k]) add(0, [HX + (rr[0] + rr[1]) / 2, wy], 1.0, 'Raam lappen', () => this._work(1.2, 'scrub', 'sponge', () => { c.windows[k] = false; this._applyVisuals(); this._choreDone('Het raam glimt weer.'); }));
-    if (s.water < MAX_WATER) add(0, SPOTS.barrel, 0.9, 'Gieter vullen', () => { s.water = MAX_WATER; this.sound.sfx('water'); this.hud.msg('De gieter is vol.', 1.5); });
+    for (const [k, rr] of [['kitchen', KITCHEN_WIN], ['kdoor', KITCHEN_DOOR], ['ldoor', LIVING_DOOR], ['living', LIVING_WIN]]) if (c.windows[k]) add(0, [HX + (rr[0] + rr[1]) / 2, wy], 1.0, 'Raam lappen', () => this._work(1.2, 'scrub', 'sponge', () => { c.windows[k] = false; this._applyVisuals(); this._choreDone('Het raam glimt weer.', 'window'); }));
+    if (s.water < this.maxWater) add(0, SPOTS.barrel, 0.9, 'Gieter vullen', () => { s.water = this.maxWater; this.sound.sfx('water'); this.hud.msg('De gieter is vol.', 1.5); });
     const sellable = Object.values(s.bag).reduce((a, b) => a + b, 0);
-    add(0, SPOTS.crate, 1.0, sellable ? `In verkoopkist (${sellable})` : 'Verkoopkist', () => {
-      if (!sellable) { this.hud.msg('Leg hier oogst en eieren in.\nMorgenochtend krijg je het geld.', 3); return; }
-      for (const [k, n] of Object.entries(s.bag)) s.crate[k] = (s.crate[k] || 0) + n;
-      s.bag = {}; this.sound.sfx('coin'); this.hud.msg('In de kist gelegd. Morgenochtend krijg je het geld.', 2.5);
+    add(0, SPOTS.crate, 1.0, sellable ? `Verkoopkist (${sellable})` : 'Verkoopkist', () => this._sell());
+    add(0, SPOTS.board, 1.1, 'Prikbord', () => this.prog.openBoard());
+    if (c.pears) add(0, SPOTS.pear, 1.1, 'Peren plukken', () => this._work(0.8, 'pop', 'hand', () => { c.pears = false; s.bag.peer = (s.bag.peer || 0) + 3; this.hud.msg('Drie rijpe peren geplukt!', 2); this._gain(3); this.prog.ev('pear'); }));
+    for (const w of c.weeds || []) add(0, [w[0] / PPM, w[1] / PPM - 0.2], 0.65, 'Onkruid wieden', () => this._work(0.4, 'hoe', 'hand', () => {
+      c.weeds = c.weeds.filter((q) => q !== w); for (let k = 0; k < 6; k++) this.particles.push({ x: w[0], y: w[1] - 3, vx: (Math.random() - 0.5) * 40, vy: -20 - Math.random() * 30, t: 0.5, c: k % 2 ? '#7a9a28' : '#8a5a34' });
+      s.energy = Math.max(0, s.energy - 1); this.prog.ev('weed'); if (c.weeds.length) this._gain(2); else this._choreDone('Geen onkruid meer te zien.');
+    }));
+    if (s.wood < 3) add(0, SPOTS.wood, 1.2, 'Hout pakken', () => { s.wood = 3; this.sound.sfx('hoe'); this.hud.msg('Drie blokken hout voor de kachel.', 2); });
+    if (!s.stove) add(HUIS, IN.stove, 1.2, 'Kachel aansteken', () => {
+      if (!s.wood) { this.sound.sfx('bad'); this.hud.msg('Je hebt geen hout. Haal het uit het houthok bij de kliko\'s.', 3); return; }
+      this._work(1.0, 'dust', 'hand', () => { s.wood--; s.stove = true; s.happy = Math.min(100, s.happy + 5); this._applyVisuals(); this.hud.msg('Het vuur knettert. Wat gezellig!', 2); this._gain(5); this.prog.ev('stove'); });
     });
-    for (const q of [SPOTS.shedDoor, SPOTS.seedStand]) add(0, q, 1.3, 'Zaadjes kopen', () => this._shop());
-    if (s.chickens.some(Boolean) && !s.fed) add(0, [FEEDER.x, FEEDER.y - 0.1], 0.9, 'Kippen voeren', () => this._work(0.8, 'cluck', 'hand', () => { s.fed = true; this._applyVisuals(); this._choreDone('De kippen pikken tevreden het voer op.'); }));
-    if (s.eggs > 0) add(0, [COOP.x, COOP.y + 0.15], 1.0, `Eieren rapen (${s.eggs})`, () => { s.bag.ei = (s.bag.ei || 0) + s.eggs; this.hud.msg(`${s.eggs} ${s.eggs === 1 ? 'ei' : 'eieren'} geraapt!`, 2); s.eggs = 0; this.sound.sfx('pop'); s.happy = Math.min(100, s.happy + 3); this._applyVisuals(); });
+    if (c.bath !== false) add(HUIS, IN.bath, 1.2, 'In bad gaan', () => this._work(2.0, 'water', 'sponge', () => { c.bath = false; s.energy = Math.min(100, s.energy + 30); s.happy = Math.min(100, s.happy + 4); this.sound.sfx('done'); this.hud.msg('Heerlijk! Je hebt weer energie.', 2); this._gain(3); this.prog.ev('bath'); }));
+    if (c.row !== false) add(ZOLDER, IN.rower, 1.4, 'Roeien', () => {
+      if (s.energy < 15) { this.sound.sfx('bad'); this.hud.msg('Daar ben je nu te moe voor.', 2); return; }
+      this._work(2.0, 'scrub', 'hand', () => { c.row = false; s.energy -= 10; s.happy = Math.min(100, s.happy + 6); this.hud.msg('Lekker gesport!', 2); this._gain(8); this.prog.ev('row'); });
+    });
+    add(HUIS, IN.cooker, 1.0, 'Koken', () => this._kitchen());
+    for (const q of [SPOTS.shedDoor, SPOTS.seedStand]) add(0, q, 1.3, 'Winkel', () => this._store());
+    if (s.chickens.some(Boolean) && !s.fed) add(0, [FEEDER.x, FEEDER.y - 0.1], 0.9, 'Kippen voeren', () => this._work(0.8, 'cluck', 'hand', () => { s.fed = true; this._applyVisuals(); this._choreDone('De kippen pikken tevreden het voer op.', 'feed'); }));
+    if (s.eggs > 0) add(0, [COOP.x, COOP.y + 0.15], 1.0, `Eieren rapen (${s.eggs})`, () => { s.bag.ei = (s.bag.ei || 0) + s.eggs; this.hud.msg(`${s.eggs} ${s.eggs === 1 ? 'ei' : 'eieren'} geraapt!`, 2); const n = s.eggs; s.eggs = 0; this.sound.sfx('pop'); s.happy = Math.min(100, s.happy + 3); this._applyVisuals(); this._gain(2 * n); this.prog.ev('egg', n); });
     return out;
+  }
+
+  _store() {
+    this.hud.dialog(`Welkom in het winkeltje van de schuur! Je hebt ${this.state.coins} munten.`, [{ label: 'Zaadjes', fn: () => this._shop() }, { label: 'Voor de tuin', fn: () => this._decorShop() }, { label: 'Klaar' }]);
+  }
+  _decorShop() {
+    const s = this.state;
+    const opts = Object.entries(DECOR).map(([k, d]) => ({ label: s.decor[k] ? `${d.name} ✔` : `${d.name} · ${d.price}`, icon: decorImg(k).toDataURL(), disabled: s.decor[k] || s.coins < d.price, keep: true,
+      fn: () => { if (s.decor[k] || s.coins < d.price) return; s.coins -= d.price; s.decor[k] = true; this.sound.sfx('coin'); this._applyVisuals(); this.hud.closeDialog(); this.hud.say(`${d.name} gekocht! Kijk maar eens in je tuin. Je wordt er elke dag een beetje gelukkiger van.`); this._gain(10); this.prog.ev('decor'); } }));
+    this.hud.dialog(`Iets moois voor de tuin? Je hebt ${s.coins} munten.`, [...opts, { label: 'Terug', fn: () => this._store() }]);
+  }
+  _sell() {
+    const s = this.state, keys = Object.keys(s.bag).filter((k) => s.bag[k] > 0);
+    if (!keys.length) { this.hud.msg('Leg hier oogst, eieren en gerechten in.\nMorgenochtend krijg je het geld.', 3); return; }
+    const put = (k, n) => { s.bag[k] -= n; if (!s.bag[k]) delete s.bag[k]; s.crate[k] = (s.crate[k] || 0) + n; this.sound.sfx('coin'); this.prog.ev('sell', n); };
+    const total = Object.entries(s.crate).reduce((a, [k, n]) => a + n * ITEMS[k].price, 0);
+    this.hud.dialog(`Wat wil je verkopen? In de kist zit nu voor ${total} munten. Morgenochtend krijg je het geld.`, [
+      ...keys.map((k) => ({ label: `${ITEMS[k].name} ${s.bag[k]}× · ${ITEMS[k].price}`, icon: this.hud.produce[k], keep: true, fn: () => { put(k, 1); if (Object.keys(s.bag).length) this._sell(); else this.hud.closeDialog(); } })),
+      { label: 'Alles', fn: () => { for (const k of keys) if (s.bag[k]) put(k, s.bag[k]); } }, { label: 'Klaar' }]);
+  }
+  // ---------- koken ----------
+  _kitchen() {
+    const s = this.state;
+    const can = (q) => Object.entries(q.need).every(([k, n]) => (s.bag[k] || 0) >= n);
+    const known = Object.entries(RECIPES).filter(([k, q]) => q.level <= s.level && (k !== 'stoofpot' || s.bag.vlees));
+    this.hud.dialog('Wat ga je koken?', [...known.map(([k, q]) => ({ label: `${q.name}: ${Object.entries(q.need).map(([i, n]) => amount(n, i)).join(', ')}`, icon: this.hud.produce[k], disabled: !can(q), fn: () => this._cook(k) })), { label: 'Terug' }]);
+  }
+  _cook(k) {
+    const s = this.state, q = RECIPES[k];
+    this.sound.sfx('sizzle');
+    this.hud.timing(`${q.name}: tik als het streepje in het groene vlak staat!`, (score) => {
+      for (const [i, n] of Object.entries(q.need)) { s.bag[i] -= n; if (!s.bag[i]) delete s.bag[i]; }
+      const n = score === 2 ? 2 : 1;
+      s.bag[k] = (s.bag[k] || 0) + n; s.chores.dishes = true; this._applyVisuals();
+      this.sound.sfx(score ? 'done' : 'bad'); this._pop(Math.floor(this.player.x / PPM), Math.floor(this.player.y / PPM) - 1, k);
+      const txt = ['Oei, een beetje aangebrand, maar nog te eten.', 'Dat ruikt heerlijk!', 'Perfect gekookt! Het is genoeg voor twee porties.'][score];
+      this.hud.dialog(`${txt}\nWat doe je met ${n === 2 ? 'de porties' : 'het gerecht'}?`, [{ label: 'Eentje opeten', fn: () => { this._eat(k); done(); } }, { label: 'Bewaren', fn: () => done() }]);
+      const done = () => { this._gain(score === 2 ? 14 : 8); this.prog.ev('cook', 1, k); };
+    });
+  }
+  _eat(k) {
+    const s = this.state, q = RECIPES[k]; if (!s.bag[k]) return;
+    s.bag[k]--; if (!s.bag[k]) delete s.bag[k];
+    s.energy = Math.min(100, s.energy + q.energy); s.happy = Math.min(100, s.happy + q.happy);
+    this.sound.sfx('eat'); this._hearts(this.player.x, this.player.y - 34); this.hud.msg(`Smullen! ${q.name} geeft je ${q.energy} energie.`, 2); this.prog.ev('eat');
   }
 
   _shop() {
     const s = this.state;
     const opts = CROP_KEYS.map((k) => ({ label: `${CROPS[k].name} · ${CROPS[k].seed}`, icon: this.prodImgs[k].toDataURL(), disabled: s.coins < CROPS[k].seed, keep: true,
       fn: () => { if (s.coins < CROPS[k].seed) return; s.coins -= CROPS[k].seed; s.seeds[k] = (s.seeds[k] || 0) + 1; this.sound.sfx('coin'); this.seedKind = k; this._shop(); } }));
-    opts.push({ label: 'Klaar' });
+    opts.push({ label: 'Terug', fn: () => this._store() });
     const have = CROP_KEYS.filter((k) => s.seeds[k]).map((k) => `${CROPS[k].name} ${s.seeds[k]}`).join(', ') || 'geen';
     this.hud.dialog(`Zaadjes kopen (munten per zakje). Je hebt ${s.coins} munten.\nIn je zak: ${have}`, opts);
   }
@@ -312,23 +399,24 @@ export class Level2 {
     if (best) return best;
     if (this.floorIdx !== TUIN) return null;
     const s = this.state;
+    const [tx, ty] = this._tile(), t = this.farm.get(tx, ty);
+    if (this.farm.ready(tx, ty)) return { label: 'Oogsten', tile: true, fn: () => this._work(0.35, 'pop', 'hand', () => { const k = this.farm.harvest(tx, ty); s.bag[k] = (s.bag[k] || 0) + 1; s.happy = Math.min(100, s.happy + 2); this._pop(tx, ty, k); this._gain(4); this.prog.ev('harvest', 1, k); }) };
+    if (this.tool === 'hoe' && !t && !this._inRun(tx, ty) && this.farm.farmable(tx, ty)) return { label: 'Schoffelen', tile: true, fn: () => this._work(0.4, 'hoe', 'hoe', () => { this.farm.till(tx, ty); if (s.level < 6) s.energy = Math.max(0, s.energy - 2); this._dirt(tx, ty); this._gain(1); this.prog.ev('hoe'); }) };
+    if (this.tool === 'can' && t && !t.watered) return { label: s.water > 0 ? 'Water geven' : 'Gieter is leeg', tile: true, fn: () => {
+      if (s.water <= 0) { this.sound.sfx('bad'); this.hud.msg('De gieter is leeg. Vul hem bij de regenton naast de keukendeur.', 2.5); return; }
+      this._work(0.45, 'water', 'can', () => { this.farm.water(tx, ty); s.water--; s.energy = Math.max(0, s.energy - 1); this._splash(tx, ty); this._gain(1); this.prog.ev('water'); });
+    } };
+    if (this.tool === 'seeds' && t && !t.crop) return { label: (s.seeds[this.seedKind] || 0) > 0 ? `Zaaien: ${CROPS[this.seedKind].name}` : `Geen zaadjes (${CROPS[this.seedKind].name})`, tile: true, fn: () => {
+      if (!(s.seeds[this.seedKind] > 0)) { this.sound.sfx('bad'); this.hud.msg('Op! Koop nieuwe zaadjes in de schuur.', 2.5); return; }
+      this._work(0.3, 'plant', 'seeds', () => { this.farm.plant(tx, ty, this.seedKind); s.seeds[this.seedKind]--; this._gain(1); this.prog.ev('plant'); });
+    } };
+    // pas daarna de kippen, zodat een kip die in de weg loopt het tuinieren niet stopt
     const hen = this.chickens.near(fx, fy + 4, 13);
     if (hen) {
       const idx = this.chickens.list.indexOf(hen);
       if (this.tool === 'hoe') return { label: `${hen.name} slachten`, fn: () => this.hud.dialog(`Wil je ${hen.name} echt slachten? Dat maakt je niet gelukkig…`, [{ label: 'Ja, slachten', fn: () => this._slaughter(hen, idx) }, { label: 'Nee!' }]) };
-      if (!s.petted[idx]) return { label: `${hen.name} aaien`, fn: () => { s.petted[idx] = true; s.happy = Math.min(100, s.happy + 3); this.sound.sfx('cluck'); this._hearts(hen.x, hen.y - 12); this.hud.msg(`${hen.name} kakelt tevreden.`, 1.8); } };
+      if (!s.petted[idx]) return { label: `${hen.name} aaien`, fn: () => { s.petted[idx] = true; s.happy = Math.min(100, s.happy + 3); this.sound.sfx('cluck'); this._hearts(hen.x, hen.y - 12); this.hud.msg(`${hen.name} kakelt tevreden.`, 1.8); this._gain(2); this.prog.ev('pet'); } };
     }
-    const [tx, ty] = this._tile(), t = this.farm.get(tx, ty);
-    if (this.farm.ready(tx, ty)) return { label: 'Oogsten', tile: true, fn: () => this._work(0.35, 'pop', 'hand', () => { const k = this.farm.harvest(tx, ty); s.bag[k] = (s.bag[k] || 0) + 1; s.happy = Math.min(100, s.happy + 2); this._pop(tx, ty, k); }) };
-    if (this.tool === 'hoe' && !t && !this._inRun(tx, ty) && this.farm.farmable(tx, ty)) return { label: 'Schoffelen', tile: true, fn: () => this._work(0.4, 'hoe', 'hoe', () => { this.farm.till(tx, ty); s.energy = Math.max(0, s.energy - 2); this._dirt(tx, ty); }) };
-    if (this.tool === 'can' && t && !t.watered) return { label: s.water > 0 ? 'Water geven' : 'Gieter is leeg', tile: true, fn: () => {
-      if (s.water <= 0) { this.sound.sfx('bad'); this.hud.msg('De gieter is leeg. Vul hem bij de regenton naast de keukendeur.', 2.5); return; }
-      this._work(0.45, 'water', 'can', () => { this.farm.water(tx, ty); s.water--; s.energy = Math.max(0, s.energy - 1); this._splash(tx, ty); });
-    } };
-    if (this.tool === 'seeds' && t && !t.crop) return { label: (s.seeds[this.seedKind] || 0) > 0 ? `Zaaien: ${CROPS[this.seedKind].name}` : `Geen zaadjes (${CROPS[this.seedKind].name})`, tile: true, fn: () => {
-      if (!(s.seeds[this.seedKind] > 0)) { this.sound.sfx('bad'); this.hud.msg('Op! Koop nieuwe zaadjes in de schuur.', 2.5); return; }
-      this._work(0.3, 'plant', 'seeds', () => { this.farm.plant(tx, ty, this.seedKind); s.seeds[this.seedKind]--; });
-    } };
     return null;
   }
   action() {
@@ -374,6 +462,8 @@ export class Level2 {
     f0.rackEntity.img = this.rackImgs[c.rack ? 1 : 0];
     this.chickens.setState(s.fed, s.eggs);
     this.chickens.list.forEach((h, i) => { h.alive = s.chickens[i]; });
+    for (const k of Object.keys(DECOR)) this.decor[k].alpha = s.decor[k] ? 1 : 0;
+    p.stove.e.img = s.stove ? p.stove.lit : p.stove.cold;
     this.player.carry = c.trash === 'carry' ? 'trash' : c.laundry === 'carry' ? 'laundry' : null;
   }
 
@@ -389,7 +479,8 @@ export class Level2 {
     if (this.phase === 'awake' && (Math.abs(inp.mx) > 0.3 || Math.abs(inp.my) > 0.3) && this.phaseT > 1) this._getUp();
     if (this.phase === 'getup' && this.phaseT > 0.6) {
       this.phase = 'play'; this.phaseT = 0; this.hud.setPlaying(true);
-      this.hud.msg('Kijk eens rond. Rechtsboven staan je klusjes.\nMet de A-knop doe je iets, onderin kies je gereedschap.', 6);
+      this.hud.msg('Kijk eens rond. Rechtsboven staan je opdrachten.\nMet de A-knop doe je iets, onderin kies je gereedschap.', 5);
+      this.prog.announce();
     }
 
     if (this.phase === 'play' && !this._sleeping && !this.hud._dlgOpen) {
@@ -415,7 +506,7 @@ export class Level2 {
         let d8 = Math.round(a / oct);
         if (this._d8 != null) { let df = a - this._d8 * oct; df -= Math.round(df / (2 * Math.PI)) * 2 * Math.PI; if (Math.abs(df) < 0.52) d8 = this._d8; } // niet heen en weer springen op de grens
         this._d8 = d8; mx = Math.round(Math.cos(d8 * oct) * 1.4) * (d8 % 2 ? Math.SQRT1_2 : 1); my = Math.round(Math.sin(d8 * oct) * 1.4) * (d8 % 2 ? Math.SQRT1_2 : 1);
-        const sp = SPEED * Math.min(1, len * 1.25) * (s.energy <= 0 ? 0.6 : 1);
+        const sp = SPEED * Math.min(1, len * 1.25) * (s.energy <= 0 ? 0.6 : 1) * (s.level >= 4 ? 1.15 : 1);
         const x0 = p.x, y0 = p.y;
         this._move(mx * sp * dt, 0); const x1 = p.x; this._move(0, my * sp * dt);
         const vx = mx ? x1 - x0 : 0, vy = my ? p.y - y0 : 0, moved = Math.hypot(vx, vy);
@@ -439,7 +530,7 @@ export class Level2 {
         const [fx, fy] = this._front(8);
         const before = c.dust.length;
         c.dust = c.dust.filter((d) => Math.hypot(d.x - fx, d.y - (fy + 4)) > 9);
-        if (c.dust.length < before) { this.sound.sfx('dust'); s.energy = Math.max(0, s.energy - 0.5); if (c.dust.length === 0) this._choreDone('Het hele huis is gezogen!'); }
+        if (c.dust.length < before) { this._gain(1); this.prog.ev('dust', before - c.dust.length); this.sound.sfx('dust'); s.energy = Math.max(0, s.energy - 0.5); if (c.dust.length === 0) this._choreDone('Het hele huis is gezogen!', 'vacuumed'); }
       }
     } else if (this.sound) this.sound.vacuum(false);
 
@@ -468,7 +559,7 @@ export class Level2 {
         if (cr.hop > 0) cr.hop -= dt;
       }
     }
-    for (const q of this.particles) { q.t -= dt; q.x += q.vx * dt; q.y += q.vy * dt; if (!q.img && !q.heart) q.vy += 120 * dt; }
+    for (const q of this.particles) { q.t -= dt; q.x += q.vx * dt; q.y += q.vy * dt; if (!q.img && !q.heart && !q.text) q.vy += 120 * dt; }
     this.particles = this.particles.filter((q) => q.t > 0);
 
     // tijdens het wakker worden ligt het poppetje wat hoger in beeld, boven het tekstvenster
@@ -590,6 +681,7 @@ export class Level2 {
     if (garden) {
       actors.push(...this.farm.actors(cx, cy, this.vw, this.vh));
       actors.push(...this.chickens.actors(cx, cy));
+      for (const [wx, wy] of (c && c.weeds) || []) actors.push({ base: wy, drawFn: (g) => g.drawImage(this.weedImg, wx - 6 - cx, wy - 10 - cy) });
       for (const cr of this.critters) {
         if (cr.kind === 'fly') actors.push({ base: cr.y + 20, drawFn: (g) => g.drawImage(cr.frames[Math.floor(cr.t * 10) % 2], Math.round(cr.x - cx), Math.round(cr.y - cy - 8)) });
         else actors.push({ base: cr.y, drawFn: (g) => g.drawImage(cr.frames[cr.flee > 0 ? 1 + (Math.floor(cr.t * 14) % 2) : 0], Math.round(cr.x - cx - 3), Math.round(cr.y - cy - 5 - (cr.hop > 0 ? 1 : 0))) });
@@ -597,6 +689,7 @@ export class Level2 {
     }
     f.draw(ctx, cx, cy, this.vw, this.vh, actors);
     if (!garden) this._zones(ctx, cx, cy);
+    if (ph === 'play') this._target(ctx, cx, cy);
     // doel-tegel aangeven
     if (ph === 'play' && garden && this.busy <= 0) {
       const a = this.currentAction();
@@ -609,10 +702,31 @@ export class Level2 {
     for (const q of this.particles) {
       const x = Math.round(q.x - cx), y = Math.round(q.y - cy);
       if (q.img) { ctx.globalAlpha = Math.min(1, q.t * 2); ctx.drawImage(q.img, x, y); ctx.globalAlpha = 1; }
+      else if (q.text) { ctx.font = '10px "Jersey 15", monospace'; ctx.textAlign = 'center'; ctx.globalAlpha = Math.min(1, q.t * 2); ctx.fillStyle = '#100c18'; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) ctx.fillText(q.text, x + a, y + b); ctx.fillStyle = '#ffe860'; ctx.fillText(q.text, x, y); ctx.globalAlpha = 1; }
       else if (q.heart) { ctx.fillStyle = '#ff5a8a'; ctx.fillRect(x, y, 2, 2); ctx.fillRect(x + 3, y, 2, 2); ctx.fillRect(x, y + 1, 5, 2); ctx.fillRect(x + 1, y + 3, 3, 1); ctx.fillRect(x + 2, y + 4, 1, 1); }
       else { ctx.fillStyle = q.c; ctx.fillRect(x, y, 2, 2); }
     }
     this._light(ctx);
+  }
+
+  // wippend pijltje boven de plek van je opdracht; op een andere verdieping wijst het naar de deur of de trap
+  _target(ctx, cx, cy) {
+    const q = this.prog.quest; let at = null, ready = false;
+    if (this._sleeping || this._switching) return;
+    if (q && q.find) {
+      const it = this._interactables().filter((i) => q.find.test(i.label)), here = it.find((i) => i.floor === this.floorIdx);
+      if (here) at = [here.x, here.y];
+      else if (it.length) at = this.floorIdx === TUIN ? [HX + (KITCHEN_DOOR[0] + KITCHEN_DOOR[1]) / 2, HY + HD + 0.6] : this.floorIdx === ZOLDER ? [4.95, 16.4] : it[0].floor === ZOLDER ? [6.4, 22.6] : [(IN.kitchenDoor[0] + IN.kitchenDoor[1]) / 2, 32.4];
+    }
+    const arrow = (x, y, col) => {
+      const ax = Math.round(x * PPM - cx), ay = Math.round(y * PPM - cy + Math.sin(this.t * 6) * 2);
+      ctx.fillStyle = '#100c18'; ctx.fillRect(ax - 5, ay - 9, 11, 6); ctx.fillRect(ax - 4, ay - 3, 9, 2); ctx.fillRect(ax - 3, ay - 1, 7, 2); ctx.fillRect(ax - 2, ay + 1, 5, 2);
+      ctx.fillStyle = col; ctx.fillRect(ax - 4, ay - 8, 9, 4); ctx.fillRect(ax - 3, ay - 4, 7, 2); ctx.fillRect(ax - 2, ay - 2, 5, 2); ctx.fillRect(ax - 1, ay, 3, 2);
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(ax - 4, ay - 8, 9, 1);
+    };
+    if (at) arrow(at[0], at[1] - 1.7, '#ffd840');
+    ready = this.floorIdx === TUIN && this.state.orders.some((o) => this.prog.ready(o));
+    if (ready && !(q && q.find && q.find.test('Prikbord'))) arrow(SPOTS.board[0], SPOTS.board[1] - 2.1, '#68e070');
   }
 
   // kamers waar je niet bent zijn donkerder en dragen hun naam; trap en tuindeuren hebben een bordje
@@ -650,6 +764,11 @@ export class Level2 {
     if (tint) {
       ctx.globalCompositeOperation = 'multiply';
       ctx.fillStyle = `rgba(${tint},${this.floorIdx === TUIN ? a : a * 0.5})`; ctx.fillRect(0, 0, W, H);
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    if (this.floorIdx === TUIN && this.state.decor.lampionnen && (hour >= 18.5 || hour < 6)) { // lampionnen geven 's avonds licht
+      ctx.globalCompositeOperation = 'screen';
+      for (const [dx, dy, col] of [[-1.05, -0.95, '255,110,90'], [-0.15, -0.55, '255,200,80'], [0.7, -1.05, '110,200,255']]) for (const rr of [22, 14, 8]) { ctx.fillStyle = `rgba(${col},0.16)`; ctx.beginPath(); ctx.arc((DECOR.lampionnen.at[0] + dx) * PPM - this.cam.x, (DECOR.lampionnen.at[1] + dy) * PPM - this.cam.y, rr, 0, 7); ctx.fill(); }
       ctx.globalCompositeOperation = 'source-over';
     }
     const ph = this.phase, t = this.phaseT;

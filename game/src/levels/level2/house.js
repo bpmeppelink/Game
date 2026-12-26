@@ -18,6 +18,7 @@ export const IN = {
   stairs: [5.65, 7.15, 22.75], stairsFoot: [6.4, 23.5],          // trap omhoog: x0, x1, y; waar je beneden uitkomt
   well: [4.2, 5.7, 15.55], wellTop: [4.95, 14.7],                // trapgat op zolder; waar je boven uitkomt
   kitchenDoor: [5.5, 7.0], livingDoor: [11.5, 13.2], exitY: 32.3, // tuindeuren
+  cooker: [2.9, 28.7], stove: [16.8, 29.1], bath: [4.5, 22.0], rower: [11.2, 7.3],
 };
 
 function setup(f) {
@@ -148,7 +149,7 @@ export function buildGround(f) {
   put(U.sofa(2.7), 16.7, 26.0, 1.55, 3.1);
   put(U.organicTable(), 14.5, 24.8, 1.6, 0.7);
   put(U.loungeChair(), 12.3, 24.3, 1.4, 0.7);
-  put(U.stove(), 16.8, 29.0, 1.25, 1.0);
+  props.stove = { e: put(U.stove(false), 16.8, 29.0, 1.25, 1.0), cold: U.stove(false), lit: U.stove(true) };
   const tx = 13.6, ty = 29.0;
   for (const [dx, dy, dir, c] of [[-1.35, 0.2, 'r', '#c08a80'], [1.35, 0.2, 'l', '#c08a80'], [0, -0.75, 'd', '#c9a79c'], [0, 1.15, 'u', '#6c6e76']]) put(U.diningChair(dir, c), tx + dx, ty + dy, 0.8, 0.45);
   put(U.roundTable(), tx, ty + 0.45, 2.0, 1.0);
