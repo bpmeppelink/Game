@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { Batch } from '../../engine/batch.js';
-import { pbr, worldUV } from '../../engine/textures.js';
+import { worldUV } from '../../engine/textures.js';
+import { initAssets, loadTextures, loadProps, scan, paint, layer, tex, PropSet } from '../../engine/assets.js';
+import { loadGI, applyGI, giUniforms, giLuminance, giRaycast } from '../../engine/gi.js';
 import { showMessage, hideMessage, vibrate } from '../../engine/ui.js';
 import { H, buildBlock, buildRoof } from './building.js';
-import { bikeGeometry, treeGeometry, lanternGeometry } from './props.js';
+import { bikeGeometry, lanternGeometry } from './props.js';
 import { buildApartment } from './apartment.js';
-import { buildSurroundings } from './surroundings.js';
+import { buildSurroundings, buildStreetProps } from './surroundings.js';
 import { Ending } from './ending.js';
 
 // Level 1 — de flat. Fase 1: de straat bij nacht.
@@ -14,45 +16,43 @@ const ROW_X0 = -8.95, ROW_X1 = 35.8 + 8.95;
 const LIT_WINDOW = new THREE.Vector3(-7.0, 4.3, 0.1);
 const BLOCKS = [0, 17.9, 35.8];
 
-const MOON_DIR = new THREE.Vector3(-0.72, 0.42, 0.45).normalize(); // links boven: strijklicht over de gevel
+const MOON_DIR = new THREE.Vector3(-0.72, 0.57, 0.45).normalize(); // links boven: strijklicht over de gevel
 
+// Echte nachtlucht (foto met maanverlichte wolken), gedraaid zodat de maan bij het licht past.
 function skyMaterial() {
   return new THREE.ShaderMaterial({
-    side: THREE.BackSide,
-    depthWrite: false,
-    fog: false,
-    uniforms: { uTime: { value: 0 }, uMoon: { value: MOON_DIR } },
+    side: THREE.BackSide, depthWrite: false, fog: false,
+    uniforms: { uSky: { value: tex('sky') }, uMoon: { value: MOON_DIR }, uTurn: { value: 0.593 - (Math.atan2(MOON_DIR.z, MOON_DIR.x) / (2 * Math.PI) + 0.5) } },
     vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
     fragmentShader: `
-      varying vec3 vDir;
-      uniform float uTime;
-      uniform vec3 uMoon;
-      float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
-        return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
-      float fbm(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 4; i++){ v += a * noise(p); p *= 2.03; a *= 0.5; } return v; }
+      varying vec3 vDir; uniform sampler2D uSky; uniform vec3 uMoon; uniform float uTurn;
       void main(){
         vec3 d = normalize(vDir);
-        float h = d.y;
-        vec3 top = vec3(0.006, 0.008, 0.018);
-        vec3 hor = vec3(0.035, 0.036, 0.048);
-        vec3 glow = vec3(0.07, 0.042, 0.024); // oranje stadslicht laag aan de horizon
-        vec3 c = mix(hor, top, smoothstep(0.0, 0.55, h));
-        c += glow * exp(-max(h, 0.0) * 8.0);
-        // maan met halo
+        float el = asin(clamp(d.y, -1.0, 1.0)) / 3.14159265;       // 0 = horizon, 0.5 = recht omhoog
+        float v = (el + 0.015625) / 0.515625;
+        float u = atan(d.z, d.x) / 6.2831853 + 0.5 + uTurn;
+        // eigen afgeleiden: geen naad waar de hoek rondspringt
+        float u2 = fract(u + 0.5) - 0.5;
+        vec2 dx = dFdx(vec2(u, v)), dy = dFdy(vec2(u, v)), dx2 = dFdx(vec2(u2, v)), dy2 = dFdy(vec2(u2, v));
+        if (dot(dx2, dx2) < dot(dx, dx)) dx = dx2; if (dot(dy2, dy2) < dot(dy, dy)) dy = dy2;
+        vec3 t = textureGrad(uSky, vec2(u, clamp(v, 0.004, 0.996)), dx, dy).rgb;
+        float l = dot(t, vec3(0.3, 0.59, 0.11));
+        vec3 c = mix(vec3(l), t, 0.8) * pow(l, 1.25) * vec3(0.115, 0.13, 0.165);
         float m = max(dot(d, uMoon), 0.0);
-        c += vec3(0.55, 0.6, 0.7) * pow(m, 900.0) * 6.0;
-        c += vec3(0.10, 0.12, 0.16) * pow(m, 40.0);
-        // drijvende wolken, aan de randen verlicht door de maan
-        vec2 uv = d.xz / max(h + 0.15, 0.05) * 0.9 + vec2(uTime * 0.008, uTime * 0.003);
-        float cl = smoothstep(0.45, 0.85, fbm(uv * 1.3));
-        vec3 cloudCol = mix(vec3(0.02, 0.022, 0.028), vec3(0.16, 0.17, 0.2), pow(m, 6.0));
-        c = mix(c, cloudCol, cl * 0.85 * smoothstep(0.0, 0.15, h));
-        if (h < 0.0) c = hor * 0.6;
+        c *= 1.0 + 2.2 * pow(m, 18.0);
+        // stadsgloed boven de daken
+        c += vec3(0.030, 0.019, 0.011) * exp(-max(d.y, 0.0) * 7.0);
+        c = mix(vec3(0.030, 0.027, 0.028), c, smoothstep(-0.03, 0.06, d.y));
         gl_FragColor = vec4(c, 1.0);
       }`,
   });
 }
+
+// Alles wat geladen moet zijn voordat het level gebouwd kan worden
+const MATS = ['brick', 'plinth', 'concrete', 'klinker', 'asphalt', 'grass', 'roof', 'bark', 'plaster', 'flaking', 'ruined', 'laminate', 'oak', 'darkwood', 'wornwood', 'peel', 'marble',
+  'leather', 'linen', 'corduroy', 'carpet', 'terry', 'steelrust', 'greensteel', 'granito', 'planks', 'mud', 'stoep', 'tilewhite', 'tilebeige', 'tiledark', 'vinyl', 'checker'];
+const FACS = ['facTower', 'facDark', 'facRow', 'facOld', 'facNew', 'facRust', 'facRed', 'fac60', 'facBack'];
+const TEXTURES = [...MATS.flatMap((m) => [m + '_d', m + '_n', m + '_a']), ...FACS.flatMap((m) => [m + '_d', m + '_e', m + '_a']), 'noise_x', 'water_n', 'sky', 'art_d'];
 
 function curtainTexture() {
   // vitrage: lichte stof met verticale plooien en wat vlekken, gezien door donker glas
@@ -75,7 +75,7 @@ function coneMaterial() {
   // zichtbare lichtbundel van de lantaarn in de nevel
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
-    uniforms: { uColor: { value: new THREE.Color(1.0, 0.62, 0.3) }, uStrength: { value: 0.11 } },
+    uniforms: { uColor: { value: new THREE.Color(1.0, 0.62, 0.3) }, uStrength: { value: 0.035 } },
     vertexShader: `varying float vH; varying vec3 vN; varying vec3 vV;
       void main(){ vH = uv.y; vec4 wp = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix * normal); vV = normalize(-wp.xyz); gl_Position = projectionMatrix * wp; }`,
     fragmentShader: `uniform vec3 uColor; uniform float uStrength; varying float vH; varying vec3 vN; varying vec3 vV;
@@ -94,12 +94,6 @@ function canvasT(w, h, draw, repeat = false) {
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
 }
-function graniteTexture() {
-  return canvasT(128, 128, (g, w, h) => {
-    g.fillStyle = '#8a8884'; g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 4000; i++) { const v = Math.random() < 0.5 ? 40 + Math.random() * 40 : 170 + Math.random() * 60; g.fillStyle = `rgb(${v},${v},${v - 4})`; g.fillRect(Math.random() * w, Math.random() * h, 1.5, 1.5); }
-  }, true);
-}
 // Huisnummerbordje: wit emaille met zwarte cijfers
 function plateTexture(text) {
   return canvasT(256, 100, (g, w, h) => {
@@ -110,26 +104,12 @@ function plateTexture(text) {
     g.beginPath(); g.arc(18, h / 2, 5, 0, 7); g.arc(w - 18, h / 2, 5, 0, 7); g.fill();
   });
 }
-// Rood-witte tegeltjes op de overloop (diagonaal geblokt)
-function checkerTexture() {
-  return canvasT(256, 256, (g, w, h) => {
-    const n = 8, s = w / n;
-    g.save(); g.translate(w / 2, h / 2); g.rotate(Math.PI / 4); g.translate(-w, -h);
-    for (let i = 0; i < n * 2; i++) for (let j = 0; j < n * 2; j++) {
-      const red = (i + j) % 2 === 0;
-      const v = Math.random() * 18 - 9;
-      g.fillStyle = red ? `rgb(${150 + v},${50 + v},${40 + v})` : `rgb(${215 + v},${205 + v},${190 + v})`;
-      g.fillRect(i * s + 1, j * s + 1, s - 2, s - 2);
-    }
-    g.restore();
-    for (let i = 0; i < 400; i++) { g.fillStyle = `rgba(40,30,20,${Math.random() * 0.2})`; g.fillRect(Math.random() * w, Math.random() * h, 4, 4); }
-  }, true);
-}
 function coirTexture(word) {
-  return canvasT(256, 160, (g, w, h) => {
-    g.fillStyle = '#a07a48'; g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 6000; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? 70 : 190},${Math.random() < 0.5 ? 50 : 140},${30},0.35)`; g.fillRect(Math.random() * w, Math.random() * h, 1, 3); }
-    if (word) { g.fillStyle = 'rgba(30,20,12,0.85)'; g.font = 'italic bold 44px Georgia, serif'; g.textAlign = 'center'; g.fillText(word, w / 2, h / 2 + 14); }
+  return canvasT(768, 480, (g, w, h) => {
+    g.fillStyle = '#7d5c36'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 60000; i++) { const v = Math.random(); g.strokeStyle = `rgba(${40 + v * 150},${28 + v * 105},${14 + v * 55},0.5)`; const x = Math.random() * w, y = Math.random() * h, a = Math.random() * 6.3; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * 6, y + Math.sin(a) * 6); g.stroke(); }
+    g.scale(3, 3); w /= 3; h /= 3;
+    if (word) { g.fillStyle = 'rgba(24,16,10,0.72)'; g.font = 'italic bold 44px Georgia, serif'; g.textAlign = 'center'; g.fillText(word, w / 2, h / 2 + 14); }
     else { g.strokeStyle = 'rgba(30,20,12,0.7)'; g.lineWidth = 6; for (const x of [70, 186]) { g.beginPath(); g.ellipse(x, h / 2, 34, 22, 0, 0, 7); g.stroke(); } }
   });
 }
@@ -220,53 +200,65 @@ export class Level1 {
     this.state = 'street';
   }
 
+  static async preload(renderer, onProgress) {
+    initAssets(renderer);
+    let done = 0; const all = [];
+    const track = (p) => { all.push(p); return p.then((v) => { done++; onProgress(done / all.length); return v; }); };
+    const jobs = TEXTURES.map((t) => track(loadTextures([t])));
+    jobs.push(track(loadProps(['binnen'])), track(loadProps(['buiten'])), track(loadGI()));
+    await Promise.all(jobs);
+  }
+
   build() {
     const { scene, renderer } = this.engine;
     const r = renderer.renderer;
-    scene.fog = new THREE.FogExp2(0x0b0d12, 0.026);
-    scene.background = new THREE.Color(0x0b0d12);
+    scene.fog = new THREE.FogExp2(0x15161b, 0.011);
+    scene.background = new THREE.Color(0x0b0c10);
+    giUniforms.uNoise.value = tex('noise_x');
+    this.bakeLights = []; // lampen die alleen in het doorgerekende licht zitten (zie tools/bake.mjs)
 
-    // lucht + omgevingsreflectie voor glas en water
-    const sky = new THREE.Mesh(new THREE.SphereGeometry(180, 24, 12), skyMaterial());
+    const sky = new THREE.Mesh(new THREE.SphereGeometry(180, 32, 16), skyMaterial());
+    sky.renderOrder = -1;
     scene.add(sky);
     this.sky = sky;
+    // voorlopige spiegeling; na het bouwen vervangen door opnames van de echte straat en kamers
     const envScene = new THREE.Scene();
-    envScene.add(new THREE.Mesh(new THREE.SphereGeometry(10, 24, 12), skyMaterial()));
-    const glowBlob = new THREE.Mesh(new THREE.SphereGeometry(0.6, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 0.9, 0.5) }));
-    glowBlob.position.set(-3, 4, 6);
-    envScene.add(glowBlob);
+    envScene.add(new THREE.Mesh(new THREE.SphereGeometry(10, 24, 12), sky.material));
     const pmrem = new THREE.PMREMGenerator(r);
-    const env = pmrem.fromScene(envScene, 0, 0.1, 20).texture;
-    pmrem.dispose();
+    const env = pmrem.fromScene(envScene, 0, 0.1, 20, { size: 128 }).texture;
+    this.pmrem = pmrem;
     this.env = env;
 
     // materialen
+    const std = (o) => new THREE.MeshStandardMaterial({ envMap: env, ...o });
     const M = {
-      brick: pbr('red_brick', r, { color: 0xffffff, normalScale: 1.6 }),
-      plinth: pbr('red_brick_03', r, { color: 0xb8a8a8, normalScale: 1.6 }),
-      concrete: pbr('concrete_wall_008', r, { color: 0xa8a49a }),
-      street: pbr('herringbone_brick', r, { color: 0xffc8b8, roughness: 0.42, envMap: env, envMapIntensity: 0.9, normalScale: 1.3 }), // nat van de regen
-      sidewalk: pbr('concrete_pavers', r, { color: 0xc8c4bc, roughness: 0.7, envMap: env, envMapIntensity: 0.5 }),
-      roof: pbr('grey_roof_tiles', r, { color: 0xb4b4b8 }),
-      frame: new THREE.MeshStandardMaterial({ color: 0xb4aea2, roughness: 0.6 }),
-      wood: new THREE.MeshStandardMaterial({ color: 0x4a2812, roughness: 0.45 }),
-      metal: new THREE.MeshStandardMaterial({ color: 0x3c3e40, roughness: 0.45, metalness: 0.6, envMap: env }),
-      roofDark: new THREE.MeshStandardMaterial({ color: 0x18181a, roughness: 0.8 }),
-      glass: new THREE.MeshStandardMaterial({ color: 0x07090c, roughness: 0.12, metalness: 0.0, envMap: env, envMapIntensity: 3.0 }),
-      glassCurtain: new THREE.MeshStandardMaterial({ map: curtainTexture(), color: 0x8a8a90, roughness: 0.15, envMap: env, envMapIntensity: 1.2 }),
-      glassLit: new THREE.MeshStandardMaterial({ color: 0x101010, roughness: 0.05, transparent: true, opacity: 0.28, depthWrite: false, envMap: env, envMapIntensity: 1.2 }),
-      bark: new THREE.MeshStandardMaterial({ color: 0x1a1612, roughness: 1 }),
-      tire: new THREE.MeshStandardMaterial({ color: 0x0c0c0c, roughness: 0.8 }),
-      water: new THREE.MeshStandardMaterial({ color: 0x020304, roughness: 0.12, metalness: 0.0, envMap: env, envMapIntensity: 2.0 }),
+      brick: scan('brick', { envMap: env, normalScale: 1.3, surf: { dirt: 0.55, floor: H.F1 } }),
+      plinth: scan('plinth', { envMap: env, normalScale: 1.3, surf: { dirt: 0.6, floor: 0.12 } }),
+      concrete: scan('concrete', { envMap: env, surf: { dirt: 0.9, floor: 0 } }),
+      street: scan('klinker', { envMap: env, normalScale: 1.2, surf: { dirt: 0.35, wet: true } }),
+      sidewalk: scan('stoep', { envMap: env, surf: { dirt: 0.5, wet: true } }),
+      roof: scan('roof', { envMap: env, side: THREE.DoubleSide }),
+      frame: paint(0xf0eee8, { envMap: env, peel: -0.56 }),
+      wood: scan('oak', { envMap: env, color: 0x8a5230, roughness: 0.6, surf: { dirt: 0.5, floor: 0 } }),
+      metal: scan('steelrust', { envMap: env, color: 0x8a8d90, roughness: 0.75, metalness: 0.35 }),
+      roofDark: std({ color: 0x141416, roughness: 0.85 }),
+      glass: std({ color: 0x06080a, roughness: 0.06, metalness: 0.0, envMapIntensity: 1.6 }),
+      glassCurtain: std({ map: curtainTexture(), color: 0x8a8a90, roughness: 0.08, envMapIntensity: 1.4 }),
+      glassLit: std({ color: 0x101010, roughness: 0.04, transparent: true, opacity: 0.18, depthWrite: false }),
+      bark: scan('bark', { envMap: env, envMapIntensity: 0.3 }),
+      tire: std({ color: 0x0b0b0b, roughness: 0.85 }),
+      water: std({ color: 0x050706, roughness: 0.07, normalMap: tex('water_n'), envMapIntensity: 1.5 }),
+      granite: scan('granito', { envMap: env, color: 0xb0aeaa, roughness: 0.75, surf: { dirt: 0.8, floor: -2 } }),
     };
+    M.water.normalScale.set(0.32, 0.32);
     this.M = M;
 
-    const b = new Batch();
-    b.material('brick', M.brick, { tile: 1.5 });
-    b.material('plinth', M.plinth, { tile: 1.5 });
+    const b = new Batch({ bevel: 0.008 });
+    b.material('brick', M.brick, { tile: 1.28 });
+    b.material('plinth', M.plinth, { tile: 1.3 });
     b.material('concrete', M.concrete, { tile: 2 });
-    b.material('street', M.street, { tile: 2.2, castShadow: false });
-    b.material('sidewalk', M.sidewalk, { tile: 2.0, castShadow: false });
+    b.material('street', M.street, { tile: 1.5, castShadow: false });
+    b.material('sidewalk', M.sidewalk, { tile: 1.2, castShadow: false });
     b.material('roof', M.roof, { keepUV: true, castShadow: false });
     b.material('frame', M.frame);
     b.material('fascia', M.frame);
@@ -276,9 +268,8 @@ export class Level1 {
     b.material('glass', M.glass, { castShadow: false });
     b.material('glassCurtain', M.glassCurtain, { castShadow: false });
     b.material('glassLit', M.glassLit, { castShadow: false, receiveShadow: false });
-    b.material('water', M.water, { castShadow: false, receiveShadow: false });
-    M.granite = new THREE.MeshStandardMaterial({ map: graniteTexture(), roughness: 0.55, envMap: env, envMapIntensity: 0.4 });
-    b.material('granite', M.granite, { tile: 0.8 });
+    b.material('water', M.water, { tile: 5, castShadow: false, receiveShadow: false });
+    b.material('granite', M.granite, { tile: 1.0 });
 
     // De flat: drie portiekblokken op een rij, het eerste is "ons" blok
     BLOCKS.forEach((ox, i) => buildBlock(b, ox, { lit: i === 0 }));
@@ -292,7 +283,7 @@ export class Level1 {
 
     // Fietsen tegen de gevel
     const bikes = [bikeGeometry(0), bikeGeometry(1)];
-    const frameMats = [0x1a1a1c, 0x2b3240, 0x40261c, 0x2c2c2c, 0x3d3f35].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.5, metalness: 0.4, envMap: env, envMapIntensity: 0.5 }));
+    const frameMats = [0x1a1a1c, 0x2b3240, 0x40261c, 0x2c2c2c, 0x3d3f35].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.35, metalness: 0.5, envMap: env }));
     const bikeSpots = [[-7.7, 1.05, 1], [-6.6, 1.08, 0], [-4.9, 0.42, 0], [-2.1, 0.42, 1], [1.8, 0.42, 0], [2.8, 0.45, 1], [5.2, 0.95, 0], [6.4, 0.98, 1], [12.5, 1.05, 0], [13.6, 1.05, 1], [19.7, 0.42, 0], [23.3, 0.95, 1]];
     bikeSpots.forEach(([x, z, flip], i) => {
       const v = bikes[i % 2];
@@ -314,19 +305,20 @@ export class Level1 {
     const lan = new THREE.Group();
     const pole = new THREE.Mesh(lg.pole, M.metal);
     pole.castShadow = true;
-    const lampMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.4, 0.7) });
+    const lampMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 5.6, 2.8) });
     lan.add(pole, new THREE.Mesh(lg.lamp, lampMat));
     lan.position.set(LX, 0.12, LZ);
     lan.rotation.y = -Math.PI / 2;
     scene.add(lan);
     colliders.push({ type: 'circle', x: LX, z: LZ, r: 0.12 });
-    const ls = new THREE.SpotLight(0xffae66, 160, 18, 1.05, 0.8, 2);
+    const ls = new THREE.SpotLight(0xffc690, 150, 24, 1.15, 0.9, 2);
+    this._still(ls, 1024, 0.3, 24);
     ls.position.set(LX, 6.0, LZ + 0.2);
     ls.target.position.set(LX, 0, LZ + 1.2);
     scene.add(ls, ls.target);
     this.lanternLight = ls;
     const glowTex = glowTexture();
-    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffb070, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffb070, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
     halo.position.set(LX, 6.0, LZ + 0.2);
     halo.scale.set(2.2, 2.2, 1);
     scene.add(halo);
@@ -351,12 +343,19 @@ export class Level1 {
 
     // Het verlichte appartement (woonkamer achter de erker links op de eerste verdieping)
     this._buildLitRoom(scene);
+    this.streetProps = new THREE.Group();
+    scene.add(this.streetProps);
+    buildStreetProps(this, this.streetProps, colliders);
 
-    // Licht: zwak maanlicht/stadsgloed
-    scene.add(new THREE.HemisphereLight(0x33435e, 0x0b0907, 1.0));
-    const moon = new THREE.DirectionalLight(0x8a9cc8, 1.2);
-    moon.position.copy(MOON_DIR).multiplyScalar(40);
-    scene.add(moon);
+    // Maanlicht met scherpe schaduwen van bomen en kozijnen (de schaduw wordt één keer getekend)
+    const moon = new THREE.DirectionalLight(0x9db2e0, 0.55);
+    moon.target.position.set(-2, 0, 4);
+    moon.position.copy(MOON_DIR).multiplyScalar(60).add(moon.target.position);
+    this._still(moon, 2048);
+    Object.assign(moon.shadow.camera, { left: -30, right: 30, top: 26, bottom: -22, near: 5, far: 120 });
+    moon.shadow.normalBias = 0.05;
+    scene.add(moon, moon.target);
+    this.moon = moon;
 
     // Botsingen en grens van het speelveld
     colliders.push(
@@ -397,6 +396,8 @@ export class Level1 {
     this._buildFrontDoor(scene);
     this.apt = buildApartment(this, scene);
     this.colliderSets.inside.push(...this.apt.colliders);
+    this.outdoorCasters = [];
+    for (const m of Object.values(this.meshes)) if (m.castShadow) this.outdoorCasters.push(m);
     this.ending = new Ending(this, scene);
     this.colliderSets.inside.push(this.ending.collider);
 
@@ -411,6 +412,54 @@ export class Level1 {
     };
     player.place(-2.5, 6.0, 0.12);
     player.pitch = 0.16;
+    this.finish();
+  }
+
+  // Lamp die niet beweegt: de schaduw hoeft maar één keer getekend te worden
+  _still(light, size, near, far) {
+    light.castShadow = true;
+    light.shadow.mapSize.set(size, size);
+    if (near) { light.shadow.camera.near = near; light.shadow.camera.far = far; }
+    light.shadow.bias = -0.0006;
+    light.shadow.normalBias = 0.03;
+    light.shadow.autoUpdate = false;
+    light.shadow.needsUpdate = true;
+    (this.stillLights ||= []).push(light);
+  }
+
+  // Na het bouwen: doorgerekend licht aan alle materialen koppelen en spiegelingen opnemen
+  finish() {
+    const { scene, renderer, player } = this.engine;
+    const mats = new Set();
+    scene.traverse((o) => { if (o.isMesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) mats.add(m); });
+    for (const m of mats) applyGI(m);
+    const inner = new Set(this.apt.materials);
+    const flash = player.flashlight.intensity;
+    player.flashlight.intensity = 0; this.bounce.intensity = 0;
+    giUniforms.uGiFlicker.value.setRGB(0.6, 0.42, 0.25);
+    const shoot = (x, y, z, far) => { const p = new THREE.Vector3(x, y, z); const t = this.pmrem.fromScene(scene, 0, 0.12, far, { size: 128, position: p }).texture; return [t, Math.max(0.004, giLuminance(p))]; };
+    this.setZone(false, true);
+    const [street, sl] = shoot(-2.5, 2.4, 9.5, 190);
+    const [room, rl] = shoot(-7.0, H.F1 + 1.55, -2.9, 40);
+    for (const m of mats) {
+      if (!m.isMeshStandardMaterial || !m.envMap) continue;
+      const i = inner.has(m);
+      m.envMap = i ? room : street;
+      (m.userData.envLum ||= { value: 1 }).value = i ? rl : sl;
+    }
+    this.pmrem.dispose();
+    player.flashlight.intensity = flash;
+    this.setZone(false);
+  }
+
+  // Alleen tekenen wat je vanaf deze plek kunt zien
+  setZone(inside, all = false) {
+    const key = all ? 'all' : inside ? 'in' : 'out';
+    if (this._zone === key) return;
+    this._zone = key;
+    for (const g of this.apt.rooms) g.visible = all || inside || g.userData.street;
+    this.streetProps.visible = all || !inside;
+    for (const m of this.outdoorCasters) m.castShadow = all || !inside;
   }
 
   setColliders(name) {
@@ -432,9 +481,10 @@ export class Level1 {
     const { F1, doorZ0, doorZ1, landingZ, stairTopZ } = H;
     const add = (geo, mat, cast = false) => { const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; m.castShadow = cast; scene.add(m); return m; };
     // tegels
-    const tex = checkerTexture(); tex.repeat.set(3.2, 5.4);
     const fl = new THREE.PlaneGeometry(1.6, stairTopZ - landingZ); fl.rotateX(-Math.PI / 2); fl.translate(0, F1 + 0.003, (landingZ + stairTopZ) / 2);
-    add(fl, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35, envMap: this.env, envMapIntensity: 0.5 }));
+    worldUV(fl, 1.0);
+    { const uv = fl.attributes.uv; for (let i = 0; i < uv.count; i++) { const u = uv.getX(i), v = uv.getY(i); uv.setXY(i, (u + v) * 0.7071, (u - v) * 0.7071); } }
+    add(fl, scan('checker', { envMap: this.env, surf: { dirt: 0.8, floor: F1 } }));
     // kokosmatten voor beide deuren
     for (const [x, word, r] of [[-0.52, null, 0.06], [0.52, 'welcome', -0.08]]) {
       const g = new THREE.BoxGeometry(0.75, 0.018, 0.48); g.rotateY(Math.PI / 2 + r); g.translate(x, F1 + 0.01, (doorZ0 + doorZ1) / 2 + 0.05);
@@ -443,12 +493,17 @@ export class Level1 {
     // deur van de buren rechts (dicht)
     const W = doorZ1 - doorZ0 - 0.02;
     const d2 = portiekDoor(W, H.doorH, woodMat, frosted, brass);
-    d2.position.set(0.84, F1, doorZ1 - 0.01);
+    d2.position.set(0.79, F1, doorZ1 - 0.01);
     d2.rotation.y = Math.PI;
     scene.add(d2);
+    // derde deur, recht tegenover de trap
+    const d3 = portiekDoor(0.88, H.doorH, woodMat, frosted, brass);
+    d3.position.set(0.44, F1, landingZ + 0.02);
+    d3.rotation.y = -Math.PI / 2;
+    scene.add(d3);
     // witte kozijnen met bovenlicht (links brandt er nog licht achter)
-    const white = new THREE.MeshStandardMaterial({ color: 0xd8d4c8, roughness: 0.5 });
-    const warm = new THREE.MeshStandardMaterial({ color: 0x302010, emissive: 0xffc060, emissiveIntensity: 0.7 });
+    const white = this.M.frame;
+    const warm = new THREE.MeshStandardMaterial({ color: 0x302010, emissive: 0xffb454, emissiveIntensity: 1.1 });
     for (const [sx, lit] of [[-0.79, true], [0.79, false]]) {
       const n = Math.sign(-sx);
       const z0 = doorZ0 - 0.07, z1 = doorZ1 + 0.07;
@@ -457,7 +512,7 @@ export class Level1 {
       fb(F1 + 2.1, F1 + 2.2, z0, z1); fb(F1 + 2.65, F1 + 2.72, z0, z1);
       add(new THREE.PlaneGeometry(z1 - z0 - 0.14, 0.45).rotateY(n > 0 ? Math.PI / 2 : -Math.PI / 2).translate(sx + n * 0.012, F1 + 2.425, (z0 + z1) / 2), lit ? warm : this.M.glass);
       // natuurstenen dorpel
-      add(new THREE.BoxGeometry(0.12, 0.04, z1 - z0).translate(sx + n * 0.04, F1 + 0.02, (z0 + z1) / 2), new THREE.MeshStandardMaterial({ color: 0x4a4c50, roughness: 0.4 }));
+      add(new THREE.BoxGeometry(0.12, 0.04, z1 - z0).translate(sx + n * 0.04, F1 + 0.02, (z0 + z1) / 2), new THREE.MeshStandardMaterial({ color: 0x2c3034, roughness: 0.45, envMap: this.env }));
     }
     // huisnummers op de overloop en op de pijlers bij de ingang
     const plate = (text, x, y, z, ry, w = 0.26, h = 0.1) => {
@@ -477,7 +532,7 @@ export class Level1 {
     const pivot = new THREE.Group();
     pivot.position.set(-0.84, F1, doorZ0 + 0.01);
     // gelakte houten deur met smalle matglasstrook, zoals op de overloop in het echt
-    const woodMat = pbr('fine_grained_wood', this.engine.renderer.renderer, { color: 0xe0a050, roughnessMap: null, aoMap: null, roughness: 0.22, envMap: this.env, envMapIntensity: 0.6 });
+    const woodMat = scan('oak', { maps: 'dn', color: 0xd8803c, roughness: 0.34, normalScale: 0.35, envMap: this.env, surf: { dirt: 0.45, floor: F1 } });
     const brass = new THREE.MeshStandardMaterial({ color: 0xc8a050, metalness: 1, roughness: 0.3, envMap: this.env });
     const frosted = new THREE.MeshStandardMaterial({ color: 0xb8b4a8, roughness: 0.35, transparent: true, opacity: 0.7, envMap: this.env, envMapIntensity: 1.2 });
     const door = portiekDoor(W, doorH, woodMat, frosted, brass);
@@ -489,19 +544,13 @@ export class Level1 {
     this.doorMeshes = door.children.filter((c) => c.isMesh);
 
     // warm schijnsel net achter de deur: valt door de kier op de overloop
-    const gap = new THREE.PointLight(0xff9a48, 1.5, 3.2, 2);
-    gap.position.set(-1.6, F1 + 1.7, -4.75);
-    scene.add(gap);
-    this.gapLight = gap;
+    this.bakeLights.push({ p: [-1.9, F1 + 2.3, -5.1], c: [1.5, 1.05, 0.63], g: 1, direct: true });
 
     // portieklamp: één zwak peertje in een bolle glazen kap boven de overloop
-    const globe = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.2, 0.85, 0.5) }));
-    globe.position.set(0, 4.85, H.landingZ + 0.12);
+    const globe = new THREE.Mesh(new THREE.SphereGeometry(0.085, 24, 16), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 2.3, 1.5) }));
+    globe.position.set(0, 4.9, -4.55);
     scene.add(globe);
-    const pl = new THREE.PointLight(0xffc890, 1.6, 9, 2);
-    pl.position.set(0, 4.78, H.landingZ + 0.25);
-    scene.add(pl);
-    this.porchLight = pl;
+    this.bakeLights.push({ p: [0, 4.74, -4.55], c: [1.0, 0.73, 0.46], g: 0, direct: true });
     this.porchGlobe = globe;
   }
 
@@ -521,22 +570,17 @@ export class Level1 {
 
     // lichtbron in de kamer + een bundel die door het raam naar buiten valt
     // lamp met schaduw, zodat het licht niet door de muren naar andere kamers lekt
-    const pl = new THREE.SpotLight(0xff9a48, 6, 10, 1.35, 1, 2);
+    const pl = new THREE.SpotLight(0xffbe84, 6, 12, 1.42, 1, 2);
     pl.position.set(-6.75, H.F1 + 1.45, -0.2);
-    pl.target.position.set(-6.8, H.F1, -3.5);
-    pl.castShadow = true;
-    pl.shadow.mapSize.set(512, 512);
-    pl.shadow.camera.near = 0.1;
-    pl.shadow.camera.far = 10;
-    pl.shadow.bias = -0.002;
-    pl.shadow.normalBias = 0.04;
+    pl.target.position.set(-6.8, H.F1 + 0.3, -3.5);
+    this._still(pl, 512, 0.1, 12);
     scene.add(pl, pl.target);
-    const out = new THREE.SpotLight(0xff9a48, 10, 16, 0.5, 0.9, 2);
-    out.position.set(-7.2, 5.0, 1.05);
-    out.target.position.set(-7.0, 0, 9);
-    scene.add(out, out.target);
     this.roomLight = pl;
-    this.outLight = out;
+    // het schijnsel dat door het raam naar buiten valt
+    this.bakeLights.push({ p: [-6.9, H.F1 + 1.55, 0.3], d: [0.02, -0.25, 1], c: [9, 6.3, 3.8], angle: 1.3, pen: 0.8, g: 1, direct: true });
+    // zaklamplicht dat van muren en vloer terugkaatst
+    this.bounce = new THREE.PointLight(0xffe0b8, 0, 7, 1.6);
+    scene.add(this.bounce);
     this.flicker = new Flicker();
   }
 
@@ -559,18 +603,16 @@ export class Level1 {
     // flikkerend raam
     const lv = this.flicker.update(dt);
     this.roomLight.intensity = 9 * lv;
-    this.outLight.intensity = 22 * lv;
-    if (this.gapLight) this.gapLight.intensity = 0.3 + 2.0 * lv;
-    this.sky.material.uniforms.uTime.value = this.time;
+    giUniforms.uGiFlicker.value.setRGB(1.0 * lv, 0.7 * lv, 0.42 * lv);
+    this.M.water.normalMap.offset.set(this.time * 0.006, this.time * 0.011);
     // portieklamp: brandt zwak, zakt af en toe even weg
-    if (this.porchLight) {
+    if (this.porchGlobe) {
       if (Math.random() < dt * 0.15) this._porchDip = 0.25 + Math.random() * 0.4;
       this._porchDip = Math.max(0, (this._porchDip || 0) - dt);
       const pv = this._porchDip > 0 ? 0.35 + Math.random() * 0.2 : 1;
-      this.porchLight.intensity = 1.6 * pv;
-      this.porchGlobe.material.color.setRGB(1.2 * pv, 0.85 * pv, 0.5 * pv);
+      this.porchGlobe.material.color.setRGB(5 * pv, 3.5 * pv, 2 * pv);
     }
-    this.shadeMat.emissiveIntensity = 0.05 + 1.6 * lv;
+    this.shadeMat.emissiveIntensity = 0.05 + 5 * lv;
     if (this.hum) this.hum.setVolume(0.15 + 0.9 * lv);
 
     // kraaien, op willekeurige plekken op het dak of in de bomen
@@ -587,6 +629,7 @@ export class Level1 {
       for (const d of this.apt.doors) moved = d.update(dt) || moved;
       this.apt.update(dt);
       this.ending.update(dt);
+      if (moved) this.roomLight.shadow.needsUpdate = true;
       if (moved || !this._doorInit) { this._doorInit = true; this._refreshDoorColliders(); }
     }
     this._battery(dt);
@@ -685,7 +728,21 @@ export class Level1 {
     if (this.batt <= 0) k = 0.08;
     // binnen weerkaatst alles dichtbij: daar de lamp zachter
     const indoor = (this.state === 'inside' || this.state === 'opening') && player.pos.z > -8.85;
-    player.flashlight.intensity = player.flashBase * k * (indoor ? 0.6 : 1) * (this.ending && ['reveal', 'laugh', 'blink'].includes(this.ending.phase) ? 0.25 : 1);
+    const cam = this.engine.camera;
+    const dir = this._dir || (this._dir = new THREE.Vector3());
+    cam.getWorldDirection(dir);
+    // afstand tot waar de bundel op valt: dichtbij regelt de camera het licht terug, zoals een echte camera
+    let hit = giRaycast(cam.position, dir);
+    if (this.state === 'inside') for (const d of this.apt.doors) hit = Math.min(hit, d.hit(cam.position, dir));
+    if (this.state === 'inside' && hit > 6) hit = 4.5; // door een raam naar buiten: reken met de kamer
+    this._hit = this._hit === undefined ? hit : this._hit + (hit - this._hit) * Math.min(1, dt * 5);
+    const expo = Math.min(this.state === 'inside' ? 1 : 2, Math.max(0.03, (this._hit / 3.4) ** 1.5));
+    this.setZone(player.pos.x < -0.75 && player.pos.z < 0.6 && this.state === 'inside');
+    player.flashlight.intensity = player.flashBase * k * expo * (this.ending && ['reveal', 'laugh', 'blink'].includes(this.ending.phase) ? 0.25 : 1);
+    if (this.bounce) {
+      this.bounce.position.copy(cam.position).addScaledVector(dir, Math.max(0.1, this._hit * 0.65));
+      this.bounce.intensity = player.flashlight.intensity * 0.036 * (this._hit < 9 ? 1 : 0);
+    }
     if (this.engine.audio) this.engine.audio.setIndoor(indoor);
     if (this._battEl) {
       this._battEl.style.width = `${Math.round(this.batt * 100)}%`;

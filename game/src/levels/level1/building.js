@@ -8,7 +8,7 @@ export const H = {
   EAVE: 8.6, // dakgoot
   RIDGE: 12.9,
   DEPTH: 8.9,
-  WALL: 0.35,
+  WALL: 0.33,
   sill1: 3.55, head1: 5.25,
   sill2: 6.45, head2: 8.1,
   stairZ0: 1.0, // onderste trede (steekt buiten de gevel uit)
@@ -115,12 +115,13 @@ function bay(batch, c, y0, y1, bands, w = 3.0, p = 0.5, glassFor = () => 'glass'
 function risalit(batch, X, y0, y1, bands, key, glassFor) {
   const R = H.RIS;
   const A = [X(R.x0), 0], B = [X(R.x0), R.front], Cc = [X(R.cx), R.front], D = [X(R.x1), 0];
-  const poly = [A, B, Cc, D];
+  // hol van binnen: daar ligt de woonkamer
+  const poly = [A, B, Cc, D, [X(-5.82), 0], [X(-6.19), 0.36], [X(-8.62), 0.36], [X(-8.62), 0]];
   let y = y0;
   bands.forEach(([s, h], i) => {
     prism(batch, key, poly, y, s);
     // pijler links van het voorraam
-    prism(batch, key, [A, B, [X(R.win0), R.front], [X(R.win0), 0]], s, h);
+    prism(batch, key, [A, B, [X(R.win0), R.front], [X(R.win0), 0.36], [X(-8.62), 0.36], [X(-8.62), 0]], s, h);
     const g = glassFor(i);
     windowOnSegment(batch, [X(R.win0), R.front], Cc, s, h, { inset: 0.08, glass: g, mullions: [0.33, 0.66] });
     windowOnSegment(batch, Cc, D, s, h, { inset: 0.08, glass: g, transom: false });
@@ -240,7 +241,7 @@ export function buildBlock(batch, ox, { lit = false } = {}) {
   // deuren op de overloop: links (het appartement), rechts, en achter (trappenhuis)
   if (!lit) batch.box('wood', X(-0.84), F1, H.doorZ0, X(-0.8), F1 + 2.1, H.doorZ1);
   if (!lit) batch.box('wood', X(0.8), F1, H.doorZ0, X(0.84), F1 + 2.1, H.doorZ1);
-  batch.box('wood', X(-0.45), F1, landingZ - 0.02, X(0.45), F1 + 2.1, landingZ + 0.03);
+  if (!lit) batch.box('wood', X(-0.45), F1, landingZ - 0.02, X(0.45), F1 + 2.1, landingZ + 0.03);
 
   // Regenpijpen
   for (const px of [-5.25, -1.15, 1.15, 8.8]) {

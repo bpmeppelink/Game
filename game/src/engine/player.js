@@ -1,9 +1,26 @@
 import * as THREE from 'three';
 
 const EYE = 1.65;
-const RADIUS = 0.3;
+const RADIUS = 0.24; // smal genoeg voor de smalle deuren op de plattegrond
 const SPEED = 1.5; // m/s, rustig lopen
 const LOOK_SENS = 0.0042; // rad per px
+
+// Lichtbeeld van een echte zaklamp: felle kern, ringen van de reflector en een zachte rand
+function beamTexture() {
+  const N = 256, d = new Uint8Array(N * N * 4);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const x = (i + 0.5) / N * 2 - 1, y = (j + 0.5) / N * 2 - 1, r = Math.hypot(x, y), a = Math.atan2(y, x);
+    let v = 0.72 * Math.exp(-r * r * 9) + 0.26 * (1 - Math.min(1, r)) ** 1.5;
+    v *= 1 + 0.05 * Math.sin(r * 30 + 0.5 * Math.sin(a * 2)) * Math.min(1, r * 3);
+    v += 0.018 * Math.exp(-(((r - 0.6 - 0.02 * Math.sin(a * 3)) / 0.07) ** 2));
+    v *= 1 + 0.05 * Math.sin(a * 5 + r * 4);
+    v = Math.max(0, Math.min(1, v));
+    const o = (j * N + i) * 4; d[o] = 255 * v; d[o + 1] = 255 * v * (1 - 0.05 * r); d[o + 2] = 255 * v * (1 - 0.14 * r); d[o + 3] = 255;
+  }
+  const t = new THREE.DataTexture(d, N, N);
+  t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
+  return t;
+}
 
 export class Player {
   constructor(camera) {
@@ -22,9 +39,10 @@ export class Player {
     camera.rotation.order = 'YXZ';
 
     // Zaklampje: smalle, gelige bundel met schaduw. Hangt iets rechtsonder, zoals in een hand.
-    const fl = new THREE.SpotLight(0xffd9a0, 26, 24, 0.4, 0.8, 2);
+    const fl = new THREE.SpotLight(0xffe6c4, 26, 30, 0.5, 0.35, 2);
+    fl.map = beamTexture();
     fl.castShadow = true;
-    fl.shadow.mapSize.set(512, 512);
+    fl.shadow.mapSize.set(1024, 1024);
     fl.shadow.camera.near = 0.2;
     fl.shadow.camera.far = 22;
     fl.shadow.bias = -0.0008;
@@ -34,7 +52,7 @@ export class Player {
     fl.target.position.set(0.0, -0.05, -5);
     camera.add(fl.target);
     this.flashlight = fl;
-    this.flashBase = 17;
+    this.flashBase = 62;
     this._sway = new THREE.Vector2();
   }
 

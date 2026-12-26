@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { worldUV } from './textures.js';
+import { Batch } from './batch.js';
 
 // Scharnierende deur. Werkt voor elke level: geef scharnierpunt, eindpunt en materialen mee.
-// style: 'panel' (vijf liggende panelen, jaren-30) | 'glass' (suitedeur met ruitjes) | 'glassTop' (matglas boven)
+// style: 'panel' (matglas bovenin, liggende panelen, jaren-30) | 'glass' (suitedeur met ruitjes) | 'glassTop' (matglas boven)
 export class Door {
   constructor({ hinge, end, y = 0, height = 2.05, thickness = 0.04, wood, glass, knob, style = 'panel', openSign = 1, openAngle = 1.6, angle = 0, creak = 0.6 }) {
     this.openSign = openSign;
@@ -18,58 +18,39 @@ export class Door {
     this.pivot.position.set(hinge[0], y, hinge[1]);
     const leaf = new THREE.Group();
     this.pivot.add(leaf);
-    this.meshes = [];
-
     const T = thickness;
-    const add = (geo, mat) => {
-      const m = new THREE.Mesh(geo, mat);
-      m.castShadow = m.receiveShadow = true;
-      leaf.add(m);
-      this.meshes.push(m);
-      return m;
+    const b = new Batch({ bevel: 0.004 });
+    b.material('wood', wood, { tile: 0.9 }); b.material('glass', glass, { tile: 0.12, castShadow: false }); if (knob) b.material('knob', knob);
+    const box = (z0, y0, z1, y1, th, k = 'wood', x = 0) => b.box(k, x - th / 2, y0, z0, x + th / 2, y1, z1);
+    const H = height, s = 0.105, base = s * 1.7; // stijlbreedte, onderregel
+    box(0.005, 0.006, s, H, T); box(W - s, 0.006, W - 0.005, H, T);
+    box(s, 0.006, W - s, base, T - 0.002); box(s, H - s, W - s, H, T - 0.002);
+    // paneel met een smal lijstje eromheen
+    const panel = (y0, y1) => {
+      box(s, y0, W - s, y1, T * 0.42);
+      for (const x of [-1, 1]) { const q = x * T * 0.32; box(s, y0, s + 0.012, y1, 0.008, 'wood', q); box(W - s - 0.012, y0, W - s, y1, 0.008, 'wood', q); box(s, y0, W - s, y0 + 0.012, 0.008, 'wood', q); box(s, y1 - 0.012, W - s, y1, 0.008, 'wood', q); }
     };
-    const box = (z0, y0, z1, y1, th, mat, x = 0) => {
-      const g = new THREE.BoxGeometry(th, y1 - y0, z1 - z0);
-      g.translate(x, (y0 + y1) / 2, (z0 + z1) / 2);
-      worldUV(g, 0.9);
-      return add(g, mat);
-    };
-    const H = height, s = 0.11; // stijl-breedte
-    box(0.005, 0, W - 0.005, s * 1.2, T, wood);
-    box(0.005, H - s, W - 0.005, H, T, wood);
-    box(0.005, 0, s, H, T, wood);
-    box(W - s, 0, W - 0.005, H, T, wood);
     if (style === 'panel') {
-      // vijf liggende panelen met regels ertussen
-      const top = H - s, bot = s * 1.2, n = 5, gap = 0.06;
-      const ph = (top - bot - gap * (n - 1)) / n;
-      for (let i = 0; i < n; i++) {
-        const a = bot + i * (ph + gap);
-        box(s, a, W - s, a + ph, T * 0.45, wood);
-        if (i < n - 1) box(s, a + ph, W - s, a + ph + gap, T, wood);
-      }
+      const gy = H - s - 0.24, n = 4, gap = 0.075, ph = (gy - gap - base - gap * (n - 1)) / n;
+      box(s, gy, W - s, H - s, 0.008, 'glass'); box(s, gy - gap, W - s, gy, T - 0.002);
+      for (let i = 0; i < n; i++) { const a = base + i * (ph + gap); panel(a, a + ph); if (i < n - 1) box(s, a + ph, W - s, a + ph + gap, T - 0.002); }
     } else if (style === 'glassTop') {
-      box(s, s * 1.2, W - s, 1.05, T * 0.45, wood);
-      box(s, 1.05, W - s, 1.15, T, wood);
-      box(s, 1.15, W - s, H - s, 0.012, glass);
+      panel(base, 0.95); box(s, 0.95, W - s, 1.05, T - 0.002); box(s, 1.05, W - s, H - s, 0.008, 'glass');
     } else {
-      // suitedeur: smalle stijlen, ruitjes in een raster
-      box(s, s * 1.2, W - s, 0.6, T * 0.45, wood);
-      const rows = 4, y0 = 0.6, y1 = H - s;
-      for (let r = 1; r < rows; r++) box(s, y0 + ((y1 - y0) * r) / rows - 0.015, W - s, y0 + ((y1 - y0) * r) / rows + 0.015, T, wood);
-      box(W / 2 - 0.015, y0, W / 2 + 0.015, y1, T, wood);
-      box(s, y0, W - s, y1, 0.01, glass);
+      // suitedeur: smalle stijlen, een kolom ruitjes in een raster
+      panel(base, 0.55); box(s, 0.55, W - s, 0.62, T - 0.002);
+      const rows = 5, y0 = 0.62, y1 = H - s;
+      for (let r = 1; r < rows; r++) box(s, y0 + ((y1 - y0) * r) / rows - 0.012, W - s, y0 + ((y1 - y0) * r) / rows + 0.012, T * 0.8);
+      box(s, y0, W - s, y1, 0.006, 'glass');
     }
-    if (knob) {
-      const k = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.12, 6), knob);
-      k.rotation.z = Math.PI / 2;
-      k.position.set(0, 1.0, W - 0.08);
-      leaf.add(k);
-      const h1 = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.02, 0.13), knob);
-      h1.position.set(T / 2 + 0.05, 1.0, W - 0.13);
-      const h2 = h1.clone(); h2.position.x = -h1.position.x;
-      leaf.add(h1, h2);
+    if (knob) for (const x of [-1, 1]) {
+      b.box('knob', Math.min(x * T / 2, x * (T / 2 + 0.006)), 0.93, W - 0.07, Math.max(x * T / 2, x * (T / 2 + 0.006)), 1.1, W - 0.035);
+      const q = (px, y, z) => new THREE.Vector3(x * (T / 2 + px), y, W - z);
+      b.add('knob', new THREE.TubeGeometry(new THREE.CatmullRomCurve3([q(0, 1.04, 0.052), q(0.045, 1.04, 0.052), q(0.05, 1.04, 0.07), q(0.046, 1.032, 0.17)], false, 'catmullrom', 0.1), 14, 0.0075, 8));
     }
+    for (const y of [0.25, H - 0.25]) b.add('wood', new THREE.CylinderGeometry(0.008, 0.008, 0.1, 10).translate(T / 2, y, 0.002));
+    this.meshes = Object.values(b.build(leaf));
+    for (const m of this.meshes) m.userData.noBake = true;
     this._apply();
   }
 
@@ -90,6 +71,17 @@ export class Door {
     const ex = p.x + Math.sin(this.pivot.rotation.y) * this.width;
     const ez = p.z + Math.cos(this.pivot.rotation.y) * this.width;
     return { type: 'box', minX: Math.min(p.x, ex) - 0.04, maxX: Math.max(p.x, ex) + 0.04, minZ: Math.min(p.z, ez) - 0.04, maxZ: Math.max(p.z, ez) + 0.04 };
+  }
+
+  // Afstand langs een kijkstraal tot het deurblad (of Infinity); de hoogte doet er niet toe.
+  hit(o, d) {
+    const p = this.pivot.position, a = this.pivot.rotation.y;
+    const ex = Math.sin(a), ez = Math.cos(a);
+    const det = d.x * ez - d.z * ex;
+    if (Math.abs(det) < 1e-4) return Infinity;
+    const x = p.x - o.x, z = p.z - o.z;
+    const t = (x * ez - z * ex) / det, s = (x * d.z - z * d.x) / det;
+    return t > 0 && s > 0 && s < this.width ? t : Infinity;
   }
 
   update(dt) {

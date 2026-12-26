@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { treeGeometry } from './props.js';
+import { treeGeometry, carGeometry } from './props.js';
+import { scan, paint, tex, PropSet } from '../../engine/assets.js';
 
 // De omgeving voor de flat: klinkerstraat, bomenstrook, weg langs het kanaal, vangrail,
 // kanaal met damwanden, een witte ophaalbrug met groene torens, woonboten en de bebouwing
@@ -32,28 +33,19 @@ function rng(seed) {
   return () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
 }
 
-// Gevel met ramen in een raster; een paar ramen branden (lichtkaart apart)
-function windowTextures(cols, rows, seed, { lit = 0.12, balcony = false } = {}) {
-  const R = rng(seed);
-  const pattern = [];
-  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) pattern.push(R() < lit ? 0.4 + R() * 0.6 : 0);
-  const W = 256, H = 256, cw = W / cols, ch = H / rows;
-  const draw = (emit) => (g) => {
-    g.fillStyle = emit ? '#000' : '#9a9a9a'; g.fillRect(0, 0, W, H);
-    if (!emit) for (let k = 0; k < 2500; k++) { g.fillStyle = `rgba(0,0,0,${R() * 0.15})`; g.fillRect(R() * W, R() * H, 3, 1.5); }
-    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
-      const x = i * cw + cw * 0.2, y = j * ch + ch * 0.18, w = cw * 0.6, h = ch * 0.62;
-      const l = pattern[j * cols + i];
-      if (emit) {
-        if (l > 0) { g.fillStyle = `rgba(255,${150 + l * 60},${70 + l * 40},${l})`; g.fillRect(x, y, w, h); }
-      } else {
-        g.fillStyle = l > 0 ? '#3a2a1a' : '#101216'; g.fillRect(x, y, w, h);
-        g.fillStyle = '#c8c4bc'; g.fillRect(x - 1, y - 1, w + 2, 2); g.fillRect(x - 1, y + h - 1, w + 2, 2); g.fillRect(x + w / 2 - 1, y, 2, h);
-        if (balcony) { g.fillStyle = '#2a2a2a'; g.fillRect(i * cw + 2, y + h * 0.62, cw - 4, h * 0.42); }
-      }
-    }
-  };
-  return { map: canvasTex(W, H, draw(false)), emissiveMap: canvasTex(W, H, draw(true)) };
+// Verlicht raam van de overburen: gordijnen, lamp boven tafel, wand met kast, onscherp zoals van ver
+function litWindowTex() {
+  return canvasTex(256, 128, (g) => {
+    const q = g.createRadialGradient(150, 34, 4, 150, 50, 150);
+    q.addColorStop(0, '#ffe2a8'); q.addColorStop(0.25, '#c88a48'); q.addColorStop(1, '#4a2a14');
+    g.fillStyle = q; g.fillRect(0, 0, 256, 128);
+    g.filter = 'blur(2px)';
+    g.fillStyle = 'rgba(40,22,12,0.75)'; g.fillRect(196, 40, 34, 88); g.fillRect(70, 96, 90, 32); g.fillRect(96, 52, 22, 16);
+    g.fillStyle = '#fff0cc'; g.beginPath(); g.ellipse(150, 30, 13, 7, 0, 0, 7); g.fill();
+    for (const [a, b] of [[0, 44], [220, 256]]) for (let x = a; x < b; x += 6) { g.fillStyle = `rgba(${150 + (x * 7) % 40},${104 + (x * 5) % 30},60,0.92)`; g.fillRect(x, 0, 6, 128); }
+    g.filter = 'none';
+    g.fillStyle = '#1a1410'; g.fillRect(124, 0, 7, 128); g.fillRect(0, 0, 256, 5); g.fillRect(0, 123, 256, 5); g.fillRect(0, 0, 5, 128); g.fillRect(251, 0, 5, 128);
+  });
 }
 
 export function buildSurroundings(level, b, scene, colliders) {
@@ -64,29 +56,26 @@ export function buildSurroundings(level, b, scene, colliders) {
 
   // ---- extra materialen ----
   const mat = {
-    asphalt: new THREE.MeshStandardMaterial({ map: canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#3a3a3c'; g.fillRect(0, 0, w, h); const R = rng(2); for (let i = 0; i < 9000; i++) { const v = 30 + R() * 50; g.fillStyle = `rgb(${v},${v},${v + 2})`; g.fillRect(R() * w, R() * h, 1.5, 1.5); } }), color: 0x8a8a8a, roughness: 0.35, envMap: env, envMapIntensity: 0.8 }),
-    grass: new THREE.MeshStandardMaterial({ map: canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#2a3018'; g.fillRect(0, 0, w, h); const R = rng(3); for (let i = 0; i < 3000; i++) { g.fillStyle = `rgba(${60 + R() * 60},${70 + R() * 50},${20 + R() * 20},0.5)`; g.fillRect(R() * w, R() * h, 1, 3); } }), roughness: 1 }),
-    line: new THREE.MeshStandardMaterial({ color: 0xb8b8b0, roughness: 0.6 }),
-    white: new THREE.MeshStandardMaterial({ color: 0xd8d6cc, roughness: 0.4, metalness: 0.2, envMap: env, envMapIntensity: 0.4 }),
-    green: new THREE.MeshStandardMaterial({ color: 0x1c3a2c, roughness: 0.5, metalness: 0.4, envMap: env, envMapIntensity: 0.4 }),
-    pile: new THREE.MeshStandardMaterial({ map: canvasTex(64, 64, (g, w, h) => { for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#1c1a16' : '#2a261e'; g.fillRect(i * 8, 0, 8, h); } }), roughness: 0.8 }),
+    asphalt: scan('asphalt', { envMap: env, surf: { dirt: 0.25, wet: true } }),
+    grass: scan('grass', { envMap: env, normalScale: 1.6, surf: { dirt: 0.7, floor: -5 } }),
+    line: scan('concrete', { envMap: env, color: 0xffffff, surf: { dirt: 1, floor: -5 } }),
+    white: paint(0xe6e4dc, { envMap: env, peel: -0.62 }),
+    green: scan('greensteel', { envMap: env, roughness: 0.8 }),
+    pile: scan('steelrust', { envMap: env, color: 0x6a5c50, surf: { dirt: 1, floor: -1.2 } }),
     hull: new THREE.MeshStandardMaterial({ color: 0x202428, roughness: 0.6, metalness: 0.3, envMap: env, envMapIntensity: 0.5 }),
-    cabinWhite: new THREE.MeshStandardMaterial({ color: 0xb8b8b0, roughness: 0.5 }),
-    cabinWood: new THREE.MeshStandardMaterial({ color: 0x5a4030, roughness: 0.8 }),
-    warmWin: new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffa858, emissiveIntensity: 0.9 }),
+    cabinWhite: paint(0xc8c8c4, { envMap: env }),
+    cabinWood: scan('planks', { envMap: env, surf: { dirt: 0.8, floor: 0 } }),
+    warmWin: new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: litWindowTex(), emissiveIntensity: 0.9, roughness: 0.15, envMap: env }),
     redWhite: new THREE.MeshStandardMaterial({ map: canvasTex(64, 8, (g) => { for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#e8e4dc' : '#b01818'; g.fillRect(i * 8, 0, 8, 8); } }), roughness: 0.5 }),
     redLamp: new THREE.MeshStandardMaterial({ color: 0x200000, emissive: 0xff1a0a, emissiveIntensity: 2.5 }),
-    poleLamp: new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffc890, emissiveIntensity: 1.6 }),
+    poleLamp: new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffc890, emissiveIntensity: 9 }),
   };
-  const facade = (cols, rows, seed, color, opts) => {
-    const t = windowTextures(cols, rows, seed, opts);
-    return new THREE.MeshStandardMaterial({ map: t.map, emissiveMap: t.emissiveMap, emissive: 0xffffff, emissiveIntensity: 1.2, color, roughness: 0.85 });
-  };
-  mat.facTower = facade(4, 4, 11, 0xc8a878, { lit: 0.14, balcony: true });
-  mat.facDark = facade(4, 4, 12, 0x4a3a34, { lit: 0.1, balcony: true });
-  mat.facRow = facade(4, 3, 13, 0x8a4030, { lit: 0.12 });
-  mat.facOld = facade(4, 3, 14, 0x9a4a38, { lit: 0.08 });
-  b.material('asphalt', mat.asphalt, { tile: 4, castShadow: false });
+  const facade = (name) => { const m = scan(name, { envMap: env, maps: 'da', emissiveMap: tex(name + '_e'), emissive: 0xffffff, emissiveIntensity: 1.5 }); return m; };
+  mat.facTower = facade('facTower');
+  mat.facDark = facade('facDark');
+  mat.facRow = facade('facRow');
+  mat.facOld = facade('facOld');
+  b.material('asphalt', mat.asphalt, { tile: 3, castShadow: false });
   b.material('grass', mat.grass, { tile: 2, castShadow: false });
   b.material('line', mat.line, { castShadow: false });
   b.material('white', mat.white);
@@ -95,7 +84,7 @@ export function buildSurroundings(level, b, scene, colliders) {
   b.material('hull', mat.hull);
   b.material('cabinWhite', mat.cabinWhite);
   b.material('cabinWood', mat.cabinWood, { tile: 1 });
-  b.material('warmWin', mat.warmWin, { castShadow: false });
+  b.material('warmWin', mat.warmWin, { castShadow: false, keepUV: true });
   b.material('redWhite', mat.redWhite, { tile: 1.6 });
   b.material('redLamp', mat.redLamp, { castShadow: false });
   b.material('poleLamp', mat.poleLamp, { castShadow: false });
@@ -108,6 +97,21 @@ export function buildSurroundings(level, b, scene, colliders) {
   const box = (k, x0, y0, z0, x1, y1, z1) => b.box(k, Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1), Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1));
   const solid = (x0, z0, x1, z1) => colliders.push({ type: 'box', minX: Math.min(x0, x1), maxX: Math.max(x0, x1), minZ: Math.min(z0, z1), maxZ: Math.max(z0, z1) });
   const add = (k, g) => b.add(k, g);
+
+  // ---- geparkeerde auto's ----
+  const chromeMat = new THREE.MeshStandardMaterial({ color: 0x9a9da0, roughness: 0.25, metalness: 1, envMap: env });
+  const carMats = { glass: M.glass, dark: M.roofDark, tire: M.tire, rim: chromeMat, lamp: new THREE.MeshStandardMaterial({ color: 0xaab0b4, roughness: 0.08, metalness: 0.6, envMap: env }), tail: new THREE.MeshStandardMaterial({ color: 0x5a0604, roughness: 0.12, envMap: env }), plate: new THREE.MeshStandardMaterial({ color: 0xc8a018, roughness: 0.5 }) };
+  const carGeo = [];
+  function car(cx, z, kind, colour, dir) {
+    const g = (carGeo[kind] ||= carGeometry(kind));
+    const grp = new THREE.Group();
+    const paint = new THREE.MeshPhysicalMaterial({ color: colour, roughness: 0.42, metalness: 0.35, clearcoat: 1, clearcoatRoughness: 0.09, envMap: env });
+    for (const [k, geo] of Object.entries(g)) { const m = new THREE.Mesh(geo, k === 'paint' ? paint : carMats[k]); m.castShadow = k !== 'glass'; m.receiveShadow = true; grp.add(m); }
+    grp.position.set(cx, 0, z);
+    if (dir < 0) grp.rotation.y = Math.PI;
+    scene.add(grp);
+    solid(cx - 2.25, z - 0.92, cx + 2.25, z + 0.92);
+  }
 
   // ---- deze kant: stoep, klinkers, gras met bomen, asfalt, stoep, vangrail ----
   box('sidewalk', XL, 0, 0, XR, 0.12, L.walk);
@@ -146,12 +150,10 @@ export function buildSurroundings(level, b, scene, colliders) {
     if (Math.abs(x - BX) < BW + 3) continue;
     trees.push([x, (L.grass[0] + L.grass[1]) / 2, i]);
   }
+  // vier boomvormen, telkens anders gedraaid en geschaald (instanties: goedkoop voor de telefoon)
+  const forest = [];
   for (const [x, z, i] of trees) {
-    const t = new THREE.Mesh(treeGeometry(i * 7919 + 13), M.bark);
-    t.position.set(x, 0.1, z);
-    t.rotation.y = i * 1.7;
-    t.scale.setScalar(1.25 + (i % 3) * 0.12);
-    scene.add(t);
+    forest.push([x, 0.08, z, i * 1.7, 1.12 + (i % 3) * 0.1, i]);
     colliders.push({ type: 'circle', x, z, r: 0.3 });
   }
 
@@ -162,6 +164,7 @@ export function buildSurroundings(level, b, scene, colliders) {
     add('metal', new THREE.CylinderGeometry(0.06, 0.09, 8, 8).translate(x, 4, z));
     add('metal', new THREE.BoxGeometry(0.12, 0.08, 1.2).translate(x, 7.95, z - 0.55));
     add('poleLamp', new THREE.BoxGeometry(0.22, 0.04, 0.45).translate(x, 7.89, z - 1.0));
+    if (Math.abs(x) < 75) level.bakeLights.push({ p: [x, 7.8, z - 1.0], d: [0, -1, -0.12], c: [105, 78, 50], angle: 1.25, pen: 0.8, g: 0, direct: true });
     colliders.push({ type: 'circle', x, z, r: 0.12 });
   }
 
@@ -181,7 +184,7 @@ export function buildSurroundings(level, b, scene, colliders) {
     // pijlers in het water met houten remmingwerk
     for (const z of [zLeaf0 - 1.2, zLeaf1 + 1.2]) {
       box('concrete', x0 - 0.4, -2.0, z - 0.9, x1 + 0.4, -0.75, z + 0.9);
-      for (let x = x0 - 1.6; x <= x1 + 1.6; x += 0.9) if (x < x0 - 0.5 || x > x1 + 0.5) add('pile', new THREE.CylinderGeometry(0.14, 0.14, 2.4, 8).translate(x, -0.6, z));
+      for (let x = x0 - 1.6; x <= x1 + 1.6; x += 0.9) if (x < x0 - 0.5 || x > x1 + 0.5) add('pile', new THREE.CylinderGeometry(0.14, 0.14, 2.4, 14).translate(x, -0.6, z));
       for (const sx of [x0 - 1.7, x1 + 1.7]) box('pile', sx - 0.1, -1.6, zLeaf0 - 6, sx + 0.1, 0.1, zLeaf1 + 6);
     }
     // landhoofden
@@ -242,10 +245,7 @@ export function buildSurroundings(level, b, scene, colliders) {
     solid(x0 - 2, L.quay, x0 + 0.1, zt);
     solid(x1 - 0.1, L.quay, x1 + 2, zt);
     // rood licht dat de omgeving een beetje kleurt
-    const red = new THREE.PointLight(0xff2010, 2.5, 9, 2);
-    red.position.set(x1 - 0.1, 2.8, zt - 3.0);
-    scene.add(red);
-    level.bridgeRedLight = red;
+    level.bakeLights.push({ p: [x1 - 0.1, 2.8, zt - 3.0], c: [0.7, 0.015, 0.005], g: 0, direct: true });
   }
 
   // ---- kademuur aan de overkant en de grond daar ----
@@ -254,7 +254,7 @@ export function buildSurroundings(level, b, scene, colliders) {
   box('grass', XL, -0.2, L.far, XR, 0.3, L.far + 4);
   box('asphalt', XL, 0.1, L.far + 4, XR, 0.2, L.far + 10);
   box('sidewalk', XL, 0.1, L.far + 10, XR, 0.3, L.far + 14);
-  for (let x = -58; x < 100; x += 11) { if (Math.abs(x - BX) < BW + 3) continue; const t = new THREE.Mesh(treeGeometry(x * 31 + 7), M.bark); t.position.set(x, 0.3, L.far + 2.2); t.rotation.y = x; t.scale.setScalar(1.3); scene.add(t); }
+  for (let x = -58; x < 100; x += 11) { if (Math.abs(x - BX) < BW + 3) continue; forest.push([x, 0.3, L.far + 2.2, x, 1.15, x + 60]); }
 
   // ---- woonboten aan de overkant ----
   const boats = [[-44, 16, 0], [-24, 20, 1], [16, 14, 2], [34, 18, 0], [58, 16, 1]];
@@ -311,8 +311,8 @@ export function buildSurroundings(level, b, scene, colliders) {
   // ================= Links: nieuwbouwrij met rode uitkragende balkons =================
   {
     const x0 = -80, x1 = -9.6, zf = -0.3, h = 12.4;
-    mat.redBalc = new THREE.MeshStandardMaterial({ color: 0x9a2a1c, roughness: 0.6 });
-    mat.facNew = facade(5, 4, 15, 0x9a4632, { lit: 0.1 });
+    mat.redBalc = scan('concrete', { envMap: env, color: 0xb04a38, roughness: 0.8 });
+    mat.facNew = facade('facNew');
     b.material('redBalc', mat.redBalc);
     b.material('facNew', mat.facNew, { tile: 12.4, castShadow: false });
     box('facNew', x0, 0, zf - 11, x1, h, zf);
@@ -339,17 +339,8 @@ export function buildSurroundings(level, b, scene, colliders) {
     box('metal', x0, 0.9, 0.54, x1, 0.95, 0.59);
     box('grass', x0, 0.08, zf, x1, 0.14, 0.55);
     // geparkeerde auto's op de klinkerstraat
-    const carCols = [0x1a1c20, 0x3a3e44, 0x5a1a18, 0xb8b8b0, 0x22303a];
-    [-15, -23.5, -31, -43, -55].forEach((cx, i) => {
-      const key = 'car' + i;
-      b.material(key, new THREE.MeshStandardMaterial({ color: carCols[i], roughness: 0.3, metalness: 0.6, envMap: env, envMapIntensity: 0.8 }));
-      const z = L.street[0] + 1.0;
-      box(key, cx - 2.1, 0.3, z - 0.85, cx + 2.1, 0.95, z + 0.85);
-      box(key, cx - 1.1, 0.95, z - 0.75, cx + 1.0, 1.45, z + 0.75);
-      box('glass', cx - 1.0, 1.0, z - 0.76, cx + 0.9, 1.4, z + 0.76);
-      for (const wx of [-1.35, 1.35]) for (const wz of [-0.78, 0.78]) add('tire', new THREE.CylinderGeometry(0.32, 0.32, 0.22, 12).rotateX(Math.PI / 2).translate(cx + wx, 0.32, z + wz));
-      solid(cx - 2.15, z - 0.9, cx + 2.15, z + 0.9);
-    });
+    [[-15, 1, 0x23262b, 1], [-31, 0, 0x4a1512, -1], [-43, 1, 0x8d9092, 1], [-55, 0, 0x1c2a38, 1]].forEach(([cx, kind, col, dir]) => car(cx, L.street[0] + 1.0, kind, col, dir));
+    solid(-25.7, L.street[0] + 0.1, -21.3, L.street[0] + 1.95); // auto onder een hoes (model in buildStreetProps)
     // fietsenrek bij de bomenstrook
     for (let k = 0; k < 6; k++) add('metal', new THREE.TorusGeometry(0.35, 0.02, 4, 10, Math.PI).translate(-19 + k * 0.5, 0.12, L.grass[0] - 0.05));
     // hoge torens in de verte, aan het eind van de straat
@@ -360,8 +351,8 @@ export function buildSurroundings(level, b, scene, colliders) {
   // ================= Rechts: einde van de straat =================
   {
     // rood-roestbruine kubusvormige nieuwbouw aan het eind van de straat
-    mat.facRust = facade(4, 3, 16, 0x8a3a24, { lit: 0.16, balcony: true });
-    mat.facRed = facade(2, 5, 17, 0x6a1c18, { lit: 0.12 });
+    mat.facRust = facade('facRust');
+    mat.facRed = facade('facRed');
     b.material('facRust', mat.facRust, { tile: 9, castShadow: false });
     b.material('facRed', mat.facRed, { tile: 16, castShadow: false });
     const blocks = [[50, -10, 59, 0.2, 9.2], [59.6, -8, 66, 1.5, 7.4], [66.6, -9, 76, -0.5, 10.5]];
@@ -399,7 +390,7 @@ export function buildSurroundings(level, b, scene, colliders) {
     };
     fence(51, 2.2, 51, L.street[1]);
     // bouwlamp die de hekken en de gevels aan het eind van de straat aanlicht
-    { const bl = new THREE.PointLight(0xffb070, 18, 24, 1.6); bl.position.set(49.5, 4.5, 4.5); scene.add(bl); add('poleLamp', new THREE.BoxGeometry(0.3, 0.2, 0.2).translate(49.5, 4.5, 4.5)); add('metal', new THREE.CylinderGeometry(0.04, 0.04, 4.4, 6).translate(49.5, 2.2, 4.7)); }
+    { level.bakeLights.push({ p: [49.5, 4.3, 4.1], c: [40, 24, 11], g: 0, direct: true }); add('poleLamp', new THREE.BoxGeometry(0.3, 0.2, 0.2).translate(49.5, 4.5, 4.5)); add('metal', new THREE.CylinderGeometry(0.04, 0.04, 4.4, 6).translate(49.5, 2.2, 4.7)); }
     fence(54, 1.0, 58, 1.8);
     fence(58.5, 2.0, 62, 4.5);
     // waarschuwingsbord "werk in uitvoering" op de bomenstrook
@@ -413,16 +404,9 @@ export function buildSurroundings(level, b, scene, colliders) {
       colliders.push({ type: 'circle', x: sx, z: sz, r: 0.1 });
     }
     // geparkeerde auto's vlak voor de bouwhekken
-    [[47.5, 1], [43.5, 3]].forEach(([cx, ci], i) => {
-      const key = 'carR' + i;
-      b.material(key, new THREE.MeshStandardMaterial({ color: [0x1a1c20, 0x2a3a5a, 0x22303a, 0x3a3e44][ci], roughness: 0.3, metalness: 0.6, envMap: env, envMapIntensity: 0.8 }));
-      const z = L.street[0] + 1.0;
-      box(key, cx - 2.1, 0.3, z - 0.85, cx + 2.1, 0.95, z + 0.85);
-      box(key, cx - 1.1, 0.95, z - 0.75, cx + 1.0, 1.5, z + 0.75);
-      box('glass', cx - 1.0, 1.0, z - 0.76, cx + 0.9, 1.45, z + 0.76);
-      for (const wx of [-1.35, 1.35]) for (const wz of [-0.78, 0.78]) add('tire', new THREE.CylinderGeometry(0.32, 0.32, 0.22, 12).rotateX(Math.PI / 2).translate(cx + wx, 0.32, z + wz));
-      solid(cx - 2.15, z - 0.9, cx + 2.15, z + 0.9);
-    });
+    car(47.5, L.street[0] + 1.0, 0, 0x1e2f4a, -1);
+    car(42.3, L.street[0] + 1.0, 1, 0x35393d, -1);
+    car(17.5, L.street[0] + 1.0, 1, 0x5b1a16, -1);
     // zwart-wit paaltje en rood-wit hek bij de vangrail, vlak rechts van de flat
     {
       const px = 5.5, pz = L.street[1] + 0.6;
@@ -430,13 +414,13 @@ export function buildSurroundings(level, b, scene, colliders) {
       add('roofDark', new THREE.BoxGeometry(0.22, 0.4, 0.18).translate(px, 2.1, pz));
       colliders.push({ type: 'circle', x: px, z: pz, r: 0.1 });
       fence(7.5, L.grass[1] - 0.3, 9.6, L.grass[1] - 0.2);
-      // betonnen kastje met graffiti-vlekken
-      box('concrete', 11.2, 0, L.grass[1] - 0.6, 11.9, 1.4, L.grass[1] - 0.1);
+      // schakelkast (model in buildStreetProps)
+      solid(11.0, L.grass[1] - 0.75, 12.0, L.grass[1] - 0.2);
     }
     // laag jaren-zestig blok van vier lagen met doorlopende balkons, aan de overkant
     {
       const x0 = 22, x1 = 72, z0 = L.far + 16, h = 12;
-      mat.fac60 = facade(6, 4, 18, 0xb8ab94, { lit: 0.14 });
+      mat.fac60 = facade('fac60');
       b.material('fac60', mat.fac60, { tile: 12, castShadow: false });
       box('fac60', x0, 0, z0, x1, h, z0 + 11);
       box('roofDark', x0 - 0.2, h, z0 - 0.2, x1 + 0.2, h + 0.35, z0 + 11.2);
@@ -463,12 +447,12 @@ export function buildSurroundings(level, b, scene, colliders) {
     for (let x = -37; x < 60; x += 6) box('cabinWood', x - 0.03, 0, zr, x + 0.03, 1.8, -21);
     // kale bomen in de tuinen
     // een paar buitenlampen bij de overburen werpen wat licht op hun achtergevel en de tuinen
-    for (const x of [-22, 2, 26]) { const pl = new THREE.PointLight(0xffc890, 14, 16, 1.6); pl.position.set(x, 2.4, zr + 1.0); scene.add(pl); }
-    for (const x of [-22, -6, 9, 23, 41]) { const t = new THREE.Mesh(treeGeometry(x * 17 + 3), M.bark); t.position.set(x, 0, -16 - (x % 3)); t.rotation.y = x; scene.add(t); }
+    for (const x of [-22, 2, 26]) level.bakeLights.push({ p: [x, 2.4, zr + 1.0], c: [16, 9.6, 4.6], g: 0, direct: true });
+    for (const x of [-22, -6, 9, 23, 41]) forest.push([x, 0, -16 - (x % 3), x, 0.95, x + 50]);
     // rij van drie lagen: rode baksteen, witte kozijnen, betonnen balkonbanden, leien dak met dakkapellen
-    mat.facBack = facade(6, 3, 19, 0xb85a42, { lit: 0.32 });
+    mat.facBack = facade('facBack');
     b.material('facBack', mat.facBack, { tile: 9, castShadow: false });
-    b.material('slate', new THREE.MeshStandardMaterial({ color: 0x3a3e44, roughness: 0.7 }));
+    b.material('slate', scan('roof', { envMap: env, side: THREE.DoubleSide }), { tile: 1.6 });
     for (let x0 = -40, k = 0; x0 < 60; x0 += 12, k++) {
       const x1 = x0 + 12, h = 9;
       box('facBack', x0, 0, zr - 10, x1, h, zr);
@@ -502,7 +486,57 @@ export function buildSurroundings(level, b, scene, colliders) {
     }
   }
 
+  {
+    const near = [1, 2, 3].map((k) => treeGeometry(k * 7919 + 13, 1)), far = [4, 5].map((k) => treeGeometry(k * 7919 + 13, 0.35));
+    const sets = [...near, ...far].map((g) => ({ g, m: [] }));
+    const Y = new THREE.Vector3(0, 1, 0);
+    for (const [x, y, z, ry, sc, i] of forest) {
+      const close = Math.abs(x) < 26 && z > 0 && z < 20, k = Math.abs(Math.round(i));
+      sets[close ? k % 3 : 3 + (k % 2)].m.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(Y, ry), new THREE.Vector3(sc, sc * (1 + (k % 4) * 0.03), sc)));
+    }
+    for (const { g, m } of sets) {
+      if (!m.length) continue;
+      const im = new THREE.InstancedMesh(g, M.bark, m.length);
+      m.forEach((q, i) => im.setMatrixAt(i, q));
+      im.castShadow = im.receiveShadow = true;
+      scene.add(im);
+    }
+  }
+
   // ---- grenzen van het speelveld ----
   solid(XL, L.quay - 0.3, BX - BW - 0.2, 200);
   solid(BX + BW + 0.2, L.quay - 0.3, XR, 200);
+}
+
+
+// Gescande spullen op straat en in het portiek: auto onder een hoes, schakelkast, vuilnis, onkruid
+// tussen de tegels, takken onder de bomen, putdeksels.
+export function buildStreetProps(level, parent, colliders) {
+  const L = LAYOUT, ps = new PropSet();
+  const at = (x, y, z, ry = 0, s = 1) => new THREE.Matrix4().makeRotationY(ry).scale(new THREE.Vector3(s, s, s)).setPosition(x, y, z);
+  const solid = (x, z, r) => colliders.push({ type: 'circle', x, z, r });
+  const P = Math.PI;
+  ps.add('covered_car', at(-23.5, 0, L.street[0] + 1.0, P / 2));
+  ps.add('covered_car', at(27.5, 0, L.street[0] + 1.0, -P / 2)); colliders.push({ type: 'box', minX: 25.2, maxX: 29.8, minZ: L.street[0] + 0.05, maxZ: L.street[0] + 1.95 });
+  ps.add('utility_box_02', at(11.5, 0.1, L.grass[1] - 0.45, P));
+  ps.add('metal_trash_can', at(3.35, 0.12, 0.45, 0.4), { center: true, only: /can_rust$|can_rust |handle/, }); solid(3.35, 0.45, 0.3);
+  // vuilniszakken bij de lantaarn en tegen de gevel
+  for (const [x, z, r, s] of [[-5.75, 2.15, 0.3, 1], [-5.3, 2.3, 2.1, 0.85], [4.15, 0.5, 1.2, 1.05], [9.4, 0.45, 2.6, 0.95], [9.9, 0.6, 0.6, 0.8]]) { ps.add('trashbag', at(x, 0.12, z, r, s)); solid(x, z, 0.25); }
+  ps.add('plastic_crate_02', at(9.0, 0.12, 0.95, 0.5));
+  ps.add('old_tyre', at(-9.35, 0.42, 1.0, 0.2));
+  for (const x of [-9.2, 6.8, 18]) ps.add('water_manhole_cover', at(x, -0.045, 6.4, x));
+  // onkruid langs de plint, tussen stoep en stoeprand en bij de bomen
+  const W = ['a', 'b', 'c', 'd', 'e'], N = ['medium_a', 'medium_b', 'small_a', 'small_b', 'tall_a', 'tall_b'];
+  let k = 5; const R = () => { k = (k * 16807) % 2147483647; return k / 2147483647; };
+  for (let i = 0; i < 26; i++) {
+    const x = -9 + R() * 30; if (Math.abs(x) < 1.4) continue;
+    const front = x < -5.4 ? 0.7 : 0.05, line = i % 3;
+    const z = line === 0 ? front + 0.05 : line === 1 ? L.walk - 0.03 : L.street[1] + 0.06;
+    ps.add('weed_plant_02', at(x, line === 0 ? 0.12 : 0.13, z, R() * 6, 0.8 + R()), { center: true, only: new RegExp(`02_${W[i % 5]}_`) });
+  }
+  for (let i = 0; i < 15; i++) { const x = -20 + R() * 40; if (Math.abs(x + 2.5) < 4) continue; ps.add('nettle_plant', at(x, 0.08, L.grass[0] + 0.15 + R() * 1.6, R() * 6, 1.4 + R() * 1.6), { center: true, only: new RegExp(`plant_${N[i % 6]}_`) }); }
+  for (let i = 0; i < 9; i++) ps.add('dry_branches_medium_01', at(-18 + i * 4.3 + R(), 0.1, L.grass[0] + 0.4 + R() * 1.1, R() * 6, 0.6 + R() * 0.5), { center: true, only: new RegExp(`01_${'abc'[i % 3]}`) });
+  for (const [x, z] of [[14.6, 9.4]]) ps.add('shrub_04', at(x, 0.08, z, x, 3.2), { center: true });
+  ps.add('concrete_road_barrier_02', at(51.8, 0, 4.2, P / 2));
+  for (const m of ps.build(parent, { env: level.env })) level.outdoorProps = (level.outdoorProps || []).concat(m);
 }

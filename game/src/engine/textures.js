@@ -1,54 +1,31 @@
 import * as THREE from 'three';
 
-// Laadt CC0-materialen van Poly Haven uit public/textures/<naam>/{diff,nor_gl,arm}.jpg
-const loader = new THREE.TextureLoader();
-const cache = new Map();
-const BASE = import.meta.env.BASE_URL + 'textures/';
-
-export const loadingManager = THREE.DefaultLoadingManager;
-
-function tex(path, srgb, maxAniso) {
-  if (cache.has(path)) return cache.get(path);
-  const t = loader.load(path);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = maxAniso;
-  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-  cache.set(path, t);
-  return t;
-}
-
-export function pbr(name, renderer, options = {}) {
-  const { normalScale, ...opts } = options;
-  const aniso = Math.min(4, renderer.capabilities.getMaxAnisotropy());
-  const arm = tex(`${BASE}${name}/arm.jpg`, false, aniso);
-  const m = new THREE.MeshStandardMaterial({
-    map: tex(`${BASE}${name}/diff.jpg`, true, aniso),
-    normalMap: tex(`${BASE}${name}/nor_gl.jpg`, false, aniso),
-    roughnessMap: arm,
-    aoMap: arm,
-    aoMapIntensity: 0.8,
-    roughness: 1,
-    metalness: 0,
-    ...opts,
-  });
-  if (normalScale !== undefined) m.normalScale.set(normalScale, normalScale);
-  return m;
-}
-
 // Zet UV's op basis van wereldcoördinaten zodat texturen overal even groot zijn (tile = meters per herhaling).
-// Werkt op een geometrie die al op zijn wereldpositie staat.
-export function worldUV(geo, tile = 1, offset = 0) {
-  const pos = geo.attributes.position;
+// Per driehoek wordt de best passende richting gekozen. grain: 'u' of 'v' = nerfrichting van de foto;
+// die volgt dan de langste kant van het onderdeel, en elk onderdeel krijgt een ander stukje hout.
+let piece = 0;
+export function worldUV(geo, tile = 1, grain = null) {
+  const pos = geo.attributes.position, idx = geo.index;
   if (!geo.attributes.normal) geo.computeVertexNormals();
-  const nor = geo.attributes.normal;
-  const uv = new Float32Array(pos.count * 2);
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-    const nx = Math.abs(nor.getX(i)), ny = Math.abs(nor.getY(i)), nz = Math.abs(nor.getZ(i));
-    let u, v;
-    if (ny >= nx && ny >= nz) { u = x; v = z; } else if (nx >= nz) { u = z; v = y; } else { u = x; v = y; }
-    uv[i * 2] = u / tile + offset;
-    uv[i * 2 + 1] = v / tile;
+  const nor = geo.attributes.normal, uv = new Float32Array(pos.count * 2);
+  const P = (i) => [pos.getX(i), pos.getY(i), pos.getZ(i)];
+  let long = -1, off = 0;
+  if (grain) {
+    geo.computeBoundingBox();
+    const b = geo.boundingBox, d = [b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z];
+    long = d.indexOf(Math.max(...d)); off = ((++piece * 0.618) % 1) * 3;
+  }
+  const set = (i, ax) => {
+    const p = P(i);
+    let a = ax === 0 ? 2 : 0, b = ax === 1 ? 2 : 1;
+    if (grain && (grain === 'u' ? b : a) === long) [a, b] = [b, a];
+    uv[i * 2] = p[a] / tile + off; uv[i * 2 + 1] = p[b] / tile + off * 1.7;
+  };
+  const axis = (x, y, z) => { x = Math.abs(x); y = Math.abs(y); z = Math.abs(z); return y >= x && y >= z ? 1 : x >= z ? 0 : 2; };
+  if (idx) for (let i = 0; i < pos.count; i++) set(i, axis(nor.getX(i), nor.getY(i), nor.getZ(i)));
+  else for (let i = 0; i + 2 < pos.count; i += 3) {
+    const ax = axis(nor.getX(i) + nor.getX(i + 1) + nor.getX(i + 2), nor.getY(i) + nor.getY(i + 1) + nor.getY(i + 2), nor.getZ(i) + nor.getZ(i + 1) + nor.getZ(i + 2));
+    set(i, ax); set(i + 1, ax); set(i + 2, ax);
   }
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   return geo;

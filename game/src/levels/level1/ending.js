@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { showMessage, hideMessage, vibrate } from '../../engine/ui.js';
 import { H } from './building.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { worldUV } from '../../engine/textures.js';
+import { cushion } from './shapes.js';
 
 // Het einde van level 1: een huilend ledikant voor het raam in de kamer met de gitaren. Op het
 // kussen ligt geen baby maar het hoofd van de man, dat duivels lacht. Daarna knipperen je
@@ -166,8 +169,9 @@ export class Ending {
     g.position.copy(CRIB);
     // beukenhouten ledikant (zoals op Bas' foto): dichte kopschotten, spijlen aan de lange zijden,
     // wit matras, dekbed met vrolijke dierenprint, kussen, knuffel en een slaapzak aan het hangertje
-    const wood = new THREE.MeshStandardMaterial({ color: 0xb07a48, roughness: 0.55 });
-    const add = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
+    const wood = M.beech;
+    const woodParts = []; // samen één geheel: scheelt tekenwerk
+    const add = (geo, mat) => { if (mat === wood) { woodParts.push(worldUV(geo, 0.9, true) || geo); return null; } const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
     const L = 1.25, W = 0.66, top = 0.86, my = 0.36; // lengte (x), breedte (z), bovenkant, matrasbodem
     for (const sx of [-1, 1]) {
       const x = sx * (L / 2 - 0.025);
@@ -183,8 +187,9 @@ export class Ending {
       for (let x = -L / 2 + 0.1; x < L / 2 - 0.06; x += 0.07) add(new THREE.BoxGeometry(0.026, top - 0.24, 0.026).translate(x, 0.22 + (top - 0.24) / 2, z), wood);
     }
     add(new THREE.BoxGeometry(L - 0.08, 0.02, W - 0.08).translate(0, my, 0), wood); // lattenbodem
-    const white = new THREE.MeshStandardMaterial({ color: 0xd8d4cc, roughness: 0.95 });
-    add(new THREE.BoxGeometry(L - 0.1, 0.1, W - 0.1).translate(0, my + 0.06, 0), white);
+    { const m = new THREE.Mesh(mergeGeometries(woodParts), wood); m.castShadow = m.receiveShadow = true; g.add(m); }
+    const white = M.sheet;
+    add(worldUV(cushion(L - 0.1, 0.1, W - 0.1, { r: 0.03, puff: 0.012, seed: 4, seg: 16 }), 0.4).translate(0, my + 0.01, 0), white);
     // dekbed met dierenprint (getekende textuur), losjes over het voeteneind, vies en vergeeld
     const printTex = (() => {
       const c = document.createElement('canvas'); c.width = c.height = 256; const q = c.getContext('2d');
@@ -194,24 +199,24 @@ export class Ending {
       for (let i = 0; i < 40; i++) { q.fillStyle = `rgba(90,70,30,${0.05 + (i % 5) * 0.03})`; q.beginPath(); q.arc((i * 61) % 256, (i * 113) % 256, 8 + (i % 7) * 4, 0, Math.PI * 2); q.fill(); }
       const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 2); return t;
     })();
-    const duvet = new THREE.MeshStandardMaterial({ map: printTex, roughness: 1, side: THREE.DoubleSide });
+    const duvet = new THREE.MeshStandardMaterial({ map: printTex, normalMap: M.linen.normalMap, roughness: 1, side: THREE.DoubleSide });
     {
-      const dg = new THREE.PlaneGeometry(0.32, W - 0.12, 12, 12);
+      const dg = new THREE.PlaneGeometry(0.32, W - 0.12, 40, 50);
       const p = dg.attributes.position;
-      for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i); p.setZ(i, 0.05 + 0.04 * Math.sin(x * 9 + y * 4) + 0.03 * Math.sin(y * 13) + Math.max(0, x - 0.08) * 0.3); }
+      for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i); p.setZ(i, 0.05 + 0.04 * Math.sin(x * 9 + y * 4) + 0.03 * Math.sin(y * 13) + 0.006 * Math.sin(x * 41 + y * 17) * Math.sin(y * 37 - x * 9) + Math.max(0, x - 0.08) * 0.3); }
       dg.computeVertexNormals();
       const d = add(dg, duvet); d.rotation.x = -Math.PI / 2; d.position.set(0.42, my + 0.1, 0);
     }
     // kussentje aan het hoofdeinde, met rode bies
-    add(new THREE.BoxGeometry(0.34, 0.07, 0.42).translate(-0.4, my + 0.145, -0.02), white);
+    add(worldUV(cushion(0.34, 0.07, 0.42, { r: 0.03, puff: 0.008, seed: 9, seg: 14 }), 0.4).translate(-0.4, my + 0.11, -0.02), white);
     add(new THREE.BoxGeometry(0.35, 0.02, 0.43).translate(-0.4, my + 0.12, -0.02), new THREE.MeshStandardMaterial({ color: 0xa83224, roughness: 0.8 }));
     // knuffel (schaapje) die tegen de spijlen is gezakt
-    const fluff = new THREE.MeshStandardMaterial({ color: 0xc8bca4, roughness: 1 });
-    add(new THREE.SphereGeometry(0.09, 10, 8).scale(1, 0.8, 1).translate(0.4, my + 0.2, -0.22), fluff);
-    add(new THREE.SphereGeometry(0.055, 10, 8).translate(0.35, my + 0.3, -0.25), fluff);
+    const fluff = M.towel;
+    add(new THREE.SphereGeometry(0.09, 24, 18).scale(1, 0.8, 1).translate(0.4, my + 0.2, -0.22), fluff);
+    add(new THREE.SphereGeometry(0.055, 20, 16).translate(0.35, my + 0.3, -0.25), fluff);
     // slaapzak aan een hangertje over het kopschot
     {
-      const sb = new THREE.CylinderGeometry(0.11, 0.16, 0.6, 12, 4); sb.scale(1, 1, 0.35);
+      const sb = new THREE.CylinderGeometry(0.11, 0.16, 0.6, 32, 8); sb.scale(1, 1, 0.35);
       const m = add(sb, new THREE.MeshStandardMaterial({ map: printTex, color: 0xf0e8d8, roughness: 1 }));
       m.position.set(L / 2 + 0.04, top - 0.3, 0.12); m.rotation.y = Math.PI / 2;
       add(new THREE.TorusGeometry(0.03, 0.005, 4, 10, Math.PI * 1.4).translate(L / 2 + 0.01, top + 0.06, 0.12), new THREE.MeshStandardMaterial({ color: 0x888888, metalness: 0.8, roughness: 0.3 }));
@@ -242,7 +247,7 @@ export class Ending {
       const romper = new THREE.MeshStandardMaterial({ map: romperTex, roughness: 0.95 });
       const skin = new THREE.MeshStandardMaterial({ color: 0xd8a890, roughness: 0.7 });
       const by = my + 0.2;
-      const limb = (r, len, x, y, z, rz, ry, mat) => { const m = add(new THREE.CapsuleGeometry(r, len, 4, 10).rotateZ(Math.PI / 2), mat); m.position.set(x, y, z); m.rotation.set(0, ry, rz); return m; };
+      const limb = (r, len, x, y, z, rz, ry, mat) => { const m = add(new THREE.CapsuleGeometry(r, len, 8, 20).rotateZ(Math.PI / 2), mat); m.position.set(x, y, z); m.rotation.set(0, ry, rz); return m; };
       add(new THREE.SphereGeometry(1, 20, 14).scale(0.17, 0.085, 0.12).translate(-0.12, by, 0), romper); // romp
       add(new THREE.SphereGeometry(1, 14, 10).scale(0.07, 0.06, 0.11).translate(-0.255, by + 0.005, 0), romper); // schoudertjes/kraag
       add(new THREE.SphereGeometry(1, 14, 10).scale(0.09, 0.075, 0.1).translate(0.04, by - 0.01, 0), romper); // luier
