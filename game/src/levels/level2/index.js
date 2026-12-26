@@ -536,10 +536,10 @@ export class Level2 {
     ctx.fillStyle = garden ? '#40783a' : '#181218';
     ctx.fillRect(0, 0, this.vw, this.vh);
     for (const e of f.entities) if (e.sway) e.dx = Math.round(Math.sin(this.t * 0.9) * 0.6);
+    const under = (z) => p.x > z[0] * PPM && p.x < z[2] * PPM && p.y > z[1] * PPM && p.y < z[3] * PPM;
+    const ease = (e, to) => { e.alpha += (to - e.alpha) * 0.15; };
+    for (const e of f.overhead) if (e.zone) ease(e, under(e.zone) ? 0.45 : 1);
     if (garden) {
-      const under = (z) => p.x > z[0] * PPM && p.x < z[2] * PPM && p.y > z[1] * PPM && p.y < z[3] * PPM;
-      const ease = (e, to) => { e.alpha += (to - e.alpha) * 0.15; };
-      for (const e of f.overhead) if (e.zone) ease(e, under(e.zone) ? 0.45 : 1);
       ease(f.shedEntity, under(f.shedEntity.zone) ? 0.4 : 1);
       const lx = p.x / PPM - HX, near = p.y < (HY + HD + 1.3) * PPM && ph0 === 'play';
       [KITCHEN_DOOR, LIVING_DOOR].forEach((d, i) => ease(f.doors[i], near && lx > d[0] - 0.2 && lx < d[1] + 0.2 ? 1 : 0));

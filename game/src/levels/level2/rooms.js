@@ -71,22 +71,23 @@ export const WALLS = {
     for (let y = 18; y < h; y++) for (let x = 0; x < 76; x++) p.px(x, y, (x % 4 === 3 || y % 4 === 3) ? '#cfcfca' : '#f2f1ea');
     p.rect(2, 14, 13, 2, '#fbf8f0'); ['#c89048', '#a84a3a', '#e0c878', '#7c9a4c'].forEach((c, i) => { p.rect(3 + i * 3, 10, 2, 4, c); p.rect(3 + i * 3, 9, 2, 1, '#8a6a4a'); });
     p.poly([[25, 5], [36, 5], [41, 18], [20, 18]], '#f4f1e8'); for (let x = 24; x < 40; x += 3) p.rect(x, 9, 1, 9, '#d4cfc2'); p.rect(19, 17, 24, 3, '#fdfbf4'); p.rect(19, 20, 24, 1, '#aaa292'); // schouw
-    p.rect(50, 13, 22, 2, '#fbf8f0'); for (const [x, c] of [[52, '#8cb0b8'], [57, '#e4dcc8'], [62, '#c86a4c'], [67, '#6c9a6c']]) p.rect(x, 9, 4, 4, c);
+    p.rect(47, 14, 29, 3, '#fbf8f0'); p.rect(47, 16, 29, 1, '#b4a89c'); ['#c89048', '#e4dcc8', '#a84a3a', '#d8b858', '#8cb0b8', '#c86a4c', '#6c9a6c'].forEach((c, i) => { const x = 49 + i * 4; p.rect(x, 8, 3, 6, '#e4eeee'); p.rect(x, 10, 3, 4, c); p.rect(x, 8, 3, 1, '#7a6048'); }); // lange plank met voorraadpotten
     painting(p, 116, 9, 14, 13, '#e0c8a0', '#7c9c84', '#6c4c34');
   }),
   bad: (w) => backdrop(w, { wall: '#dcd8d2' }, (p, W) => {
     p.rect(0, 5, 24, 36, '#83888a'); for (let i = 0; i < 40; i++) p.px((i * 7) % 24, 5 + (i * 11) % 35, '#a4a8a8'); p.rect(0, 17, 24, 1, '#686e70'); p.rect(0, 29, 24, 1, '#686e70');
     p.rect(11, 7, 1, 9, '#c4844c'); p.rect(8, 7, 7, 1, '#c4844c'); p.rect(8, 8, 7, 1, '#8c5a34'); p.rect(11, 23, 3, 3, '#c4844c');
     shift(p, 14, () => { for (const x of [19, 25]) p.rect(x, 8, 1, 21, '#26262a'); for (let y = 10; y < 28; y += 4) p.rect(19, y, 7, 1, '#26262a'); p.rect(20, 15, 5, 6, '#c8a08c'); p.rect(20, 21, 5, 4, '#7c5c5c'); });
-    hangingPlant(9, 16, 8)(p, W - 11, 5);
+    p.ellipse(48, 17, 6, 11, '#fffbe0'); p.ellipse(48, 17, 5, 10, '#ffffff'); p.ellipse(48, 17, 4, 9, '#b8d0d4'); p.line(46, 20, 50, 12, '#e4f2f4'); // ovale spiegel met licht erachter
+    hangingPlant(9, 16, 8)(p, W - 9, 5);
   }),
   wc: (w) => backdrop(w, { wall: '#8c8c8c', lower: 'tile' }, (p) => { shift(p, 1, () => { p.rect(1, 16, 14, 2, '#c08c54'); p.rect(1, 18, 14, 1, '#7a5432'); p.rect(2, 12, 3, 4, '#efe6d0'); p.rect(12, 13, 2, 3, '#e8d8c0'); p.px(12, 12, '#5a9a44'); }); painting(p, 20, 9, 9, 9, '#d8b078', '#e8908c', '#4c3c30'); }),
-  bijkeuken: (w) => backdrop(w, { wall: '#e8e6e0', lower: 'tile' }, (p) => { sashWindow(p, 24, 8, 13, 13, { blinds: false }); p.rect(2, 7, 16, 9, '#f6f4ee'); p.rect(2, 7, 16, 1, '#ffffff'); p.rect(10, 8, 1, 7, '#c4c0b4'); p.rect(2, 15, 16, 1, '#b8b4aa'); p.rect(46, 9, 1, 28, '#c04a3c'); p.rect(50, 9, 1, 28, '#3c7aa8'); p.rect(44, 35, 4, 5, '#d8b84c'); }),
+  bijkeuken: (w) => backdrop(w, { wall: '#e8e6e0', lower: 'tile' }, (p) => { sashWindow(p, 24, 8, 13, 13, { blinds: false }); p.rect(2, 7, 16, 9, '#f6f4ee'); p.rect(2, 7, 16, 1, '#ffffff'); p.rect(10, 8, 1, 7, '#c4c0b4'); p.rect(2, 15, 16, 1, '#b8b4aa'); p.rect(40, 9, 1, 28, '#c04a3c'); p.rect(38, 35, 4, 5, '#d8b84c'); p.poly([[48, 7], [52, 7], [54, 14], [54, 38], [46, 38], [46, 14]], '#eef0e6'); for (let i = 0; i < 40; i++) p.px(47 + (i * 5) % 7, 10 + (i * 11) % 27, '#4c8c5c'); p.rect(49, 38, 1, 4, '#2c2c30'); p.rect(52, 38, 1, 4, '#2c2c30'); }),
   gangNoord: (w) => backdrop(w, { lower: 'wains' }, (p) => { // voordeur van binnen
     shift(p, 16, () => { p.rect(0, 5, 16, 37, '#ffffff'); p.rect(1, 6, 14, 36, '#2f6a58'); p.rect(3, 9, 10, 13, '#8fc0cc'); p.rect(3, 16, 10, 6, '#7fae6c'); p.rect(6, 9, 1, 13, '#2f6a58'); p.rect(9, 9, 1, 13, '#2f6a58'); p.rect(5, 26, 6, 2, '#d8c070'); p.rect(12, 25, 1, 3, '#e8d890'); p.rect(3, 31, 10, 8, '#245244'); p.rect(4, 32, 9, 7, '#387a66'); });
     painting(p, 3, 9, 9, 10, '#e4d4b0', '#b86850', '#26262a'); painting(p, 36, 9, 9, 10, '#a8c4c8', '#5c8468', '#26262a');
   }),
-  gang: (w) => backdrop(w, { lower: 'wains' }, (p) => { painting(p, 22, 8, 13, 11, '#c89a58', '#8c6234', '#b48a50'); }),
+  gang: (w) => backdrop(w, { lower: 'wains' }, (p) => { for (let i = 0; i < 5; i++) for (let j = 0; j < 4; j++) p.rect(20 + i * 4, 7 + j * 4 + (i % 2), 3, 3, ['#d8a860', '#a87438', '#c08c48', '#8c5c2c'][(i * 3 + j) % 4]); }), // houten blokjes aan de muur
   hal: (w, holes) => backdrop(w, { lower: 'wains', holes }, (p) => { painting(p, 32, 8, 11, 11, '#e8d8b8', '#7c9ca8', '#26262a'); }),
   kamer: (w) => backdrop(w, { wall: '#d9d3c4' }, (p, W) => { painting(p, 30, 9, 13, 13, '#88a8a0', '#caa868', '#6c4c34'); painting(p, 47, 10, 9, 9, '#c87860', '#a85840', '#26262a'); hangingPlant(10, 18, 6)(p, W - 13, 5); }),
   werkkamer: (w) => backdrop(w, { wall: '#98a86c' }, (p) => { sashWindow(p, 8, 8, 13, 20); painting(p, 38, 9, 16, 12, '#7ca09a', '#4e7070', '#f8f4ea'); }),

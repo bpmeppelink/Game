@@ -105,15 +105,14 @@ export function buildGround(f) {
   const bedMade = U.bed(2.0, 2.15, {}), bedMessy = U.bed(2.0, 2.15, { messy: true });
   props.bed = { e: put(bedMessy, 4.5, 6.55, 2.05, 2.95), x: 4.5, y: 6.5, made: bedMade, messy: bedMessy };
   put(U.nightstand(), 3.05, 4.2, 0.65, 0.6); put(U.nightstand(), 5.95, 4.2, 0.65, 0.6);
-  put(U.fireplace(1.9), 1.45, 7.6, 0.9, 2.3);
+  put(U.fireplace(1.9), 1.45, 7.0, 0.9, 2.3);
   put(U.chalkCabinet(), 7.45, 4.4, 0.85, 0.75);
-  put(U.cabinet(1.5, 0.45, 12, '#2c2c32', '#1f2024', { drawers: 3 }), 5.3, 9.45, 1.5, 0.6);
+  put(U.blackCabinet(), 1.85, 9.45, 1.6, 0.7); put(U.velvetChair(), 3.2, 9.4, 0.9, 0.5);
   plant(houseplant('tall', 21, 1.0), 7.3, 9.3);
 
   // ---------- gang en hal ----------
   put(U.hallBench(), 11.15, 9.6, 0.6, 1.4);
   decal(U.mat(24, 12, '#4c443e'), 9.25, 3.75);
-  decal(U.persian(1.5, 4.2, '#a8544c', '#34405c', '#e0c8a8', 3), 9.25, 7.2);
   add(U.stairs(1.5, 2.55), 6.4, 22.8, null, { base: 21.3 }); f.block([5.5, 21.25, 7.3, 22.3]);
   add(U.stairRail(1.2), 7.3, 23.1, [7.15, 21.25, 7.4, 23.1]);
 
@@ -121,10 +120,10 @@ export function buildGround(f) {
   decal(U.persian(2.6, 1.7, '#8c3a3c', '#2c3454', '#d0a888', 10), 13.5, 6.4);
   put(U.desk(2.2, '#c48c50', '#44587c'), 14.9, 4.75, 2.2, 0.95);
   add(U.officeChair(), 14.9, 5.75, [14.5, 5.3, 15.3, 5.7]);
-  put(U.statue(), 13.2, 4.2, 0.7, 0.6);
+  put(U.statue(), 12.95, 4.35, 1.0, 0.75);
   put(U.birdcage(), 16.75, 4.35, 1.3, 0.75);
   put(U.shelfSide(2.0, 5), 17.15, 8.6, 0.65, 2.4);
-  put(U.armchair(), 12.9, 9.2, 1.2, 0.8);
+  put(U.wardrobe(), 12.75, 9.4, 1.2, 0.6); put(U.armchair(), 15.6, 9.3, 1.2, 0.7);
 
   // ---------- logeerkamer ----------
   decal(U.persian(2.0, 1.4, '#8c9a88', '#4c5c5c', '#dcd8c0', 9), 13.4, 15.2);
@@ -145,6 +144,7 @@ export function buildGround(f) {
 
   // ---------- woonkamer: zithoek bij de boekenwand, eethoek bij de tuindeuren ----------
   decal(U.persian(3.6, 3.0, '#c4908a', '#8c4a50', '#e4c8b8', 5), 12.5, 22.9);
+  add(U.barnDoor(1.0), 10.65, 25.6, [10.25, 24.5, 11, 25.6]); add(U.wallLamp(), 16.9, 23.3, null, { base: 26.1 });
   put(U.sofa(2.7), 16.7, 26.0, 1.55, 3.1);
   put(U.organicTable(), 14.5, 24.8, 1.6, 0.7);
   put(U.loungeChair(), 12.3, 24.3, 1.4, 0.7);
@@ -152,6 +152,7 @@ export function buildGround(f) {
   const tx = 13.6, ty = 29.0;
   for (const [dx, dy, dir, c] of [[-1.35, 0.2, 'r', '#c08a80'], [1.35, 0.2, 'l', '#c08a80'], [0, -0.75, 'd', '#c9a79c'], [0, 1.15, 'u', '#6c6e76']]) put(U.diningChair(dir, c), tx + dx, ty + dy, 0.8, 0.45);
   put(U.roundTable(), tx, ty + 0.45, 2.0, 1.0);
+  const lamp = f.addOverhead(U.rattanLamp(), tx, ty - 1.45, { group: 'in' }); lamp.zone = [tx - 1.2, ty - 4, tx + 1.2, ty - 0.6];
   plant(houseplant('tall', 11, 0.95), 16.9, 31.7);
 
   // ---------- keuken: alles langs de muur, vrije vloer ervoor ----------
@@ -187,11 +188,12 @@ export function buildAttic(f) {
   add(U.railingSide(1.1), 5.95, 17, [5.8, 15.1, 6.1, 17]);
   put(U.snackWall(), 11.0, 12.85, 0.9, 0.75);
   plant(houseplant('strel', 31, 0.95, '#c8b498'), 7.85, 12.9);
-  decal(U.persian(2.6, 1.4, '#b8705c', '#4c4460', '#ecd4b0', 6), 7.0, 14.0);
+  plant(houseplant('leaf', 32, 0.8, '#b8946c'), 7.0, 16.8);
 
   // zolderkamer: bureau onder het boogvenster, bed rechts
   put(U.desk(2.2, '#dcb684', '#34508c'), 6.4, 21.3, 2.2, 0.95); add(U.officeChair('#4c505a'), 6.4, 22.3, [6.0, 21.85, 6.8, 22.25]);
   put(U.bed(1.6, 2.0, { style: 'tri', frame: '#dcd8ce' }), 10.5, 25.7, 1.7, 2.9);
+  put(U.lowShelf(1.7), 5.1, 25.9, 1.75, 0.7);
   decal(U.persian(2.4, 1.6, '#7c98a0', '#3c5468', '#d8dcd0', 11), 6.3, 23.0);
 
   // kinderkamer: steigerhouten bed, vakkenkast, bureau met turquoise stoel

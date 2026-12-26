@@ -96,13 +96,13 @@ export function loungeChair() { // Eames-achtige fauteuil
     p.rect(11, 21, 2, 3, '#707478'); p.line(4, 26, 11, 24, '#54585c'); p.line(19, 26, 12, 24, '#54585c');
   });
 }
-export function barnDoors(hM) { // witte schuifdeuren met afgebladderde verf, tegen de linkermuur
-  const h = M(hM) + 14;
-  return makeSprite(9, h, (p) => {
-    p.rect(0, 0, 2, h, '#1c1c20'); p.rect(0, 6, 5, 2, '#1c1c20'); p.rect(0, h - 12, 5, 2, '#1c1c20');
-    p.rect(2, 2, 7, h - 2, '#ece4d2'); p.rect(2, 2, 1, h - 2, '#ffffff'); p.rect(8, 2, 1, h - 2, '#a89a80'); p.rect(2, Math.round(h / 2), 7, 1, '#4c4238');
-    for (const y of [6, Math.round(h / 2) + 3]) { p.rect(4, y, 4, 9, '#93acb0'); p.rect(4, y, 4, 1, '#d8e8e8'); p.rect(4, y + 4, 4, 1, '#ece4d2'); }
-    const r = rng(6); for (let i = 0; i < 16; i++) p.rect(2 + r() * 6, 3 + r() * (h - 6), 1, 1 + r() * 2, r() < 0.6 ? '#b08c5c' : '#d0b88c');
+export function barnDoor(hM) { // schuifdeur met afgebladderde verf en ruitjes, tegen de zijmuur, aan een zwarte rail
+  const h = M(hM) + 16;
+  return makeSprite(12, h, (p) => {
+    p.rect(0, 0, 3, h, '#1c1c20'); p.rect(3, 2, 9, h - 2, '#efe6d2'); p.rect(3, 2, 9, 2, '#ffffff'); p.rect(11, 2, 1, h - 2, '#a89a80');
+    p.rect(5, 6, 5, h * 0.42, '#9cbcc4'); p.rect(5, 6, 5, 2, '#dcecf0'); p.rect(7, 6, 1, h * 0.42, '#efe6d2'); p.rect(5, 6 + h * 0.2, 5, 1, '#efe6d2'); p.rect(5, h * 0.66, 5, h * 0.26, '#d8ccb0');
+    const r = rng(6); for (let i = 0; i < 26; i++) p.rect(3 + r() * 8, 3 + r() * (h - 7), 1 + (r() < 0.3 ? 1 : 0), 1 + r() * 3, r() < 0.6 ? '#a87c48' : '#c8a874');
+    p.rect(9, h * 0.55, 2, 4, '#1c1c20');
   });
 }
 export function wallLamp() { return makeSprite(22, 18, (p) => { p.line(21, 0, 8, 6, '#1c1c20'); p.poly([[2, 14], [6, 6], [11, 6], [15, 14]], '#24252a'); p.rect(6, 6, 5, 1, '#5c606a'); p.rect(1, 14, 15, 1, '#3c3e46'); p.rect(3, 15, 11, 2, 'rgba(255,240,180,0.8)'); }, { outline: false }); }
@@ -186,9 +186,22 @@ export function desk(wM, top, leg, { pc = true, h = 20 } = {}) {
   });
 }
 export function officeChair(back = '#2c2e35') { return makeSprite(16, 25, (p) => { p.rect(2, 0, 12, 13, back); p.rect(2, 0, 12, 1, shade(back, 0.35)); p.rect(2, 0, 1, 13, shade(back, 0.2)); p.rect(4, 3, 8, 7, shade(back, 0.1)); p.rect(1, 12, 14, 5, shade(back, -0.1)); p.rect(1, 12, 14, 1, shade(back, 0.3)); p.rect(0, 8, 2, 5, '#1c1d21'); p.rect(14, 8, 2, 5, '#1c1d21'); p.rect(7, 17, 2, 4, '#6c7078'); p.line(2, 24, 7, 21, '#33363c'); p.line(13, 24, 8, 21, '#33363c'); p.rect(7, 21, 2, 4, '#33363c'); }); }
-export function statue() { return makeSprite(13, 34, (p) => { // houten beeld op groen krukje
-  p.rect(0, 23, 13, 3, '#8fb078'); p.rect(0, 23, 13, 1, '#c4dcaa'); p.rect(1, 26, 2, 8, '#74966060'.slice(0, 7)); p.rect(10, 26, 2, 8, '#5a7a4a'); p.rect(1, 29, 11, 1, '#749660');
-  p.rect(3, 8, 7, 15, '#7e4a2c'); p.rect(3, 8, 2, 15, '#a86a40'); p.rect(8, 10, 2, 13, '#56301e'); p.rect(5, 9, 3, 13, '#c89450'); p.rect(4, 2, 5, 6, '#e8b888'); p.rect(3, 1, 7, 3, '#5c3622'); p.rect(3, 3, 1, 5, '#5c3622'); p.rect(9, 3, 1, 5, '#5c3622'); p.rect(5, 6, 3, 2, '#7a4a30'); p.rect(0, 10, 3, 2, '#e8b888'); p.rect(10, 11, 3, 2, '#e8b888'); }); }
+export function statue() { // groot heiligenbeeld: donkerbruine mantel, crème kleed en een geheven hand, op het groene krukje
+  return makeSprite(17, 42, (p) => {
+    p.rect(0, 30, 17, 3, '#9cc084'); p.rect(0, 30, 17, 1, '#cfe6b4'); for (const x of [1, 13]) p.rect(x, 33, 3, 9, '#7ca066'); p.rect(2, 37, 13, 1, '#7ca066');
+    p.poly([[4, 11], [13, 11], [14, 30], [3, 30]], '#6a3c22'); p.rect(3, 12, 2, 18, '#8c5432'); p.rect(12, 13, 2, 17, '#4a2816');
+    p.poly([[7, 11], [11, 11], [12, 29], [6, 29]], '#e2b860'); p.rect(7, 12, 1, 16, '#f8dc94'); p.rect(10, 13, 1, 16, '#b08438'); p.line(5, 24, 12, 13, '#8c5432'); p.line(5, 25, 12, 14, '#6a3c22');
+    p.rect(6, 2, 6, 8, '#edc49a'); p.rect(5, 1, 8, 3, '#5a3420'); p.rect(5, 3, 1, 8, '#5a3420'); p.rect(12, 3, 1, 8, '#5a3420'); p.rect(7, 7, 4, 4, '#6e4228'); p.px(7, 5, '#3a2418'); p.px(10, 5, '#3a2418');
+    p.rect(14, 11, 3, 3, '#6a3c22'); p.rect(14, 7, 3, 4, '#edc49a'); p.rect(1, 17, 4, 3, '#edc49a');
+  });
+}
+export function goldStatue(p, x, y) { p.rect(x, y + 10, 6, 2, '#8c6420'); p.rect(x + 1, y + 4, 4, 6, '#d8a83c'); p.rect(x + 1, y + 4, 1, 6, '#f8dc80'); p.rect(x + 2, y, 3, 4, '#ecc45c'); p.px(x + 2, y, '#fff0b0'); }
+export function blackCabinet() { // zwarte ladekast met het gouden beeldje
+  return makeSprite(24, 34, (p) => {
+    p.rect(0, 12, 24, 7, '#34353c'); p.rect(0, 12, 24, 1, '#62656f'); p.rect(0, 19, 24, 15, '#22232a'); for (const y of [23, 28]) p.rect(1, y, 22, 1, '#0e0f12'); for (const y of [21, 25, 30]) p.rect(10, y, 4, 1, '#8a8e98'); p.rect(0, 33, 24, 1, '#0a0a0c');
+    goldStatue(p, 3, 3); p.rect(15, 12, 5, 3, '#4c8c94');
+  });
+}
 export function birdcage() { return makeSprite(21, 42, (p) => { p.rect(0, 20, 21, 21, '#2d2f35'); p.rect(0, 20, 21, 2, '#5a5e68'); p.rect(10, 22, 1, 19, '#17181c'); p.rect(8, 30, 1, 3, '#a8acb0'); p.rect(12, 30, 1, 3, '#a8acb0'); for (let x = 9; x < 20; x += 2) p.rect(x, 7, 1, 13, '#b48c58'); p.poly([[8, 8], [14.5, 1], [21, 8]], '#8a6438'); p.rect(8, 13, 12, 1, '#b48c58'); p.rect(8, 19, 12, 1, '#7a5630'); leaves(p, [[5, 13, 6, 6], [3, 18, 4, 4]], RAMP.fern, 8); p.rect(3, 17, 5, 3, '#3a3c42'); }); }
 export function armchair() { return makeSprite(21, 23, (p) => { p.rect(1, 9, 2, 13, '#a8784a'); p.rect(18, 9, 2, 13, '#a8784a'); p.rect(0, 9, 5, 2, '#c89860'); p.rect(16, 9, 5, 2, '#c89860'); leaves(p, [[10, 6, 8, 6], [10, 14, 7, 5]], ['#a89c88', '#c4b8a2', '#dcd2be', '#ece4d4', '#f8f4e8', '#fffdf6'], 5, { density: 1.1 }); }); }
 export function wardrobe() { return makeSprite(18, 42, (p) => { p.rect(1, 0, 16, 5, '#a8784a'); for (let x = 1; x < 17; x += 2) p.px(x, 2, '#7a5430'); p.rect(0, 5, 18, 36, '#ebe6d8'); p.rect(0, 5, 18, 2, '#fffdf4'); p.rect(9, 7, 1, 32, '#a8a08e'); for (const x of [2, 11]) { p.rect(x, 10, 5, 12, '#c8d4d0'); p.rect(x, 25, 5, 12, '#d2ccbc'); } p.rect(0, 38, 18, 1, '#b8b0a0'); p.rect(1, 41, 3, 1, '#a8a08e'); p.rect(14, 41, 3, 1, '#a8a08e'); }); }
