@@ -2,9 +2,10 @@
 // Begint met verblindend zonlicht dat wegtrekt; je wordt wakker op het gras in de tuin van je nieuwe huis.
 import { PPM, canvas, rng } from './pix.js';
 import { Floor } from './world.js';
-import { buildGarden, makeHouseExterior, HX, HY, HW, HD, WORLD_W, WORLD_H, KITCHEN_DOOR, LIVING_DOOR, KITCHEN_WIN, LIVING_WIN } from './garden.js';
+import { buildGarden, makeHouseExterior, HX, HY, HW, HD, WORLD_W, WORLD_H, KITCHEN_DOOR, LIVING_DOOR, KITCHEN_WIN, LIVING_WIN, SPOTS, BEDS } from './garden.js';
 import { buildGround, buildAttic } from './house.js';
 import { charSheet, butterflyFrames, birdFrames, toolIcon, dryingRack } from './sprites.js';
+import { tileAt } from './art.js';
 import { Sound } from './sound.js';
 import { Farm, CROPS, CROP_KEYS, produceIcon } from './farm.js';
 import { Chickens, RUN, COOP, FEEDER } from './chickens.js';
@@ -15,7 +16,8 @@ const STRIDE = 5;                  // px per loopstand (voeten 'plakken' aan de 
 const MIN_PER_SEC = 10 / 7;        // 10 spelminuten per 7 seconden
 const SAVE_KEY = 'nieuwe-huis-save-v1';
 const MAX_WATER = 20;
-const STEP_MAT = { grass: 'grass', gravel: 'gravel', oak: 'wood', oakPale: 'wood', pine: 'wood', other: 'wood', terracotta: 'tile', whiteTile: 'tile', greyTile: 'tile', soil: 'grass' };
+const LAYOUT = 3;                  // indeling van tuin en huis; oudere opgeslagen spellen verhuizen mee
+const STEP_MAT = { grass: 'grass', gravel: 'gravel', oak: 'wood', oakPale: 'wood', pine: 'wood', other: 'wood', terracotta: 'tile', whiteTile: 'tile', greyTile: 'tile', soil: 'grass', border: 'grass', darkwood: 'wood', bathWood: 'wood' };
 const DIRV = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 const EGG_PRICE = 10, MEAT_PRICE = 40;
 
@@ -24,7 +26,7 @@ function newState() {
     day: 1, time: 9 * 60, coins: 50, energy: 100, happy: 60, water: MAX_WATER,
     seeds: { wortel: 6, sla: 6, tomaat: 3, aardbei: 0, pompoen: 0 },
     bag: {}, crate: {}, farm: [], chickens: [true, true], fed: false, eggs: 0, petted: [false, false],
-    chores: null,
+    chores: null, layout: LAYOUT,
   };
 }
 
@@ -44,7 +46,7 @@ export class Level2 {
     buildGround(f0);
     this.chickens = new Chickens(f0);
     f0.bake();
-    const f1 = new Floor(WORLD_W, WORLD_H, { bg: [18, 16, 20], cap: (x) => ((x + 2) % 12 < 3 ? [90, 60, 40] : [222, 214, 198]) });
+    const f1 = new Floor(WORLD_W, WORLD_H, { bg: [18, 16, 20], cap: (x, y) => { const c = tileAt(y + 900, x + 4, -0.9, 6); return [c[0] * 0.62, c[1] * 0.58, c[2] * 0.7]; } });
     buildAttic(f1);
     f1.bake();
     this.floors = [f0, f1];
@@ -54,13 +56,13 @@ export class Level2 {
     this.toolImgs = {}; for (const k of ['hoe', 'can', 'seeds', 'vacuum', 'sponge', 'hand']) this.toolImgs[k] = toolIcon(k);
     this.prodImgs = {}; for (const k of CROP_KEYS) this.prodImgs[k] = produceIcon(k);
     this.rackImgs = [dryingRack(false), dryingRack(true)];
-    this.player = { x: 9.2 * PPM, y: 24.2 * PPM, dir: 'down', dist: 0, moving: false, carry: null };
+    this.player = { x: SPOTS.start[0] * PPM, y: SPOTS.start[1] * PPM, dir: 'down', dist: 0, moving: false, carry: null };
     this.cam = { x: 0, y: 0 };
     const bf = butterflyFrames(), bf2 = butterflyFrames('#f8d860', '#8a5a20');
     this.critters = [];
-    for (let i = 0; i < 3; i++) this.critters.push({ kind: 'fly', frames: i % 2 ? bf2 : bf, x: (6 + i * 3) * PPM, y: (21 + i * 3) * PPM, tx: 0, ty: 0, t: Math.random() * 5 });
+    for (let i = 0; i < 3; i++) this.critters.push({ kind: 'fly', frames: i % 2 ? bf2 : bf, x: (11 + i * 3) * PPM, y: (27 + i * 3) * PPM, tx: 0, ty: 0, t: Math.random() * 5 });
     const bd = birdFrames();
-    for (let i = 0; i < 2; i++) this.critters.push({ kind: 'bird', frames: bd, x: (8 + i * 2) * PPM, y: 27 * PPM, hop: 0, flee: 0, t: Math.random() * 3, home: [(8 + i * 2) * PPM, 27 * PPM] });
+    for (let i = 0; i < 2; i++) this.critters.push({ kind: 'bird', frames: bd, x: (15 + i * 1.6) * PPM, y: 32.5 * PPM, hop: 0, flee: 0, t: Math.random() * 3, home: [(15 + i * 1.6) * PPM, 32.5 * PPM] });
 
     this.cv = canvas(10, 10); this.cv.id = 'pix';
     Object.assign(this.cv.style, { position: 'fixed', left: '0', top: '0', zIndex: '2', imageRendering: 'pixelated', touchAction: 'none' });
@@ -75,8 +77,9 @@ export class Level2 {
   resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
     const W = Math.round(window.innerWidth * dpr), H = Math.round(window.innerHeight * dpr);
-    // ongeveer 12 m hoog in beeld, maar nooit breder dan de wereld (anders zie je lege rand)
-    const scale = Math.max(2, Math.round(H / 200), Math.round(W / (WORLD_W * PPM * 1.08)));
+    // ongeveer 13 m hoog in beeld (gevel, terras en gazon tegelijk), maar nooit breder dan de wereld
+    let scale = Math.max(2, Math.round(H / 215), Math.ceil(W / (WORLD_W * PPM)));
+    if (this.indoors) scale = Math.round(scale * 1.4);      // binnen dichterbij, zodat je de inrichting goed ziet
     this.cv.width = Math.ceil(W / scale); this.cv.height = Math.ceil(H / scale);
     this.cv.style.width = `${(this.cv.width * scale) / dpr}px`;
     this.cv.style.height = `${(this.cv.height * scale) / dpr}px`;
@@ -117,22 +120,34 @@ export class Level2 {
       const s = JSON.parse(raw); if (!s || !s.day) return false;
       this.state = Object.assign(newState(), s);
       this.farm.load(s.farm);
+      if (s.layout !== LAYOUT) this._moveIn();
       return true;
     } catch { return false; }
+  }
+  // opgeslagen spel van voor de nieuwe indeling: gewassen naar vrije plekken in de bakken en het gazon, stof schuift mee met het huis
+  _moveIn() {
+    const old = this.farm.save(), spots = [];
+    for (const [x, y] of BEDS) for (let j = 0; j < 2; j++) for (let k = 0; k < 2; k++) spots.push([x + k, y + j]);
+    const [x0, y0, x1, y1] = SPOTS.lawn;
+    for (let y = Math.ceil(y0); y < y1; y++) for (let x = Math.ceil(x0); x < x1; x++) if (this.farm.farmable(x, y)) spots.push([x, y]);
+    this.farm.load([...old].sort((a, b) => (b.crop ? 1 : 0) - (a.crop ? 1 : 0)).slice(0, spots.length).map((t, i) => ({ ...t, tx: spots[i][0], ty: spots[i][1] })));
+    const c = this.state.chores;
+    if (c && c.dust) { for (const d of c.dust) { d.x += (HX - 5) * PPM; d.y += (HY - 2) * PPM; } c.dust = c.dust.filter((d) => this._reachable(d.x, d.y)); c.dust0 = c.dust.length; }
+    if (c && c.plants) c.plants = c.plants.filter((i) => i < this.floors[0].props.plants.length + this.floors[1].props.plants.length);
+    this.state.layout = LAYOUT;
   }
   resetSave() { try { localStorage.removeItem(SAVE_KEY); } catch { /* */ } location.href = location.pathname + '?level=2'; }
 
   // ================= dag / klusjes =================
   _newDayChores(first = false) {
     const s = this.state, d = s.day, r = rng(d * 7919 + 3);
-    const f0 = this.floors[0];
     const dust = [];
     const rooms = [[4.9, 7.7, 8.8, 13.8], [0.9, 11.1, 4.6, 13.2], [6.2, 4.8, 8.8, 7.0], [6.2, 0.6, 8.8, 4.3], [0.4, 0.4, 4.6, 4.4], [5.0, 0.5, 5.9, 5.9], [3.7, 6.0, 5.9, 7.4]];
     let tries = 0;
     while (dust.length < 7 && tries++ < 300) {
       const rm = rooms[Math.floor(r() * rooms.length)];
       const x = (HX + rm[0] + r() * (rm[2] - rm[0])) * PPM, y = (HY + rm[1] + r() * (rm[3] - rm[1])) * PPM;
-      if (f0.isWalk(x, y) && f0.isWalk(x - 4, y) && f0.isWalk(x + 4, y)) dust.push({ x: Math.round(x), y: Math.round(y), seed: Math.floor(r() * 1000) });
+      if (this._reachable(x, y)) dust.push({ x: Math.round(x), y: Math.round(y), seed: Math.floor(r() * 1000) });
     }
     const n = first ? 4 : 1 + Math.floor(r() * 3);
     const wins = ['kitchen', 'kdoor', 'ldoor', 'living'].sort(() => r() - 0.5).slice(0, n);
@@ -145,6 +160,19 @@ export class Level2 {
       plants: (d % 2 === 1) ? [...Array(this.floors[0].props.plants.length + this.floors[1].props.plants.length).keys()] : [],
     };
     s.petted = [false, false];
+  }
+  // kan de speler hier echt komen? (vlek vullen vanaf het bed, met de maat van het poppetje)
+  _reachable(x, y) {
+    const f = this.floors[0], w = f.w >> 1;
+    if (!this._reach) {
+      const seen = this._reach = new Uint8Array(w * (f.h >> 1)), q = [[((HX + 2.6) * PPM) >> 1, ((HY + 3.25) * PPM) >> 1]];
+      while (q.length) {
+        const [a, b] = q.pop(), k = b * w + a;
+        if (seen[k] || !this._fits(f, a * 2, b * 2)) continue;
+        seen[k] = 1; q.push([a + 1, b], [a - 1, b], [a, b + 1], [a, b - 1]);
+      }
+    }
+    return this._reach[(y >> 1) * w + (x >> 1)] === 1;
   }
   choreList() {
     const c = this.state.chores, s = this.state; if (!c) return [];
@@ -203,7 +231,7 @@ export class Level2 {
   }
   _placeInBed() {
     this.floorIdx = 0;
-    this.player.x = (HX + 2.6) * PPM; this.player.y = (HY + 2.75) * PPM; this.player.dir = 'down';
+    this.player.x = (HX + 2.6) * PPM; this.player.y = (HY + 3.25) * PPM; this.player.dir = 'down';
     this._snapCam();
   }
 
@@ -234,12 +262,12 @@ export class Level2 {
     const p0 = this.floors[0].props, p1 = this.floors[1].props;
     if (c.dishes) add(0, H(p0.sink.x, p0.sink.y), 0.9, 'Afwassen', () => this._work(1.2, 'scrub', 'sponge', () => { c.dishes = false; this._applyVisuals(); this._choreDone('De afwas is gedaan.'); }));
     if (c.trash === 'full') add(0, H(p0.trash.x, p0.trash.y), 0.8, 'Vuilniszak pakken', () => { c.trash = 'carry'; this._applyVisuals(); this.hud.msg('Breng de vuilniszak naar de kliko\'s bij de schuur.', 2.5); });
-    if (c.trash === 'carry') add(0, [4.75, 31.3], 1.0, 'Vuilnis weggooien', () => { c.trash = 'none'; c.trashDone = true; this._applyVisuals(); this.sound.sfx('hoe'); this._choreDone('Vuilnis staat buiten.'); });
+    if (c.trash === 'carry') add(0, SPOTS.bins, 1.1, 'Vuilnis weggooien', () => { c.trash = 'none'; c.trashDone = true; this._applyVisuals(); this.sound.sfx('hoe'); this._choreDone('Vuilnis staat buiten.'); });
     if (c.bed) add(0, H(p0.bed.x, p0.bed.y), 1.1, 'Bed opmaken', () => this._work(0.9, 'scrub', 'hand', () => { c.bed = false; this._applyVisuals(); this._choreDone('Bed opgemaakt.'); }));
     else add(0, H(p0.bed.x, p0.bed.y), 1.1, 'Slapen', () => this.hud.dialog(s.time < 18 * 60 ? 'Nu al gaan slapen? De dag is nog niet om.' : 'Gaan slapen?', [{ label: 'Slapen', fn: () => this._sleep() }, { label: 'Nog niet' }]));
     if (c.laundry === 'full') add(0, H(p0.basket.x, p0.basket.y), 0.9, 'Was in de machine', () => { c.laundry = 'washing'; c.washT = 40; this.sound.sfx('wash'); this._applyVisuals(); this.hud.msg('De wasmachine draait. Kom straks terug.', 2.5); });
     if (c.laundry === 'wet') add(0, H(p0.washer.x, p0.washer.y), 0.9, 'Was eruit halen', () => { c.laundry = 'carry'; this._applyVisuals(); this.hud.msg('Hang de was op aan het droogrek op het terras.', 2.5); });
-    if (c.laundry === 'carry') add(0, [10.6, HY + HD + 3.2], 1.1, 'Was ophangen', () => this._work(1.0, 'scrub', 'hand', () => { c.laundry = 'none'; c.rack = true; this._applyVisuals(); this._choreDone('De was hangt te drogen in de zon.'); }));
+    if (c.laundry === 'carry') add(0, SPOTS.rack, 1.1, 'Was ophangen', () => this._work(1.0, 'scrub', 'hand', () => { c.laundry = 'none'; c.rack = true; this._applyVisuals(); this._choreDone('De was hangt te drogen in de zon.'); }));
     const plants = [...p0.plants.map((q, i) => ({ ...q, i })), ...p1.plants.map((q, i) => ({ ...q, i: p0.plants.length + i }))];
     for (const q of plants) if (c.plants.includes(q.i)) add(q.floor, H(q.x, q.y - 0.2), 0.8, 'Plant water geven', () => {
       if (s.water <= 0) { this.sound.sfx('bad'); this.hud.msg('De gieter is leeg. Vul hem bij de regenton.', 2.5); return; }
@@ -247,14 +275,14 @@ export class Level2 {
     });
     const wy = HY + HD + 0.45;
     for (const [k, rr] of [['kitchen', KITCHEN_WIN], ['kdoor', KITCHEN_DOOR], ['ldoor', LIVING_DOOR], ['living', LIVING_WIN]]) if (c.windows[k]) add(0, [HX + (rr[0] + rr[1]) / 2, wy], 1.0, 'Raam lappen', () => this._work(1.2, 'scrub', 'sponge', () => { c.windows[k] = false; this._applyVisuals(); this._choreDone('Het raam glimt weer.'); }));
-    if (s.water < MAX_WATER) add(0, [HX + 0.25, HY + HD + 0.9], 0.9, 'Gieter vullen', () => { s.water = MAX_WATER; this.sound.sfx('water'); this.hud.msg('De gieter is vol.', 1.5); });
+    if (s.water < MAX_WATER) add(0, SPOTS.barrel, 0.9, 'Gieter vullen', () => { s.water = MAX_WATER; this.sound.sfx('water'); this.hud.msg('De gieter is vol.', 1.5); });
     const sellable = Object.values(s.bag).reduce((a, b) => a + b, 0);
-    add(0, [12.2, HY + HD + 3.1], 1.0, sellable ? `In verkoopkist (${sellable})` : 'Verkoopkist', () => {
+    add(0, SPOTS.crate, 1.0, sellable ? `In verkoopkist (${sellable})` : 'Verkoopkist', () => {
       if (!sellable) { this.hud.msg('Leg hier oogst en eieren in.\nMorgenochtend krijg je het geld.', 3); return; }
       for (const [k, n] of Object.entries(s.bag)) s.crate[k] = (s.crate[k] || 0) + n;
       s.bag = {}; this.sound.sfx('coin'); this.hud.msg('In de kist gelegd. Morgenochtend krijg je het geld.', 2.5);
     });
-    add(0, [2.3, 31.3], 1.3, 'Schuur: zaadjes kopen', () => this._shop());
+    for (const q of [SPOTS.shedDoor, SPOTS.seedStand]) add(0, q, 1.3, 'Zaadjes kopen', () => this._shop());
     if (s.chickens.some(Boolean) && !s.fed) add(0, [FEEDER.x, FEEDER.y - 0.1], 0.9, 'Kippen voeren', () => this._work(0.8, 'cluck', 'hand', () => { s.fed = true; this._applyVisuals(); this._choreDone('De kippen pikken tevreden het voer op.'); }));
     if (s.eggs > 0) add(0, [COOP.x, COOP.y + 0.15], 1.0, `Eieren rapen (${s.eggs})`, () => { s.bag.ei = (s.bag.ei || 0) + s.eggs; this.hud.msg(`${s.eggs} ${s.eggs === 1 ? 'ei' : 'eieren'} geraapt!`, 2); s.eggs = 0; this.sound.sfx('pop'); s.happy = Math.min(100, s.happy + 3); this._applyVisuals(); });
     return out;
@@ -406,7 +434,11 @@ export class Level2 {
       }
     } else if (this.sound) this.sound.vacuum(false);
 
-    const inHouse = this.floorIdx === 1 || (p.x > HX * PPM && p.x < (HX + HW) * PPM && p.y > HY * PPM && p.y < (HY + HD) * PPM - 2);
+    // drempel met speling, zodat het beeld niet heen en weer springt als je in de deuropening staat
+    const edge = (HY + HD) * PPM + (this.indoors ? 2 : -5);
+    const inHouse = this.floorIdx === 1 || (p.x > HX * PPM && p.x < (HX + HW) * PPM && p.y > HY * PPM && p.y < edge);
+    if (inHouse !== !!this.indoors) { this.indoors = inHouse; this.insideK = inHouse ? 1 : 0; this.cut = 1; this.resize(); this._snapCam(); }
+    if (this.cut > 0) this.cut = Math.max(0, this.cut - dt * 3.5);
     this.insideK += ((inHouse ? 1 : 0) - this.insideK) * Math.min(1, dt * 6);
     const room = this.floor.rooms[this.floor.roomAt(p.x, p.y)];
     const rname = inHouse && room ? room.name : (this.phase === 'play' ? 'Tuin' : '');
@@ -419,7 +451,7 @@ export class Level2 {
     for (const cr of this.critters) {
       cr.t += dt;
       if (cr.kind === 'fly') {
-        if (!cr.tx || Math.hypot(cr.tx - cr.x, cr.ty - cr.y) < 3) { cr.tx = (5.6 + Math.random() * 10.5) * PPM; cr.ty = (17 + Math.random() * 13) * PPM; }
+        if (!cr.tx || Math.hypot(cr.tx - cr.x, cr.ty - cr.y) < 3) { cr.tx = (9 + Math.random() * 12) * PPM; cr.ty = (25 + Math.random() * 13) * PPM; }
         const a = Math.atan2(cr.ty - cr.y, cr.tx - cr.x);
         cr.x += Math.cos(a) * 9 * dt + Math.sin(cr.t * 7) * 0.2; cr.y += Math.sin(a) * 9 * dt + Math.cos(cr.t * 9) * 0.25;
       } else {
@@ -433,14 +465,16 @@ export class Level2 {
     for (const q of this.particles) { q.t -= dt; q.x += q.vx * dt; q.y += q.vy * dt; if (!q.img && !q.heart) q.vy += 120 * dt; }
     this.particles = this.particles.filter((q) => q.t > 0);
 
-    const tx = p.x - this.vw / 2, ty = p.y - 16 - this.vh / 2;
+    const tx = p.x - this.vw / 2, ty = p.y - 16 - this.vh / 2 - this._look();
     const k = Math.min(1, dt * 7);
     this.cam.x += (tx - this.cam.x) * k; this.cam.y += (ty - this.cam.y) * k;
     this._clampCam();
     this.hud.update();
   }
 
-  _snapCam() { const p = this.player; this.cam.x = p.x - this.vw / 2; this.cam.y = p.y - 16 - this.vh / 2; this._clampCam(); }
+  _snapCam() { const p = this.player; this.cam.x = p.x - this.vw / 2; this.cam.y = p.y - 16 - this.vh / 2 - this._look(); this._clampCam(); }
+  // vlak bij het huis kijkt de camera iets omhoog, zodat je de hele gevel met het pannendak ziet
+  _look() { const y = this.player.y / PPM - (HY + HD); return this.floorIdx === 0 && y > -0.3 ? 44 * Math.max(0, Math.min(1, (13 - y) / 7)) * (1 - this.insideK) : 0; }
   _clampCam() {
     if (this.floorIdx === 1) {
       const x0 = HX * PPM - 20, x1 = (HX + HW) * PPM + 20, y0 = HY * PPM - 20, y1 = (HY + HD) * PPM + 20;
@@ -453,10 +487,11 @@ export class Level2 {
     this.cam.y = Math.max(-30, Math.min(f.h - this.vh, this.cam.y));
   }
 
+  _fits(f, x, y) { return f.isWalk(x - 4, y - 3) && f.isWalk(x + 4, y - 3) && f.isWalk(x - 4, y) && f.isWalk(x + 4, y) && f.isWalk(x, y - 3) && f.isWalk(x, y); }
   _move(dx, dy) {
     const p = this.player, f = this.floor;
     const nx = p.x + dx, ny = p.y + dy;
-    const ok = (x, y) => f.isWalk(x - 4, y - 3) && f.isWalk(x + 4, y - 3) && f.isWalk(x - 4, y) && f.isWalk(x + 4, y) && f.isWalk(x, y - 3) && f.isWalk(x, y);
+    const ok = (x, y) => this._fits(f, x, y);
     if (ok(nx, ny)) { p.x = nx; p.y = ny; return; }
     if (dx !== 0) for (const sft of [-1, 1, -2, 2, -3, 3]) if (ok(nx, ny + sft)) { p.x = nx; p.y = ny + sft * 0.5; return; }
     if (dy !== 0) for (const sft of [-1, 1, -2, 2, -3, 3]) if (ok(nx + sft, ny)) { p.x = nx + sft * 0.5; p.y = ny; return; }
@@ -481,17 +516,25 @@ export class Level2 {
 
   // ================= tekenen =================
   render() {
-    const ctx = this.ctx, f = this.floor, p = this.player;
+    const ctx = this.ctx, f = this.floor, p = this.player, ph0 = this.phase;
     const cx = Math.round(this.cam.x), cy = Math.round(this.cam.y);
     ctx.fillStyle = this.floorIdx === 1 ? '#141016' : '#40783a';
     ctx.fillRect(0, 0, this.vw, this.vh);
     for (const e of f.entities) if (e.sway) e.dx = Math.round(Math.sin(this.t * 0.9) * 0.6);
-    for (const e of f.overhead) {
-      if (e.zone) { const z = e.zone, under = p.x > z[0] * PPM && p.x < z[2] * PPM && p.y > z[1] * PPM && p.y < z[3] * PPM; e.alpha += ((under ? 0.18 : 1) - e.alpha) * 0.15; }
-      if (e.group === 'pergola') { const under = p.x > 5.3 * PPM && p.x < 10.8 * PPM && p.y > 29.6 * PPM && p.y < 35.2 * PPM; e.alpha += ((under ? 0.5 : 1) - e.alpha) * 0.15; }
+    const under = (z) => p.x > z[0] * PPM && p.x < z[2] * PPM && p.y > z[1] * PPM && p.y < z[3] * PPM;
+    const ease = (e, to) => { e.alpha += (to - e.alpha) * 0.15; };
+    for (const e of f.overhead) if (e.zone) ease(e, under(e.zone) ? 0.45 : 1);
+    if (this.floorIdx === 0) {
+      ease(f.shedEntity, under(f.shedEntity.zone) ? 0.4 : 1);
+      const lx = p.x / PPM - HX, near = p.y > (HY + HD - 0.4) * PPM && p.y < (HY + HD + 1.3) * PPM && ph0 === 'play';
+      [KITCHEN_DOOR, LIVING_DOOR].forEach((d, i) => ease(f.doors[i], near && lx > d[0] - 0.2 && lx < d[1] + 0.2 ? 1 : 0));
     }
+    const here = f.roomAt(p.x, p.y);
+    for (const e of f.backdrops) e.alpha += ((e.rooms.includes(here) ? 1 : 0) - e.alpha) * 0.2;
+    const hr = this.state.time / 60;
+    f.sunK = (hr < 7 ? 0 : hr < 9 ? (hr - 7) / 2 : hr < 16 ? 1 : Math.max(0, 1 - (hr - 16) / 3)) * (this.floorIdx === 1 ? 1 : this.insideK);
     const ik = this.insideK;
-    const alphaFor = (g) => g === 'roof' ? 1 - ik : (g === 'in' || g === 'walls') ? (this.floorIdx === 1 ? 1 : ik) : 1;
+    const alphaFor = (g) => g === 'roof' ? 1 - ik : g === 'tall' ? 1 - ik : (g === 'in' || g === 'walls' || g === 'backdrop') ? (this.floorIdx === 1 ? 1 : ik) : 1;
     const c = this.state.chores;
     if (c && this.floorIdx === 0) { const w = f.props.washer; w.e.img = c.laundry === 'washing' ? w.run[Math.floor(this.t * 12) % 2] : w.idle; }
 
@@ -526,6 +569,15 @@ export class Level2 {
     }
     f.draw(ctx, cx, cy, this.vw, this.vh, actors, alphaFor);
 
+    // binnen: de tuin buiten het huis wordt donkerder, zodat de kamers eruit springen
+    if (this.floorIdx === 0 && ik > 0.02) {
+      const dim = 0.72 * ik, R = (x0, y0, x1, y1, k = 1) => { x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(this.vw, x1); y1 = Math.min(this.vh, y1); if (x1 > x0 && y1 > y0 && k > 0) { ctx.fillStyle = `rgba(16,14,28,${dim * k})`; ctx.fillRect(x0, y0, x1 - x0, y1 - y0); } };
+      const hx = HX * PPM - cx, hx1 = hx + HW * PPM, wall = HY * PPM - 12 - cy, top = wall - 26, bot = (HY + HD) * PPM - cy, notch = Math.round((HY + 5.04) * PPM) - cy;
+      R(0, 0, this.vw, top); R(0, bot, this.vw, this.vh); R(0, top, hx, bot); R(hx1, top, this.vw, bot); R(hx, notch, hx + 8, bot);
+      // boven de voorgevel steekt alleen de achterwand van de kamer waar je bent uit
+      let nw = null; for (const e of f.backdrops) if (e.y < HY * PPM - 12 && (!nw || e.alpha > nw.alpha)) nw = e;
+      const n0 = nw.x - cx, n1 = n0 + nw.img.width; R(hx, top, n0, wall); R(n1, top, hx1, wall); R(n0, top, n1, wall, 1 - nw.alpha);
+    }
     // doel-tegel aangeven
     if (ph === 'play' && this.floorIdx === 0 && this.busy <= 0) {
       const a = this.currentAction();
@@ -542,6 +594,7 @@ export class Level2 {
       else { ctx.fillStyle = q.c; ctx.fillRect(x, y, 2, 2); }
     }
     this._light(ctx);
+    if (this.cut > 0) { ctx.fillStyle = `rgba(16,12,18,${this.cut})`; ctx.fillRect(0, 0, this.vw, this.vh); }
   }
 
   _light(ctx) {

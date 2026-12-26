@@ -1,6 +1,7 @@
 // Een verdieping: botsingsrooster, vooraf getekende vloer, muren als "afgezaagde" stroken (Sims-achtig) en objecten.
 import { canvas, hex, mix, rgb, shade, hash, PPM } from './pix.js';
 import { paint, MAT } from './materials.js';
+import { brickAt, PAL } from './art.js';
 
 export const CELL = 2;           // rooster: 2 px = 12,5 cm
 export const WALL_H = 12;        // hoogte van afgezaagde binnenmuren in px
@@ -19,7 +20,7 @@ export class Floor {
     this.img = new ImageData(this.w, this.h);
     this.bg = bg;
     paint(this.img, 0, 0, this.w, this.h, () => bg);
-    this.capFn = cap || (() => [74, 64, 62]);
+    this.capFn = cap || (() => [70, 52, 48]);
     this.entities = [];
     this.overhead = [];
     this.triggers = [];
@@ -38,6 +39,16 @@ export class Floor {
     const name = typeof mat === 'string' ? mat : 'other';
     let mi = this.matNames.indexOf(name); if (mi < 0) { this.matNames.push(name); mi = this.matNames.length - 1; }
     this._cells(...r, (i) => { this.cells[i] = C.FLOOR; this.room[i] = room; this.mat[i] = mi; });
+  }
+  // organisch gevormd vlak: inside(xm, ym) bepaalt per pixel/cel of het erbij hoort
+  area(r, mat, inside, { walk = true, room = 0 } = {}) {
+    const fn = MAT[mat] || mat, name = typeof mat === 'string' ? mat : 'other', d = this.img.data;
+    let mi = this.matNames.indexOf(name); if (mi < 0) { this.matNames.push(name); mi = this.matNames.length - 1; }
+    for (let y = Math.round(r[1] * PPM); y < Math.round(r[3] * PPM); y++) for (let x = Math.round(r[0] * PPM); x < Math.round(r[2] * PPM); x++) {
+      if (x < 0 || y < 0 || x >= this.w || y >= this.h || !inside((x + 0.5) / PPM, (y + 0.5) / PPM, x, y)) continue;
+      const c = fn(x, y), i = (y * this.w + x) * 4; d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2];
+      if (x % CELL === 0 && y % CELL === 0) { const k = (y / CELL) * this.gw + x / CELL; if (walk) this.cells[k] = C.FLOOR; this.room[k] = room; this.mat[k] = mi; }
+    }
   }
   matAt(px, py) {
     const gx = Math.floor(px / CELL), gy = Math.floor(py / CELL);
@@ -132,15 +143,14 @@ export class Floor {
             const X = wx + x, Y = wy + CELL - H + y;
             let c;
             if (room.brick) {
-              const row = Math.floor(Y / 3), bx = Math.floor((X + (row & 1) * 3) / 6);
-              c = ((X + (row & 1) * 3) % 6 === 0 || Y % 3 === 0) ? [196, 184, 170] : mix([168, 72, 48], [190, 96, 62], hash(bx, row, 7));
+              c = brickAt(X, Y, PAL.yellowBrick, '#dcc596', 1);
             } else {
               c = hex(room.wall);
               if (room.wains && y > H * 0.45) c = (X % 4 === 0) ? shade([238, 236, 230], -0.1) : [238, 236, 230];
               c = shade(c, -0.12 * (y / H) + 0.06);
             }
             if (y === 0) c = shade(c, 0.2);
-            if (y >= H - 2) c = room.brick ? [120, 60, 44] : shade(room.skirt || [240, 238, 232], -0.15 * (y - H + 3));
+            if (y >= H - 2) c = room.brick ? [104, 74, 58] : shade(room.skirt || [240, 238, 232], -0.15 * (y - H + 3));
             if (edgeW && x === 0) c = shade(c, 0.12);
             if (edgeE && x === CELL - 1) c = shade(c, -0.18);
             put(X, Y, c);
@@ -157,6 +167,7 @@ export class Floor {
     ctx.drawImage(this.groundCanvas, cx, cy, vw, vh, 0, 0, vw, vh);
     if (this.shadowCanvas) ctx.drawImage(this.shadowCanvas, cx, cy, vw, vh, 0, 0, vw, vh);
     if (this.drawUnder) this.drawUnder(ctx, cx, cy, vw, vh);
+    if (this.sunCanvas && this.sunK > 0.02) { ctx.globalAlpha = this.sunK; ctx.drawImage(this.sunCanvas, cx, cy, vw, vh, 0, 0, vw, vh); ctx.globalAlpha = 1; }
     const list = [];
     const inView = (e) => e.x < cx + vw && e.x + e.img.width > cx && e.y < cy + vh && e.y + e.img.height > cy;
     for (const e of this.entities) if (inView(e)) list.push(e);

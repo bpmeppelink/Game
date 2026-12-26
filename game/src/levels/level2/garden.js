@@ -1,236 +1,176 @@
-// De tuin achter het huis (naar de foto's), en de achtergevel + het dak van buiten.
-import { PPM, hex, shade, mix, hash, makeSprite, canvas, rng } from './pix.js';
-import * as S from './sprites.js';
-import { C } from './world.js';
+// De tuin achter het huis, ingedeeld zoals op de foto's (gezien vanaf de tuin, huis bovenaan):
+// links moestuin met kweekkassen op wit split, dan het klinkerpad, het gazon achter een laag muurtje,
+// rechts de border met hortensia's en de oude perenboom, onderaan schuur, veranda en lounge onder de pergola.
+import { PPM, canvas, hash, makeSprite, rng, vnoise } from './pix.js';
+import * as F from './flora.js';
+import * as O from './outdoor.js';
+import { RAMP } from './art.js';
+import { crate, dryingRack } from './sprites.js';
 
-export const HX = 5, HY = 2;                 // linksboven van het huis in de wereld (m)
+export const HX = 10, HY = 9;                // linksboven van het huis in de wereld (m)
 export const HW = 9.0, HD = 14.08;           // maat van het huis (m), gedraaid: tuinkant onder
-export const FACADE = 40;                    // hoogte achtergevel in px
-export const WORLD_W = 19.5, WORLD_H = 37.5;
-const P = (m) => Math.round(m * PPM);
-
+export const WORLD_W = 32, WORLD_H = 46;
 export const KITCHEN_DOOR = [2.89, 4.61], LIVING_DOOR = [5.1, 7.02];
 export const KITCHEN_WIN = [1.32, 2.18], LIVING_WIN = [7.51, 8.38];
+const P = (m) => Math.round(m * PPM);
+const YB = HY + HD;                          // voet van de achtergevel (23,08)
+
+// plekken waar je iets kunt doen (m), gebruikt door index.js
+export const SPOTS = {
+  start: [15.9, 30.6], barrel: [10.5, 24.2], crate: [17.9, 26.7], rack: [16.1, 26.7], shedDoor: [9.9, 42.2], seedStand: [9.9, 36.9], bins: [14.4, 42.5],
+  pergola: [15.8, 35.6, 21.4, 41.2], lawn: [14.2, 27.2, 18.2, 34.6],
+};
+export const BEDS = [[9, 27], [9, 30], [9, 33]];   // bakken van 2 x 2 tegels
+
+// rechterrand van het gazon loopt in een zachte bocht langs de border
+const lawnEdge = (y) => 18.55 + Math.sin(y * 0.75) * 0.32 + Math.sin(y * 1.9 + 1) * 0.1;
+
+export function makeHouseExterior(dirty = null) {
+  return O.houseExterior(HW, HD, { kitchenDoor: KITCHEN_DOOR, livingDoor: LIVING_DOOR, kitchenWin: KITCHEN_WIN, livingWin: LIVING_WIN }, dirty);
+}
 
 export function buildGarden(f) {
-  const shadows = [];
-  const addShadow = (x, y, rx, ry) => shadows.push({ x, y, rx, ry });
+  const shadows = [], shade = (x, y, rx, ry) => shadows.push([P(x), P(y), rx, ry]);
 
-  // buren / buiten de kaart
-  f.paintOnly([0, 0, WORLD_W, WORLD_H], (x, y) => (hash(x >> 2, y >> 2, 5) < 0.5 ? [64, 120, 52] : [72, 130, 56]));
-  f.ground([HX + HW, 4.2, HX + HW + 1.6, HY + HD], 'gravel');
-  f.ground([HX - 0.2, HY + HD, 15.4, HY + HD + 3.1], 'patio');
-  const Y0 = HY + HD + 3.1; // 19.18
-  f.ground([5.2, Y0, 13.1, 29.5], 'klinker');
-  f.ground([5.45, Y0 + 0.25, 12.85, 29.25], 'grass');
-  f.ground([2.2, HY + HD, 5.2, 27.2], 'soil');
-  f.ground([2.2, HY + HD, 4.9, 17.4], 'patio');
-  f.ground([13.1, Y0, 14.3, 31.0], 'klinker');
-  f.ground([14.3, Y0, 16.6, 31.0], 'gravel');
-  f.ground([5.2, 29.5, 11.0, 35.4], 'patio');
-  f.ground([0.4, 31.0, 5.2, 37.5], 'driveway');
-  f.ground([11.0, 31.0, 16.6, 35.4], 'patio');
-  f.ground([11.0, 29.5, 13.1, 31.0], 'patio');
-
-  // moestuinbakken (gemetselde rand, grond erin is beplantbaar)
-  for (const y0 of [20, 24, 28]) {
-    f.ground([14.8, y0 - 0.2, 16.2, y0 + 2.2], 'klinker');
-    f.ground([15.0, y0, 16.0, y0 + 2.0], 'soil');
-    f.decals.push({ img: S.raisedBedRim(1.4, 2.1), x: P(14.8) - 1, y: P(y0 - 0.2) - 1, late: true });
-  }
-
-  // grenzen
-  f.add(S.hedge(P(2.8), P(37.5) - 10, 10, '#3a7a32', 12), 16.6 + 1.4, 37.5, { base: 37.6, solid: [16.6, 0, WORLD_W, WORLD_H] });
-  f.add(S.hedge(P(11.4), P(1.6), 12, '#3d8034', 13), 5.2 + 5.7, 37.5, { base: 37.4, solid: [5.2, 35.4, 16.6, WORLD_H] });
-  f.block([1.9, HY + HD - 0.2, 2.2, 31.0]);
-  f.add(S.fenceTop(P(31 - HY - HD) - 18), 2.05, 31.0, { base: 31.0 });
-  f.block([0, 0, HX, HY + HD - 0.2]);
-  f.add(S.fence(P(3.3), 20), 3.55, HY + HD - 0.05, { base: HY + HD - 0.1 });
-  f.block([0, 0, WORLD_W, HY]);
-  f.block([HX + HW, 0, 16.6, 4.2]);
-  f.add(S.fence(P(1.6), 18, '#8a6a50'), HX + HW + 0.8, 4.3, { base: 4.25 });
-  f.block([0, 31, 0.4, WORLD_H]);
-  f.add(S.hedge(P(4.6), P(13.6), 10, '#3f7a36', 14), 2.3, HY + HD - 0.3, { base: HY + HD - 0.5 });
-
-  // perenboom met lampion
-  const pearE = f.add(S.tree({ crownR: 32, crownRy: 23, trunkH: 22, trunkW: 6, color: '#4a9238', seed: 3, fruit: '#d8d060', lantern: true, gnarly: true }), 14.0, 18.7, { solid: [13.75, 18.45, 14.25, 18.75] });
-  pearE.sway = 1;
-  addShadow(P(14.0) + 12, P(18.7) - 20, 34, 17);
-  // terras
-  f.add(S.blackChair(), HX + 5.7, HY + HD + 1.5, { solid: [HX + 5.45, HY + HD + 1.15, HX + 5.95, HY + HD + 1.5] });
-  f.add(S.blackChair(), HX + 6.9, HY + HD + 1.5, { solid: [HX + 6.65, HY + HD + 1.15, HX + 7.15, HY + HD + 1.5] });
-  f.add(S.smallTable(), HX + 6.3, HY + HD + 1.35, { solid: [HX + 6.1, HY + HD + 1.15, HX + 6.5, HY + HD + 1.35] });
-  f.add(S.whiteBench(), HX + 8.1, HY + HD + 0.75, { solid: [HX + 7.5, HY + HD + 0.4, HX + 8.7, HY + HD + 0.75] });
-  f.add(S.zincTub(), HX + 4.85, HY + HD + 0.9, { solid: [HX + 4.45, HY + HD + 0.55, HX + 5.25, HY + HD + 0.9] });
-  f.add(S.pot('#4a74b8', '#4f9a44'), HX + 4.4, HY + HD + 0.55, { solid: [HX + 4.2, HY + HD + 0.3, HX + 4.6, HY + HD + 0.55] });
-  f.add(S.picnicTable(), HX + 1.4, HY + HD + 2.2, { solid: [HX + 0.5, HY + HD + 1.15, HX + 2.3, HY + HD + 2.2] });
-  f.add(S.rainBarrel(), HX + 0.25, HY + HD + 0.75, { solid: [HX + 0.0, HY + HD + 0.35, HX + 0.55, HY + HD + 0.75] });
-  f.crateEntity = f.add(S.crate(), 12.2, HY + HD + 2.9, { solid: [11.65, HY + HD + 2.45, 12.75, HY + HD + 2.9] });
-  f.rackEntity = f.add(S.dryingRack(false), 10.6, HY + HD + 2.85, { solid: [9.85, HY + HD + 2.6, 11.35, HY + HD + 2.85] });
-
-  // border
-  const plants = [['hydr', 3.2, 19.6], ['hosta', 4.6, 20.6], ['bush', 3.4, 18.4, '#5a9a44'], ['bush', 4.5, 27.0, '#4a8a3c']];
-  let sd = 20;
-  for (const [k, x, y, col] of plants) {
-    sd++;
-    if (k === 'hydr') { f.add(S.hydrangea(sd), x, y, { solid: [x - 0.55, y - 0.4, x + 0.55, y] }); addShadow(P(x) + 2, P(y) - 2, 11, 4); }
-    if (k === 'hosta') f.add(S.hosta(sd), x, y, { solid: [x - 0.3, y - 0.25, x + 0.3, y] });
-    if (k === 'bush') { f.add(S.bush(20, 17, col, sd, ['#f8f6ec']), x, y, { solid: [x - 0.55, y - 0.4, x + 0.55, y] }); addShadow(P(x) + 3, P(y) - 3, 11, 5); }
-  }
-  f.add(S.tree({ crownR: 22, crownRy: 17, trunkH: 18, trunkW: 5, color: '#3f8a34', seed: 8 }), 3.1, 27.0, { solid: [2.95, 26.8, 3.3, 27.0] });
-  addShadow(P(3.1) + 9, P(27) - 20, 23, 13);
-  for (const [x, s, r] of [[7.2, 51, 20], [10.4, 52, 23], [13.8, 53, 19], [17.6, 54, 25], [18.8, 55, 20]]) {
-    f.add(S.tree({ crownR: r, crownRy: Math.round(r * 0.75), trunkH: 15, trunkW: 4, color: s % 2 ? '#357a30' : '#3f8838', seed: s }), x, 37.4, { base: 37.45 });
-  }
-  for (const [y, s] of [[8, 61], [14, 62], [22, 63], [30, 64]]) f.add(S.tree({ crownR: 20, crownRy: 15, trunkH: 15, trunkW: 4, color: '#3a7a33', seed: s }), 18.4, y, { base: y });
-
-  // klimrekken bij de moestuin
-  f.add(S.trellis(5), 14.55, 23.6, { solid: [14.35, 23.4, 14.75, 23.6] });
-  f.add(S.trellis(6), 14.55, 27.6, { solid: [14.35, 27.4, 14.75, 27.6] });
-  f.add(S.coldFrame(16, 9), 15.5, 31.0, { solid: [15.0, 30.4, 16.0, 31.0] });
-
-  // schuur, oprit, kliko's
-  f.shedEntity = f.add(S.shed(3.3, 2.6), 2.3, 31.0, { solid: [0.4, 27.6, 4.2, 31.0] });
-  f.add(S.woodStack(18), 4.6, 30.9, { solid: [4.2, 30.4, 5.0, 30.9] });
-  f.binsEntity = f.add(S.bins(), 4.75, 31.6, { solid: [4.45, 31.2, 5.1, 31.6] });
-  addShadow(P(2.3) + 4, P(28.6), 29, 13);
-  f.add(S.tree({ crownR: 26, crownRy: 20, trunkH: 26, trunkW: 5, color: '#4a9a3c', seed: 71 }), 0.9, 35.6, { solid: [0.75, 35.4, 1.1, 35.6] });
-
-  // lounge-terras met pergola
-  f.add(S.loungeSofa(2.6, 0.8), 8.2, 31.8, { solid: [6.9, 31.0, 9.5, 31.8] });
-  f.add(S.loungeChair(), 6.2, 33.2, { solid: [5.7, 32.1, 6.7, 33.2] });
-  f.add(S.woodBlock(13, 9), 8.6, 33.0, { solid: [8.2, 32.5, 9.0, 33.0] });
-  f.add(S.woodBlock(10, 8), 9.4, 33.2, {});
-  f.add(S.fireBowl(), 7.2, 34.6, { solid: [6.9, 34.3, 7.5, 34.6] });
-  for (const [x, y] of [[5.4, 30.0], [10.7, 30.0], [5.4, 35.0], [10.7, 35.0], [8.05, 30.0], [8.05, 35.0]]) f.add(S.post(30), x, y + 0.05, { solid: [x - 0.1, y - 0.1, x + 0.1, y + 0.05] });
-  f.addOverhead(S.pergolaBeams(5.3, 5.0), 8.05, 35.05 - 30 / PPM, { group: 'pergola' });
-  f.add(S.bush(13, 28, '#4a9a3a', 81, ['#c0a8e4']), 5.45, 30.05, { base: 30.1 });
-
-  // veranda
-  f.add(S.block(4.6, 0.7, 6, '#d8d4cc', '#b0aca4'), 13.7, 32.4, { solid: [11.4, 31.7, 16.0, 32.4] });
-  f.add(S.block(0.7, 2.6, 6, '#d8d4cc', '#b0aca4'), 15.65, 35.0, { solid: [15.3, 32.4, 16.0, 35.0] });
-  for (let x = 11.8; x < 15.6; x += 0.6) f.add(S.block(0.5, 0.25, 4, '#7a7e88', '#5e626c'), x + 0.25, 31.95, { base: 32.5 });
-  f.add(S.oliveTree(), 12.0, 34.6, { solid: [11.75, 34.3, 12.25, 34.6] });
-  f.add(S.pot('#3a3c40', '#4e9a46', ['#9a6ad0', '#c08ae0'], 8, 7), 13.6, 34.9, { solid: [13.35, 34.6, 13.85, 34.9] });
-  f.block([11.0, 35.2, 16.6, 35.4]);
-  const roof = f.addOverhead(S.verandaRoof(5.4, 4.0), 13.8, 35.4, { group: 'veranda' });
-  roof.zone = [11.0, 31.0, 16.6, 35.4];
-
-  // achtergevel + dak
-  const he = f.add(makeHouseExterior(), HX + HW / 2, HY + HD, { base: HY + HD + 0.01, group: 'roof' });
-  he.x = P(HX) - 3;
-  f.houseEntity = he;
-
-  // schaduwen
-  const sc = canvas(f.w, f.h), sx = sc.getContext('2d');
-  sx.fillStyle = 'rgb(18,40,26)';
-  for (const s of shadows) { sx.beginPath(); sx.ellipse(s.x, s.y, s.rx, s.ry, 0, 0, Math.PI * 2); sx.fill(); }
-  sx.globalCompositeOperation = 'destination-out';
-  const r = rng(77);
-  for (const s of shadows) for (let i = 0; i < s.rx * s.ry / 30; i++) {
-    const a = r() * Math.PI * 2, d = Math.sqrt(r());
-    sx.fillRect(Math.round(s.x + Math.cos(a) * d * s.rx), Math.round(s.y + Math.sin(a) * d * s.ry), 2, 1);
-  }
-  sx.globalCompositeOperation = 'source-over';
-  sx.fillRect(P(HX + HW), P(HY), P(0.9), P(HD) - 5);
-  sx.fillRect(P(16.0), P(19), P(0.6), P(16));
-  const fin = canvas(f.w, f.h), fx = fin.getContext('2d');
-  fx.globalAlpha = 0.3; fx.drawImage(sc, 0, 0);
-  f.shadowCanvas = fin;
-}
-
-// ---------- huis van buiten ----------
-export function makeHouseExterior(dirtyWindows = null) {
-  const W = P(HW) + 6, depth = P(HD), H = depth + FACADE;
-  return makeSprite(W, H, (p) => {
-    const ox = 3, e = depth, RH = 18, HIP = 30, cx = Math.round(W / 2);
-    const tile = (x, y, dir, base) => { // dakpannen: rijen met duidelijke golf
-      const a = dir === 'h' ? y : x, b = dir === 'h' ? x : y;
-      const course = Math.floor(a / 4), la = a - course * 4, wv = (b + course * 2) % 5;
-      let c = hash(Math.floor(b / 5), course, 3) < 0.5 ? hex('#c8583a') : hex('#d4643e');
-      if (hash(Math.floor(b / 5), course, 4) < 0.05) c = hex('#8a8a4a');
-      c = shade(c, base + (wv === 0 ? 0.22 : wv >= 3 ? -0.16 : 0));
-      if (la === 3) c = shade(c, -0.45);
-      return c;
-    };
-    const fillPoly = (pts, fn) => {
-      const minY = Math.floor(Math.min(...pts.map((q) => q[1]))), maxY = Math.ceil(Math.max(...pts.map((q) => q[1])));
-      for (let y = minY; y <= maxY; y++) {
-        const xs = [];
-        for (let i = 0; i < pts.length; i++) {
-          const [x1, y1] = pts[i], [x2, y2] = pts[(i + 1) % pts.length];
-          if ((y1 <= y && y2 > y) || (y2 <= y && y1 > y)) xs.push(x1 + (y - y1) / (y2 - y1) * (x2 - x1));
-        }
-        xs.sort((a, b) => a - b);
-        for (let k = 0; k + 1 < xs.length; k += 2) for (let x = Math.ceil(xs[k]); x < xs[k + 1]; x++) p.px(x, y, fn(x, y));
-      }
-    };
-    const top = 0, rTop = top + HIP - RH, rBot = e - HIP - RH + 9;
-    fillPoly([[0, top], [W, top], [cx, rTop]], (x, y) => tile(x, y, 'h', -0.3));
-    fillPoly([[0, top], [cx, rTop], [cx, rBot], [0, e]], (x, y) => tile(x, y, 'v', 0.02));
-    fillPoly([[W, top], [cx, rTop], [cx, rBot], [W, e]], (x, y) => tile(x, y, 'v', -0.16));
-    fillPoly([[0, e], [W, e], [cx, rBot]], (x, y) => tile(x, y, 'h', 0.1));
-    p.rect(cx - 1, rTop, 3, rBot - rTop, '#8a3a24'); p.rect(cx - 1, rTop, 1, rBot - rTop, '#c05a3a');
-    p.line(0, top, cx, rTop, '#8a3a24'); p.line(W, top, cx, rTop, '#8a3a24');
-    p.line(0, e, cx, rBot, '#8a3a24'); p.line(W - 1, e, cx, rBot, '#8a3a24');
-    p.rect(cx + 13, rTop + 35, 6, 13, '#9a4430'); p.rect(cx + 13, rTop + 35, 2, 13, '#c0604a'); p.rect(cx + 12, rTop + 34, 8, 2, '#4a4440');
-    for (const [x, y] of [[cx - 30, rTop + 60], [cx + 20, rTop + 100], [cx - 25, rTop + 130]]) { p.rect(x, y, 8, 10, '#3c4048'); p.rect(x + 1, y + 1, 6, 8, '#8ab0d0'); p.rect(x + 2, y + 2, 2, 2, '#e0f0ff'); }
-    p.rect(0, e - 1, W, 2, '#6a6e72'); p.rect(0, e - 1, W, 1, '#a0a6aa');
-
-    // achtergevel: baksteen
-    const fx0 = ox + P(0.47), fx1 = ox + P(HW);
-    for (let y = e + 1; y < H; y++) for (let x = fx0; x < fx1; x++) {
-      const row = Math.floor((y - e) / 3), off = (row & 1) * 3, bx = Math.floor((x + off) / 6);
-      const yellow = x < ox + P(4.75) && y > e + 10;
-      let c = yellow ? (hash(bx, row, 9) < 0.5 ? hex('#d8b070') : hex('#e2bc80')) : (hash(bx, row, 8) < 0.5 ? hex('#b8503a') : hex('#c85e42'));
-      if ((x + off) % 6 === 0 || (y - e) % 3 === 0) c = yellow ? hex('#f0e0c0') : hex('#e0c8b4');
-      if (y > H - 3) c = shade(c, -0.35);
-      p.px(x, y, c);
-    }
-    // geveltopje boven de woonkamer
-    const gx0 = ox + P(5.3), gx1 = ox + P(8.4), gcx = Math.round((gx0 + gx1) / 2);
-    fillPoly([[gx0, e + 1], [gx1, e + 1], [gcx, e - 18]], (x, y) => {
-      const row = Math.floor((y - e + 30) / 3), off = (row & 1) * 3;
-      return ((x + off) % 6 === 0 || (y - e + 30) % 3 === 0) ? hex('#e0c8b4') : (hash(Math.floor((x + off) / 6), row, 8) < 0.5 ? hex('#b8503a') : hex('#c85e42'));
-    });
-    p.line(gx0 - 2, e + 1, gcx, e - 19, '#ffffff'); p.line(gx1 + 2, e + 1, gcx, e - 19, '#ffffff');
-    p.line(gx0 - 1, e + 2, gcx, e - 18, '#d4d2cc'); p.line(gx1 + 1, e + 2, gcx, e - 18, '#d4d2cc');
-    win(p, gcx - 3, e - 9, 6, 6, false);
-    const X = (m) => ox + P(m);
-    win(p, X(KITCHEN_WIN[0]), e + 8, X(KITCHEN_WIN[1]) - X(KITCHEN_WIN[0]), 14, dirtyWindows && dirtyWindows.kitchen);
-    frenchDoor(p, X(KITCHEN_DOOR[0]), e + 2, X(KITCHEN_DOOR[1]) - X(KITCHEN_DOOR[0]), FACADE - 2, dirtyWindows && dirtyWindows.kdoor);
-    frenchDoor(p, X(LIVING_DOOR[0]), e + 2, X(LIVING_DOOR[1]) - X(LIVING_DOOR[0]), FACADE - 2, dirtyWindows && dirtyWindows.ldoor);
-    win(p, X(LIVING_WIN[0]), e + 8, X(LIVING_WIN[1]) - X(LIVING_WIN[0]), 14, dirtyWindows && dirtyWindows.living);
-    p.rect(X(0.6), e + 5, 10, 8, '#ecece8'); p.rect(X(0.6), e + 5, 10, 1, '#ffffff'); p.ellipse(X(0.6) + 5, e + 9, 2, 2, '#9a9c98');
-    p.rect(X(4.8), e + 6, 2, 4, '#2a2a2a');
+  // --- ondergrond ---
+  f.paintOnly([0, 0, WORLD_W, WORLD_H], 'wild');
+  f.paintOnly([0, 0, WORLD_W, 5.2], 'klinker'); f.paintOnly([0, 5.2, WORLD_W, 6.4], 'patio');   // straatje voor het huis
+  f.ground([HX + HW, 10.5, 20.5, YB], 'gravel');
+  f.ground([8.4, YB, 21.4, 35.2], 'border');
+  f.ground([8.4, YB, 21.4, 26.4], 'patio');
+  f.ground([8.4, 24.4, 11.9, 35.4], 'gravel');
+  f.ground([11.9, 24.4, 12.1, 35.4], 'kerb');
+  f.ground([12.1, 25.7, 13.55, 35.6], 'klinker');
+  f.ground([8.4, 35.4, 21.4, 41.6], 'patio');
+  f.ground([8.0, 41.6, 16.4, 45.4], 'driveway');
+  // gazon met rafelige, organische rand
+  f.area([13.8, 26.3, 19.4, 35.0], 'grass', (x, y, px, py) => {
+    const j = (hash(px >> 1, py >> 1, 7) - 0.5) * 0.2;
+    return x > 13.85 && x < Math.min(lawnEdge(y), y > 30.4 ? 18.5 : 99) + j && y > 26.55 + Math.max(0, x - 17.4) ** 2 * 0.35 + j && y < 34.95;
   });
-}
+  f.ground([13.55, 26.5, 13.9, 35.0], 'wallTop');
+  // bladeren en mos hier en daar
+  f.area([8.4, 35.4, 21.4, 41.6], (x, y) => (hash(x, y, 2) < 0.5 ? [116, 140, 72] : [94, 122, 58]), (x, y, px, py) => vnoise(px, py, 9, 91) > 0.82 && hash(px, py, 92) < 0.45);
 
-function dirt(p, x, y, w, h, seed) {
-  const r = rng(seed);
-  for (let i = 0; i < w * h / 6; i++) p.px(x + Math.floor(r() * w), y + Math.floor(r() * h), r() < 0.5 ? '#8a7a5a' : '#a89470');
-}
-function win(p, x, y, w, h, dirty) {
-  p.rect(x - 1, y - 1, w + 2, h + 2, '#f4f2ec');
-  p.rect(x, y, w, h, '#1e4a3a');
-  const tr = Math.max(2, Math.round(h * 0.3));
-  p.rect(x + 1, y + 1, w - 2, tr - 1, '#8ab0c4');
-  p.rect(x + 1, y + tr + 1, w - 2, h - tr - 2, '#6a94ac');
-  p.rect(x + Math.floor(w / 2), y + tr, 1, h - tr, '#1e4a3a');
-  p.rect(x + 2, y + tr + 2, 2, 1, '#e0f0f8'); p.rect(x + 2, y + tr + 3, 1, 2, '#e0f0f8');
-  if (dirty) dirt(p, x + 1, y + 1, w - 2, h - 2, x);
-  p.rect(x - 2, y + h + 1, w + 4, 1, '#e8e6e0');
-}
-function frenchDoor(p, x, y, w, h, dirty) {
-  p.rect(x - 1, y - 1, w + 2, h + 1, '#f4f2ec');
-  p.rect(x, y, w, 6, '#1e4a3a');
-  const n = 3, sw = Math.floor((w - 2) / n);
-  for (let i = 0; i < n; i++) p.rect(x + 1 + i * sw, y + 1, sw - 1, 4, '#8ab0c4');
-  if (dirty) dirt(p, x + 1, y + 1, w - 2, 4, x + 7);
-  p.rect(x, y + 6, w, h - 6, '#3a2c24');
-  p.rect(x + 2, y + 8, w - 4, h - 10, '#4a3a2e');
-  p.rect(x + 2, y + h - 4, w - 4, 3, '#c09060');
-  for (const lx of [x - 3, x + w]) { p.rect(lx, y + 6, 3, h - 6, '#1e4a3a'); p.rect(lx + 1, y + 7, 1, h - 9, '#8ab0c4'); if (dirty) dirt(p, lx + 1, y + 7, 1, h - 9, lx); }
-}
+  // --- moestuinbakken: gemetselde rand, zwarte kweekkassen, klimrek ---
+  BEDS.forEach(([x, y], i) => {
+    f.ground([x - 0.25, y - 0.25, x + 2.25, y + 2.25], 'wallTop');
+    f.ground([x, y, x + 2, y + 2], 'soil');
+    f.decals.push({ img: O.bedRim(2.5, 2.5), x: P(x - 0.25), y: P(y - 0.25) });
+    if (i < 2) f.add(O.coldFrameLid(2.5), x + 1, y + 0.1, { base: y - 0.1, solid: [x - 0.25, y - 0.4, x + 2.25, y - 0.05] });
+    else f.add(O.trellis(2.5, 5), x + 1, y + 0.05, { base: y - 0.1, solid: [x - 0.25, y - 0.3, x + 2.25, y - 0.05] });
+  });
+  f.add(F.bush(20, 17, RAMP.bright, 6), 8.75, 29.9, { solid: [8.4, 29.4, 8.9, 29.9] });
+  f.add(F.bush(14, 15, RAMP.fern, 7), 8.7, 26.6, {});
 
-export { C };
+  // --- erfgrenzen ---
+  const block = (r) => f.block(r);
+  block([0, 0, 8.4, WORLD_H]); block([21.4, 0, WORLD_W, WORLD_H]); block([0, 0, WORLD_W, 10.6]); block([0, 0, HX, YB]); block([0, 45.2, WORLD_W, WORLD_H]); block([16.5, 41.3, 21.4, WORLD_H]);
+  // links: buurhuis met oranje dak, schutting met wingerd
+  f.add(O.neighbourHouse(8.6, 13.5), 3.1, 22.9, { base: 21 });
+  f.add(O.airco(), 6.6, 22.1, { base: 21.1 });
+  f.add(O.fenceSide(12), 8.25, 36.3, { base: 23.6 });
+  f.add(O.fenceFront(1.85, 29), 9.05, YB + 0.05, { base: YB - 0.02 });
+  for (const [y, s, h] of [[27.6, 3, 52], [31.4, 4, 60], [35.1, 5, 46]]) f.add(F.vine(17, h, s), 8.05, y, { base: 23.8 });
+  // rechts: schutting, strook langs het huis
+  f.block([20.3, YB - 1.2, 21.5, YB - 1.0]);
+  f.add(O.fenceFront(1.3, 29), 20.85, YB - 1.0, { base: YB - 1.05 });
+  f.add(F.hedge(18, P(11.5), 12, RAMP.hedge, 15), 21.0, YB - 1.4, { base: 11.5, solid: [20.45, 10.5, 21.6, YB - 1.2] });
+  f.add(O.fenceFront(1.7, 26), 19.75, 10.9, { base: 10.8 });
+  f.add(O.fenceSide(12, true), 21.55, 36.0, { base: 23.4 });
+  for (const [y, s, h] of [[27.6, 13, 48], [32.6, 14, 40]]) f.add(F.vine(15, h, s, RAMP.leaf), 21.7, y, { base: 23.5 });
+  // achter: klimophaag, en de haag naast de schuur
+  f.add(F.hedge(P(5.0), P(1.1), 15, RAMP.ivy, 13), 19.1, 42.7, { base: 42.65 });
+
+  // --- buren en verte ---
+  const far = [[1.6, 29, 26, 22, 71], [5.6, 27.4, 22, 18, 72], [4.6, 33.4, 28, 23, 73], [1.0, 36.6, 24, 20, 74], [5.8, 38.6, 24, 20, 75], [2.4, 43.2, 28, 22, 76], [6.4, 45.8, 22, 18, 77],
+    [24.4, 30.2, 25, 21, 81], [28.2, 33, 28, 23, 82], [23.8, 36, 23, 19, 83], [27.0, 39.6, 27, 22, 84], [23.4, 43, 25, 20, 85], [18.6, 45.9, 24, 18, 86], [28.6, 45.6, 26, 21, 87], [31.4, 37.6, 24, 20, 88], [31.6, 29.6, 24, 20, 89], [31.8, 43.6, 24, 20, 90]];
+  for (const [x, y, rx, ry, s] of far) { f.add(F.tree({ rx, ry, th: 18, tw: 6, ramp: [RAMP.leaf, RAMP.ivy, RAMP.bright, RAMP.hedge][s % 4], seed: s }), x, y, { base: y }); shade(x + 0.6, y - 0.2, rx, 7); }
+  for (const [x, y, s] of [[22.9, 33.6, 1], [25.9, 36.4, 2], [16.6, 46, 3], [4.0, 30.2, 4]]) f.add(F.conifer(s), x, y);
+  f.add(O.neighbourHouse(8.8, 12.5, 'slate'), 27.6, 24.5, { base: 23 });
+  for (let i = 0; i < 7; i++) f.add(F.bush(24 + (i * 7) % 13, 20 + (i * 5) % 9, [RAMP.leaf, RAMP.hedge, RAMP.bright][i % 3], 50 + i), 23.0 + i * 1.35, 25.9 + ((i * 7) % 5) * 0.3);
+  for (let i = 0; i < 7; i++) f.add(F.hedge(38, 8, 10, RAMP.hedge, 60 + i), 1.2 + i * 4.6, 8.2, { base: 8.2 });
+  for (const [x, s] of [[2.5, 91], [27.8, 92]]) f.add(F.tree({ rx: 30, ry: 25, th: 24, ramp: RAMP.autumn, seed: s }), x, 7.6);
+
+  // --- terras tegen het huis ---
+  const S = (x, y, w, d) => [x - w / 2, y - d, x + w / 2, y];
+  f.add(F.hydrangea(4, 26, 24), 9.1, 23.95, { solid: S(9.1, 23.95, 1.2, 0.7) });
+  f.add(O.rainBarrel(), 10.5, 24.0, { solid: S(10.5, 24.0, 0.8, 0.5) });
+  f.add(O.wateringCan(), 11.35, 23.85, { solid: S(11.35, 23.8, 0.6, 0.4) });
+  f.add(F.zincPot('empty', 1, 0.9), 12.0, 23.85, { solid: S(12.1, 23.8, 1.0, 0.4) });
+  f.add(F.zincPot('empty', 2, 1), 12.55, 23.95, {});
+  f.add(O.picnicTable(), 10.0, 26.0, { solid: S(10.0, 26.0, 2.6, 1.2) });
+  f.add(F.barrelHosta(), 14.55, 25.75, { solid: S(14.55, 25.7, 1.3, 0.6) });
+  f.add(F.zincPot('bush', 5, 1.25), 15.55, 25.1, { solid: S(15.55, 25.05, 0.8, 0.4) });
+  f.add(O.wickerChair(), 16.35, 25.15, { solid: S(16.35, 25.1, 0.9, 0.5) });
+  f.add(O.sideTable(), 17.1, 25.0, { solid: S(17.1, 24.95, 0.5, 0.3) });
+  f.add(O.wickerChair(true), 17.85, 25.15, { solid: S(17.85, 25.1, 0.9, 0.5) });
+  f.add(O.whiteBench(), 18.35, 23.8, { solid: S(18.35, 23.75, 1.6, 0.45) });
+  f.crateEntity = f.add(crate(), SPOTS.crate[0], SPOTS.crate[1] - 0.45, { solid: S(17.9, 26.25, 1.1, 0.45) });
+  f.rackEntity = f.add(dryingRack(false), SPOTS.rack[0], SPOTS.rack[1] - 0.45, { solid: S(16.1, 26.25, 1.5, 0.25) });
+
+  // --- perenboom met klimop eronder ---
+  f.decals.push({ img: makeSprite(64, 38, (p) => F.groundIvy(p, 32, 19, 30, 17, 8), { outline: false }), x: P(20.3) - 32, y: P(27.6) - 22 });
+  const pear = f.add(F.pearTree(), 20.6, 27.5, { solid: [20.3, 27.05, 21.0, 27.5], group: 'tall' });
+  pear.sway = 1; shade(19.9, 27.2, 40, 15);
+
+  // --- border rechts ---
+  for (const [x, y, s, w, h] of [[20.4, 29.6, 11, 34, 28], [19.7, 30.6, 12, 30, 25], [20.9, 30.9, 14, 30, 26]]) { f.add(F.hydrangea(s, w, h), x, y, { solid: S(x, y, 1.6, 0.6) }); shade(x + 0.2, y, w / 2, 5); }
+  f.add(F.hosta(), 19.3, 29.3, { solid: S(19.3, 29.3, 0.9, 0.3) });
+  f.add(F.bush(24, 21, RAMP.bright, 22), 21.0, 28.5, { solid: S(21, 28.5, 1, 0.5) });
+  f.add(F.grassTuft(4), 19.2, 30.2); f.add(F.grassTuft(5), 13.8, 29.2); f.add(F.grassTuft(6), 12.2, 31.7);
+  f.block([18.95, 26.6, 19.35, 29.0]);
+
+  // --- lage muurtjes rond het gazon ---
+  f.block([13.55, 27.6, 13.9, 34.2]); // muurtje langs het pad (boven en onder kun je het gazon op)
+  f.add(O.brickEdge(5.1, 2, 3), 16.4, 35.5, { base: 35.0 });
+  f.block([14.9, 34.95, 18.7, 35.3]);
+  f.add(F.bramblePost(), 13.75, 35.35, { solid: S(13.75, 35.35, 0.5, 0.4) }); shade(14.0, 35.3, 14, 5);
+  f.add(F.zincPot('fern', 6, 1.2), 15.2, 35.1, { solid: S(15.3, 35.1, 1, 0.4) });
+  f.add(F.zincPot('bush', 8, 1.3), 16.0, 35.15); f.add(F.lavender(3), 16.9, 35.1);
+
+  // --- schuur, veranda, oprit ---
+  f.shedEntity = f.add(O.shed(4.6, 3.6), 9.9, 41.75, { solid: [7.6, 38.0, 12.2, 41.75], group: 'shed' });
+  f.shedEntity.zone = [8.2, 34.6, 12.4, 38.0];
+  shade(12.4, 41.7, 8, 20);
+  f.add(O.seedStand(), SPOTS.seedStand[0], SPOTS.seedStand[1] - 0.45, { solid: S(9.9, 36.4, 1.5, 0.4) });
+  f.block([8.3, 35.4, 8.6, 41.6]);
+  f.add(O.veranda(4.2), 14.35, 38.9, { base: 38.8, solid: [12.2, 37.0, 16.45, 38.85] });
+  f.block([12.1, 37.0, 12.4, 41.7]);
+  f.add(F.petunias(), 14.1, 40.6, { solid: S(14.1, 40.6, 0.9, 0.4) });
+  f.add(F.oliveTree(), 13.05, 40.7, { solid: S(13.05, 40.7, 0.9, 0.5) }); shade(13.4, 40.7, 14, 5);
+  f.add(O.woodStore(), 12.95, 42.1, { solid: S(12.95, 42.1, 1.3, 0.9) });
+  f.binsEntity = f.add(O.bins(), SPOTS.bins[0], SPOTS.bins[1] - 0.45, { solid: [13.4, 41.3, 15.4, 42.1] });
+  f.block([12.3, 41.3, 13.5, 41.8]);
+  f.add(F.hydrangea(24, 24, 22), 8.4, 43.3); f.add(F.lavender(9), 8.5, 44.2);
+  f.add(F.bush(28, 24, RAMP.leaf, 26), 17.2, 44.5, { base: 44.4 });
+  for (let i = 0; i < 4; i++) f.add(F.hedge(P(2.4), 8, 13, RAMP.hedge, 95 + i), 1 + i * 2.3, 46.2, { base: 46 });
+
+  // --- lounge onder de pergola ---
+  f.add(O.loungeSofa(2.7), 18.8, 38.05, { solid: S(18.8, 38.0, 2.7, 0.9) });
+  f.add(O.loungeSofaSide(2.7), 20.55, 41.2, { solid: [19.8, 38.1, 21.4, 41.2] });
+  f.add(O.woodCube(18), 18.1, 39.75, { solid: S(18.1, 39.75, 1.1, 0.55) }); f.add(O.woodCube(17), 18.7, 40.35, { solid: S(18.7, 40.35, 1.0, 0.5) });
+  f.add(O.fireBowl(), 17.5, 41.15, { solid: S(17.5, 41.15, 1.3, 0.35) });
+  for (const [x, y] of [[16.4, 36.2], [21.2, 36.2], [21.2, 41.3], [16.4, 41.3]]) f.add(O.post(38), x, y, { solid: S(x, y, 0.4, 0.3) });
+  const over = (img, x, y) => { const e = f.addOverhead(img, x, y, { group: 'pergola' }); e.zone = SPOTS.pergola; return e; };
+  over(O.beamLong(5.1), 16.4, 39.1); over(O.beamLong(5.1), 21.2, 39.1);
+  over(O.beam(5.2), 18.8, 34.85); over(O.beam(5.2), 18.8, 39.95);
+  over(F.vine(44, 17, 31, RAMP.fern, ['#a48ad8', '#c4b0ee']), 20.1, 34.6); over(F.vine(30, 15, 32, RAMP.ivy, ['#d8c060']), 17.1, 39.6);
+  f.add(F.bush(20, 26, RAMP.bright, 36), 21.0, 37.6, { solid: S(21, 37.6, 0.8, 0.5) });
+
+  // --- huis: gevel met dak, en geopende tuindeuren ---
+  const he = f.add(makeHouseExterior(), HX + HW / 2, YB, { base: YB + 0.01, group: 'roof' });
+  he.x = P(HX) - O.HOUSE_OX - 1; he.y = P(YB) - he.img.height + 1;
+  f.houseEntity = he;
+  f.doors = [KITCHEN_DOOR, LIVING_DOOR].map((d) => { const e = f.add(O.openDoor(d[1] - d[0]), HX + (d[0] + d[1]) / 2, YB, { base: YB + 0.012, group: 'roof', alpha: 0 }); e.x = P(HX + d[0]); return e; });
+  shade(HX + HW + 0.5, HY + HD / 2, 10, P(HD / 2) - 4);
+
+  // --- schaduwen op de grond ---
+  const sc = canvas(f.w, f.h), sx = sc.getContext('2d'), r = rng(77);
+  for (const [x, y, rx, ry] of shadows) for (let j = -ry; j <= ry; j++) {
+    const w = Math.round(rx * Math.sqrt(1 - (j * j) / (ry * ry + 0.1)) + (r() - 0.5) * 3);
+    sx.fillStyle = 'rgb(20,36,44)'; sx.fillRect(x - w, y + j, w * 2, 1);
+  }
+  sx.fillRect(P(8.4), P(YB), 6, P(18)); sx.fillRect(P(13.9), P(26.8), 3, P(8)); sx.fillRect(P(HX), P(YB), P(HW), 3);
+  f.shadowCanvas = canvas(f.w, f.h); const c2 = f.shadowCanvas.getContext('2d'); c2.globalAlpha = 0.3; c2.drawImage(sc, 0, 0);
+}

@@ -16,6 +16,7 @@ const CSS = `
 #l2room.show { opacity: 1; }
 #l2msg { position: absolute; left: 50%; bottom: calc(14vh + 30px); transform: translateX(-50%); max-width: 70vw; padding: 1.2vh 2.2vh; font-size: clamp(13px, 4.4vh, 22px); line-height: 1.3; text-align: center; opacity: 0; transition: opacity 0.6s; white-space: pre-line; }
 #l2msg.show { opacity: 1; }
+#l2msg.low { bottom: 5vh; }
 #l2fade { position: absolute; inset: 0; background: #000; opacity: 0; transition: opacity 0.4s; }
 #l2hot { position: absolute; left: 50%; bottom: 2vh; transform: translateX(-50%); display: flex; gap: 4px; padding: 4px; pointer-events: auto; }
 #l2hot .slot { position: relative; width: clamp(40px, 12vh, 58px); height: clamp(40px, 12vh, 58px); background: #e8cf98; border: 2px solid #a8703a; border-radius: 4px; display: flex; align-items: center; justify-content: center; padding: 0; }
@@ -102,6 +103,7 @@ export class Hud {
   mount() { document.body.appendChild(this.el); }
   setPlaying(on) {
     for (const s of ['#l2clock', '#l2bars', '#l2tasksBtn', '#l2hot', '#l2act']) this.$(s).style.visibility = on ? 'visible' : 'hidden';
+    this.$('#l2msg').classList.toggle('low', !on); // zonder gereedschapsbalk lager, anders staat de tekst over het slapende poppetje
     if (!on) this.$('#l2tasks').classList.remove('show');
   }
   update() {

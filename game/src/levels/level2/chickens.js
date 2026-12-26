@@ -1,11 +1,11 @@
-// Twee kippen met een klein hok en een ren in de border links. Ze scharrelen overdag door de tuin.
+// Twee kippen met een klein hok en een ren in de border rechts. Ze scharrelen overdag door de tuin.
 import { makeSprite, PPM } from './pix.js';
-import * as S from './sprites.js';
+import { fillPoly, tileAt, wood } from './art.js';
 
-export const RUN = [2.3, 21.6, 5.1, 26.4];       // ren (m)
-export const GATE = [23.4, 24.6];                  // opening aan de oostkant (y)
-export const COOP = { x: 3.2, y: 23.0 };           // voetpunt van het hok
-export const FEEDER = { x: 4.3, y: 25.6 };
+export const RUN = [18.7, 31.3, 21.4, 34.9];      // ren (m), in de border rechts
+export const GATE = [32.8, 34.0];                  // opening aan de gazonkant (y)
+export const COOP = { x: 20.4, y: 32.9 };          // voetpunt van het hok
+export const FEEDER = { x: 20.6, y: 34.4 };
 
 function hen(frame, color) {
   return makeSprite(10, 10, (p) => {
@@ -21,19 +21,15 @@ function hen(frame, color) {
   });
 }
 function coopSprite(eggs) {
-  return makeSprite(26, 30, (p) => {
-    // pootjes + plankje
-    p.rect(3, 22, 2, 8, '#6a4a30'); p.rect(20, 22, 2, 8, '#6a4a30');
-    // dak
-    p.poly([[-1, 10], [13, 0], [27, 10]], '#b83a2a');
-    for (let y = 3; y < 10; y += 3) p.rect(13 - y * 1.3, y, y * 2.6, 1, '#8a2a1e');
-    // wanden
-    p.rect(1, 10, 23, 13, '#c89860'); for (let x = 1; x < 24; x += 3) p.rect(x, 10, 1, 13, '#a87a48');
-    p.rect(1, 10, 23, 1, '#e8b880');
-    p.rect(9, 14, 7, 9, '#2a1a10'); p.rect(9, 14, 7, 1, '#5a3a20');
-    if (eggs) { p.rect(10, 20, 2, 2, '#fff8e8'); p.rect(13, 20, 2, 2, '#f4e4c8'); }
-    // loopplank
-    p.line(12, 23, 18, 29, '#a87a48'); p.line(13, 23, 19, 29, '#c89860');
+  return makeSprite(28, 34, (p) => {
+    for (const x of [3, 21]) { p.rect(x, 24, 3, 10, '#8a6240'); p.rect(x, 24, 1, 10, '#b08458'); }
+    wood(p, 1, 11, 26, 15, '#c79660', { vertical: true, plank: 4 });
+    fillPoly(p, [[-1, 13], [14, 0], [29, 13], [29, 16], [14, 4], [-1, 16]], (x, y) => tileAt(x, y + 2, 0.5, 4));
+    fillPoly(p, [[3, 13], [14, 4], [25, 13]], (x, y) => (x % 4 === 0 ? [142, 100, 62] : [186, 138, 88]));
+    p.rect(9, 15, 10, 11, '#2a1a14'); p.rect(8, 14, 12, 1, '#efe4cc'); p.rect(8, 14, 1, 12, '#efe4cc'); p.rect(19, 14, 1, 12, '#efe4cc');
+    p.rect(9, 23, 10, 3, '#d8b860'); p.rect(10, 22, 7, 1, '#f0d888');
+    if (eggs) { p.rect(11, 20, 3, 3, '#fff8e8'); p.rect(15, 21, 3, 2, '#f0dcc0'); }
+    for (let i = 0; i < 8; i++) { p.rect(12 + i, 26 + i, 5, 1, i % 2 ? '#a87a48' : '#d8a870'); }
   });
 }
 function feederSprite(full) {
@@ -48,17 +44,17 @@ export class Chickens {
     this.frames = { wit: [0, 1, 2].map((i) => hen(i, '#f4f0e6')), bruin: [0, 1, 2].map((i) => hen(i, '#b86a30')) };
     this.coopImgs = [coopSprite(false), coopSprite(true)];
     this.feederImgs = [feederSprite(false), feederSprite(true)];
-    this.list = names.map((n, i) => ({ name: n, color: i ? 'bruin' : 'wit', x: (3.5 + i) * PPM, y: (24.2 + i * 0.8) * PPM, tx: 0, ty: 0, wait: Math.random() * 2, t: Math.random() * 5, flip: false, peck: 0, alive: true, petted: false }));
+    this.list = names.map((n, i) => ({ name: n, color: i ? 'bruin' : 'wit', x: (19.3 + i * 0.6) * PPM, y: (33.3 + i * 0.8) * PPM, tx: 0, ty: 0, wait: Math.random() * 2, t: Math.random() * 5, flip: false, peck: 0, alive: true, petted: false }));
     // hok, voerbak, gaas
     this.coopE = floor.add(this.coopImgs[0], COOP.x, COOP.y, { solid: [COOP.x - 0.75, COOP.y - 0.6, COOP.x + 0.75, COOP.y] });
     this.feederE = floor.add(this.feederImgs[0], FEEDER.x, FEEDER.y, { solid: [FEEDER.x - 0.35, FEEDER.y - 0.25, FEEDER.x + 0.35, FEEDER.y] });
     const [x0, y0, x1, y1] = RUN;
     floor.add(wireH(x1 - x0), (x0 + x1) / 2, y0 + 0.05, { base: y0 + 0.05 });
     floor.add(wireH(x1 - x0), (x0 + x1) / 2, y1 + 0.05, { base: y1 + 0.05 });
-    floor.add(wireV(GATE[0] - y0), x1, GATE[0] + 0.05, { base: GATE[0] });
-    floor.add(wireV(y1 - GATE[1]), x1, y1 + 0.05, { base: y1 });
+    floor.add(wireV(GATE[0] - y0), x0, GATE[0] + 0.05, { base: GATE[0] });
+    floor.add(wireV(y1 - GATE[1]), x0, y1 + 0.05, { base: y1 });
     floor.block([x0, y0 - 0.06, x1, y0 + 0.06]); floor.block([x0, y1 - 0.06, x1 + 0.06, y1 + 0.06]);
-    floor.block([x1 - 0.06, y0, x1 + 0.06, GATE[0]]); floor.block([x1 - 0.06, GATE[1], x1 + 0.06, y1]);
+    floor.block([x0 - 0.06, y0, x0 + 0.06, GATE[0]]); floor.block([x0 - 0.06, GATE[1], x0 + 0.06, y1]);
   }
   setState(fed, eggs) { this.coopE.img = this.coopImgs[eggs > 0 ? 1 : 0]; this.feederE.img = this.feederImgs[fed ? 1 : 0]; }
   update(dt, player, night, fed) {
@@ -72,7 +68,7 @@ export class Chickens {
       if (c.wait > 0) { c.wait -= dt; if (c.wait <= 0 && Math.random() < 0.5) c.peck = 0.6 + Math.random(); continue; }
       if (!c.tx || Math.hypot(c.tx - c.x, c.ty - c.y) < 2) {
         // als er voer is blijven ze vaker in de buurt van de voerbak
-        const home = fed && Math.random() < 0.4 ? [FEEDER.x, FEEDER.y - 0.3] : [6 + Math.random() * 6, 20 + Math.random() * 8];
+        const home = fed && Math.random() < 0.4 ? [FEEDER.x, FEEDER.y - 0.3] : [14.4 + Math.random() * 5.5, 27.4 + Math.random() * 7];
         c.tx = home[0] * PPM + (Math.random() - 0.5) * 20; c.ty = home[1] * PPM + (Math.random() - 0.5) * 20;
         c.wait = 0.5 + Math.random() * 2.5; continue;
       }
@@ -96,4 +92,3 @@ export class Chickens {
     }));
   }
 }
-export { S };
