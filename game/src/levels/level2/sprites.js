@@ -35,48 +35,66 @@ export function birdFrames() {
 }
 
 // ---------- personage (16x30, eigen ontwerp) ----------
-const SK = '#f8c898', SKD = '#d89870', HAIR = '#7a4628', HAIRL = '#a86a3a', HAIRD = '#52301c',
-  SHIRT = '#f4f4ee', SHIRTD = '#c8ccd4', JEANS = '#4068b0', JEANSD = '#2c4c88', SHOE = '#4a3426', SHOEL = '#6a4a36', OUT = '#1c1626';
+const SK = '#f4c09a', SKD = '#d4906e', HAIR = '#584438', HAIRL = '#86705e', GREY = '#9a948c', GREYD = '#746c66', BEARD = '#7c5440', BEARDD = '#5e3e30', BROW = '#4a3428',
+  RED = '#d23c34', REDM = '#8c2228', REDD = '#3a1420', TEE = '#24222c', BELT = '#4a3020', JEANS = '#4a74b8', JEANSD = '#30508c', SHOE = '#4a3426', SHOEL = '#6a4a36', OUT = '#1c1626';
+
+// Geruite houthakkersblouse: blokjes van 2 px, waar twee donkere banen kruisen wordt het bijna zwart.
+// rect tekent (eventueel gespiegeld); oy laat de ruit meebewegen met het lijf, dark is de schaduwkant.
+function plaid(rect, x, y, w, h, oy, dark = false) {
+  for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) {
+    const n = ((i >> 1) & 1) + (((j - oy) >> 1) & 1), c = [RED, REDM, REDD][n];
+    rect(i, j, 1, 1, dark ? shade(c, -0.22) : c);
+  }
+}
 
 // Staand poppetje. Met walk = { swing, bob } krijg je alleen het bovenlijf (armzwaai -3..3, lijf 0 of 1 px omhoog);
 // de lopende benen tekent drawLegs los, omdat de voeten vast op de grond moeten blijven staan.
 export function drawChar(p, dir, walk = null, { eyesClosed = false, armUp = 0 } = {}) {
   const idle = !walk, o = walk ? -walk.bob : 0, sw = walk ? walk.swing : 0;
   if (dir === 'down' || dir === 'up') {
-    if (idle) for (const [x, c] of dir === 'down' ? [[4, JEANS], [8, JEANSD]] : [[4, JEANSD], [8, JEANS]]) { p.rect(x, 22, 4, 6, c); p.rect(x, 28, 4, 2, SHOE); p.rect(x, 28, 4, 1, SHOEL); }
+    const P = (x, y, w, h, c) => p.rect(x, y, w, h, c);
+    if (idle) for (const [x, c] of dir === 'down' ? [[4, JEANS], [8, JEANSD]] : [[4, JEANSD], [8, JEANS]]) { P(x, 22, 4, 6, c); P(x, 28, 4, 2, SHOE); P(x, 28, 4, 1, SHOEL); }
     const aL = sw, aR = -sw;
-    p.rect(2, 13 + o, 2, 7 + aL - armUp, SHIRTD); p.rect(2, 20 + o + aL - armUp, 2, 2, SK);
-    p.rect(12, 13 + o, 2, 7 + aR - armUp, SHIRTD); p.rect(12, 20 + o + aR - armUp, 2, 2, SK);
-    p.rect(4, 12 + o, 8, 11, SHIRT); p.rect(10, 13 + o, 2, 10, SHIRTD); p.rect(4, 12 + o, 8, 1, '#ffffff');
-    p.rect(4, 22 + o, 8, 1, '#6a4a32');
-    if (dir === 'down') { p.rect(6, 12 + o, 4, 1, SKD); }
-    p.rect(3, 2 + o, 10, 10, SK); p.rect(11, 3 + o, 2, 9, SKD); p.rect(3, 11 + o, 10, 1, SKD);
+    plaid(P, 2, 13 + o, 2, 7 + aL - armUp, o); P(2, 20 + o + aL - armUp, 2, 2, SK);
+    plaid(P, 12, 13 + o, 2, 7 + aR - armUp, o, true); P(12, 20 + o + aR - armUp, 2, 2, SKD);
+    plaid(P, 4, 12 + o, 8, 10, o); plaid(P, 10, 13 + o, 2, 9, o, true);
+    P(4, 22 + o, 8, 1, BELT);
+    if (dir === 'down') { P(6, 12 + o, 4, 1, SKD); P(7, 13 + o, 2, 1, TEE); P(5, 12 + o, 1, 2, RED); P(10, 12 + o, 1, 2, RED); P(7, 22 + o, 2, 1, '#d8b860'); }
+    P(3, 2 + o, 10, 10, SK); P(11, 3 + o, 2, 9, SKD);
     if (dir === 'down') {
-      p.rect(2, 0 + o, 12, 4, HAIR); p.rect(2, 4 + o, 2, 4, HAIR); p.rect(12, 4 + o, 2, 4, HAIR);
-      p.rect(4, 4 + o, 4, 1, HAIR); p.rect(9, 4 + o, 2, 1, HAIRD);
-      p.rect(4, 0 + o, 6, 1, HAIRL); p.rect(3, 1 + o, 3, 1, HAIRL);
-      if (eyesClosed) { p.rect(5, 8 + o, 2, 1, '#7a4a32'); p.rect(9, 8 + o, 2, 1, '#7a4a32'); }
-      else { p.rect(5, 6 + o, 2, 3, '#2a2030'); p.rect(9, 6 + o, 2, 3, '#2a2030'); p.px(5, 6 + o, '#ffffff'); p.px(9, 6 + o, '#ffffff'); }
-      p.rect(4, 9 + o, 1, 1, '#f0a090'); p.rect(11, 9 + o, 1, 1, '#f0a090');
-      p.rect(7, 10 + o, 2, 1, '#c06a50');
-      p.rect(2, 7 + o, 1, 2, SK); p.rect(13, 7 + o, 1, 2, SKD);
+      // kort haar: donker bovenop, grijs aan de slapen
+      P(3, 0 + o, 10, 3, HAIR); P(5, 0 + o, 5, 1, HAIRL); P(4, 1 + o, 2, 1, HAIRL); P(8, 1 + o, 2, 1, HAIRL); P(4, 3 + o, 2, 1, HAIR); P(10, 3 + o, 2, 1, HAIR);
+      P(2, 2 + o, 1, 5, GREY); P(3, 3 + o, 1, 3, GREY); P(13, 2 + o, 1, 5, GREYD); P(12, 3 + o, 1, 3, GREYD);
+      if (!eyesClosed) { P(5, 5 + o, 2, 1, BROW); P(9, 5 + o, 2, 1, BROW); }
+      if (eyesClosed) { P(5, 7 + o, 2, 1, BROW); P(9, 7 + o, 2, 1, BROW); }
+      else { P(5, 6 + o, 2, 2, '#2a2030'); P(9, 6 + o, 2, 2, '#2a2030'); P(5, 6 + o, 1, 1, '#ffffff'); P(9, 6 + o, 1, 1, '#ffffff'); }
+      P(7, 8 + o, 2, 1, SKD);
+      // korte baard met snor
+      P(3, 8 + o, 1, 4, BEARD); P(12, 8 + o, 1, 4, BEARDD); P(4, 10 + o, 8, 2, BEARD); P(6, 9 + o, 4, 1, BEARD); P(10, 10 + o, 2, 2, BEARDD); P(4, 11 + o, 8, 1, BEARDD);
+      P(7, 10 + o, 2, 1, '#d08470');
+      P(2, 7 + o, 1, 2, SK); P(13, 7 + o, 1, 2, SKD);
     } else {
-      p.rect(2, 0 + o, 12, 11, HAIR); p.rect(4, 0 + o, 6, 1, HAIRL); p.rect(3, 2 + o, 9, 1, HAIRL); p.rect(4, 6 + o, 8, 1, HAIRD);
-      p.rect(2, 7 + o, 1, 2, SK); p.rect(13, 7 + o, 1, 2, SKD);
+      P(2, 1 + o, 12, 8, HAIR); P(3, 0 + o, 10, 1, HAIR); P(5, 0 + o, 5, 1, HAIRL); P(4, 2 + o, 3, 1, HAIRL); P(8, 3 + o, 3, 1, HAIRL);
+      P(2, 3 + o, 1, 4, GREY); P(13, 3 + o, 1, 4, GREYD); P(3, 7 + o, 10, 2, GREYD); P(3, 6 + o, 1, 1, GREYD); P(12, 6 + o, 1, 1, GREYD); P(5, 7 + o, 2, 1, HAIR); P(9, 7 + o, 1, 1, HAIR); P(4, 9 + o, 8, 1, GREYD);
+      P(2, 7 + o, 1, 2, SK); P(13, 7 + o, 1, 2, SKD); P(3, 9 + o, 1, 2, SK); P(5, 11 + o, 6, 1, SKD);
+      P(4, 12 + o, 8, 1, REDM);
     }
   } else {
     const flip = dir === 'right';
     const R = (x, y, w, h, c) => p.rect(flip ? 16 - x - w : x, y, w, h, c);
-    if (idle) { R(6, 22, 4, 6, JEANSD); R(6, 28, 5, 2, SHOE); R(6, 22, 4, 6, JEANS); R(5, 28, 5, 2, SHOE); R(5, 28, 5, 1, SHOEL); }
-    else for (let y = 0; y < 8; y++) R(7 + Math.round((sw * 1.3 * y) / 7), 13 + o + y, 2, 2, y > 5 ? SKD : '#aeb4c0'); // verste arm zwaait tegengesteld
-    R(5, 12 + o, 7, 11, SHIRT); R(10, 13 + o, 2, 10, SHIRTD); R(5, 12 + o, 7, 1, '#ffffff'); R(5, 22 + o, 7, 1, '#6a4a32');
-    if (armUp) { R(4, 13, 3, 7 - armUp, SHIRTD); R(4, 20 - armUp, 3, 2, SK); }
-    else for (let y = 0; y < 9; y++) R(7 - Math.round((sw * 1.3 * y) / 8), 13 + o + y, 3, 1, y > 6 ? SK : SHIRTD);
-    R(3, 2 + o, 10, 10, SK); R(2, 7 + o, 1, 2, SK); R(3, 11 + o, 10, 1, SKD);
-    R(3, 0 + o, 11, 4, HAIR); R(9, 2 + o, 5, 7, HAIR); R(4, 0 + o, 6, 1, HAIRL); R(10, 8 + o, 3, 1, HAIRD);
-    R(10, 6 + o, 2, 2, SKD);
-    if (eyesClosed) R(4, 8 + o, 2, 1, '#7a4a32'); else { R(4, 6 + o, 2, 3, '#2a2030'); R(4, 6 + o, 1, 1, '#ffffff'); }
-    R(3, 9 + o, 1, 1, '#f0a090'); R(3, 10 + o, 2, 1, '#c06a50');
+    if (idle) { R(6, 22, 4, 6, JEANS); R(5, 28, 5, 2, SHOE); R(5, 28, 5, 1, SHOEL); }
+    else for (let y = 0; y < 8; y++) { const x = 7 + Math.round((sw * 1.3 * y) / 7); if (y > 5) R(x, 13 + o + y, 2, 1, SKD); else plaid(R, x, 13 + o + y, 2, 1, o, true); } // verste arm zwaait tegengesteld
+    plaid(R, 5, 12 + o, 7, 10, o); plaid(R, 10, 13 + o, 2, 9, o, true); R(5, 22 + o, 7, 1, BELT);
+    if (armUp) { R(4, 13, 3, 7 - armUp, RED); for (let y = 14; y < 20 - armUp; y += 2) R(4, y, 3, 1, REDM); R(4, 20 - armUp, 3, 2, SK); }
+    // de mouw is wat lichter met dwarsbanen, zodat de arm loskomt van de ruit op het lijf
+    else for (let y = 0; y < 9; y++) { const x = 7 - Math.round((sw * 1.3 * y) / 8); R(x, 13 + o + y, 3, 1, y > 6 ? SK : (y >> 1) & 1 ? REDM : RED); if (y < 7) R(x + 2, 13 + o + y, 1, 1, REDD); }
+    R(3, 2 + o, 10, 10, SK); R(2, 7 + o, 1, 2, SK);
+    R(3, 0 + o, 10, 3, HAIR); R(4, 0 + o, 5, 1, HAIRL); R(5, 1 + o, 2, 1, HAIRL); R(9, 1 + o, 2, 1, HAIRL); R(12, 1 + o, 2, 7, HAIR);
+    R(8, 3 + o, 5, 1, HAIR); R(8, 4 + o, 5, 2, GREY); R(9, 3 + o, 2, 1, GREY); R(12, 4 + o, 1, 1, HAIR); R(10, 5 + o, 4, 4, GREYD); R(8, 5 + o, 1, 3, GREY); R(11, 9 + o, 2, 1, GREYD);
+    R(9, 6 + o, 2, 2, SK); R(10, 7 + o, 1, 1, SKD); R(10, 10 + o, 3, 2, SKD);
+    if (!eyesClosed) R(4, 5 + o, 2, 1, BROW);
+    if (eyesClosed) R(4, 7 + o, 2, 1, BROW); else { R(4, 6 + o, 2, 2, '#2a2030'); R(4, 6 + o, 1, 1, '#ffffff'); }
+    R(8, 8 + o, 2, 2, BEARD); R(3, 9 + o, 3, 1, BEARD); R(3, 10 + o, 7, 2, BEARD); R(4, 11 + o, 6, 1, BEARDD); R(3, 10 + o, 1, 1, '#d08470');
   }
 }
 
