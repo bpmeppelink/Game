@@ -66,7 +66,7 @@ async function prepare() {
   menu.loading('Bijna klaar…');
   await wait(0.03);
   level.build();
-  backdrop = new Backdrop(engine, level);
+  backdrop = engine.backdrop = new Backdrop(engine, level);
   // één keer alle shaders klaarzetten achter het startscherm
   await renderer.renderer.compileAsync(scene, camera);
   ready = true;
@@ -84,7 +84,7 @@ async function begin() {
   engine.audio.stopDrone();
   await Promise.all([wait(1.7), audioReady]);
   // achter het zwarte scherm van het menudecor naar het spel
-  backdrop.dispose(); backdrop = null;
+  backdrop.dispose(); backdrop = engine.backdrop = null;
   menu.remove();
   document.body.classList.remove('menu');
   input.read(); // veegbewegingen van voor de start vergeten

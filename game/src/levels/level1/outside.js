@@ -81,6 +81,9 @@ export class Outside {
     for (const z of this.all) {
       z.root.visible = street && Math.abs(z.x - p.x) < SEE;
       z.update(dt);
+      // schaduw en spiegelbeeld alleen van dichtbij: verder weg zie je het niet en kost het de telefoon veel
+      const near = Math.hypot(z.x - p.x, z.z - p.z) < 11;
+      if (near !== z.near) { z.near = near; for (const q of z.meshes) { q.castShadow = near; if (near) q.layers.enable(1); else q.layers.disable(1); } }
     }
     if (level.state === 'street') {
       if (p.x > WAKE.terras) this.terrasT = (this.terrasT || 0) + dt;
