@@ -34,6 +34,8 @@ function rng(seed) {
   return () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
 }
 
+const LAMP = [9, 5.2, 2.5]; // kleur en felheid van de buitenlampen
+
 // Verlicht raam van de overburen: gordijnen, lamp boven tafel, wand met kast, onscherp zoals van ver
 function litWindowTex() {
   return canvasTex(256, 128, (g) => {
@@ -69,7 +71,7 @@ export function buildSurroundings(level, b, scene, colliders) {
     warmWin: new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: litWindowTex(), emissiveIntensity: 0.28, roughness: 0.15, envMap: env }),
     redWhite: new THREE.MeshStandardMaterial({ map: canvasTex(64, 8, (g) => { for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#e8e4dc' : '#b01818'; g.fillRect(i * 8, 0, 8, 8); } }), roughness: 0.5 }),
     redLamp: new THREE.MeshStandardMaterial({ color: 0x200000, emissive: 0xff1a0a, emissiveIntensity: 2.5 }),
-    poleLamp: new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffc890, emissiveIntensity: 9 }),
+    poleLamp: new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffc890, emissiveIntensity: 0.9 }) /* het felle licht komt van lampGlow */,
   };
   const facade = (name) => { const m = scan(name, { envMap: env, maps: 'da', emissiveMap: tex(name + '_e'), emissive: 0xffffff, emissiveIntensity: 0.3 }); return m; }; // bijna overal is de stroom weg
   mat.facTower = facade('facTower');
@@ -177,6 +179,7 @@ export function buildSurroundings(level, b, scene, colliders) {
     add('metal', new THREE.CylinderGeometry(0.06, 0.09, 8, 8).translate(x, 4, z));
     add('metal', new THREE.BoxGeometry(0.12, 0.08, 1.2).translate(x, 7.95, z - 0.55));
     add(works ? 'poleLamp' : 'hull', new THREE.BoxGeometry(0.22, 0.04, 0.45).translate(x, 7.89, z - 1.0));
+    if (works) level.lamps.push({ p: [x, 7.87, z - 1.0], color: LAMP, size: 0.42 });
     if (works && x < 75) level.bakeLights.push({ p: [x, 7.8, z - 1.0], d: [0, -1, -0.12], c: [105, 78, 50], angle: 1.25, pen: 0.8, g: 0, direct: true });
     colliders.push({ type: 'circle', x, z, r: 0.12 });
   }
@@ -364,7 +367,7 @@ export function buildSurroundings(level, b, scene, colliders) {
       box('metal', x - 0.9, 4.1, zf + 0.1, x + 0.9, 4.15, zf + 0.16);
       // voordeurtje met lampje
       box('cabinWhite', x + 1.8, 0.1, zf - 0.05, x + 2.6, 2.3, zf + 0.02);
-      if (Math.round(x) % 3 === 0) add('poleLamp', new THREE.BoxGeometry(0.12, 0.2, 0.06).translate(x + 2.2, 2.55, zf + 0.05));
+      if (Math.round(x) % 3 === 0) { add('poleLamp', new THREE.BoxGeometry(0.12, 0.2, 0.06).translate(x + 2.2, 2.55, zf + 0.05)); level.lamps.push({ p: [x + 2.2, 2.55, zf + 0.05], color: LAMP, size: 0.24 }); }
     }
     // zwart hekje langs de voortuintjes
     for (let x = x0; x < x1; x += 0.15) box('metal', x - 0.012, 0.12, 0.55, x + 0.012, 0.95, 0.58);
@@ -437,7 +440,7 @@ export function buildSurroundings(level, b, scene, colliders) {
     };
     fence(51, 2.2, 51, L.street[1]);
     // bouwlamp die de hekken en de gevels aan het eind van de straat aanlicht
-    { level.bakeLights.push({ p: [49.5, 4.3, 4.1], c: [40, 24, 11], g: 0, direct: true }); add('poleLamp', new THREE.BoxGeometry(0.3, 0.2, 0.2).translate(49.5, 4.5, 4.5)); add('metal', new THREE.CylinderGeometry(0.04, 0.04, 4.4, 6).translate(49.5, 2.2, 4.7)); }
+    { level.bakeLights.push({ p: [49.5, 4.3, 4.1], c: [40, 24, 11], g: 0, direct: true }); add('poleLamp', new THREE.BoxGeometry(0.3, 0.2, 0.2).translate(49.5, 4.5, 4.5)); level.lamps.push({ p: [49.5, 4.5, 4.5], color: LAMP, size: 0.42 }); add('metal', new THREE.CylinderGeometry(0.04, 0.04, 4.4, 6).translate(49.5, 2.2, 4.7)); }
     fence(54, 1.0, 58, 1.8);
     fence(58.5, 2.0, 62, 4.5);
     // waarschuwingsbord "werk in uitvoering" op de bomenstrook
@@ -527,7 +530,7 @@ export function buildSurroundings(level, b, scene, colliders) {
         }
       }
       // buitenlampje naast de tuindeur
-      add('poleLamp', new THREE.BoxGeometry(0.15, 0.22, 0.1).translate(x0 + 6, 2.2, zr + 0.06));
+      add('poleLamp', new THREE.BoxGeometry(0.15, 0.22, 0.1).translate(x0 + 6, 2.2, zr + 0.06)); level.lamps.push({ p: [x0 + 6, 2.2, zr + 0.06], color: LAMP, size: 0.26 });
       // schoorsteentje
       box('facOld', x0 + 3, h + 2, zr - 6, x0 + 3.6, h + 5.2, zr - 5.4);
     }

@@ -210,7 +210,12 @@ export class Renderer {
     quad.render = function (r) { if (this.material !== blend) draw.call(this, r); };
     composer.addPass(this.bloom);
     const high = this.bloom.materialHighPassFilter, out = new OutputPass();
-    high.fragmentShader = high.fragmentShader.replace('float v = luminance', clean('texel.rgb') + '\nfloat v = luminance');
+    // De gloed is vier keer zo klein als het beeld. Met één meting per punt vallen verre lampen er bij elke beweging
+    // tussendoor en knippert hun gloed. Vier metingen samen dekken alle beeldpunten, en de grens is zacht.
+    high.uniforms.smoothWidth.value = 0.6;
+    high.fragmentShader = `uniform sampler2D tDiffuse; uniform float luminosityThreshold, smoothWidth; varying vec2 vUv;
+      vec3 tap(vec2 o) { vec3 c = texture2D(tDiffuse, vUv + o / vec2(textureSize(tDiffuse, 0))).rgb; ${clean('c')} return c * smoothstep(luminosityThreshold, luminosityThreshold + smoothWidth, luminance(c)); }
+      void main() { gl_FragColor = vec4((tap(vec2(-1.0)) + tap(vec2(1.0, -1.0)) + tap(vec2(-1.0, 1.0)) + tap(vec2(1.0))) * 0.25, 1.0); }`;
     out.uniforms.tBloom = { value: this.bloom.renderTargetsHorizontal[0].texture };
     out.material.fragmentShader = out.material.fragmentShader.replace('uniform sampler2D tDiffuse;', 'uniform sampler2D tDiffuse, tBloom;')
       .replace('texture2D( tDiffuse, vUv );', 'texture2D( tDiffuse, vUv ) + texture2D( tBloom, vUv );').replace('// tone mapping', // oude shadertaal, zonder bits
