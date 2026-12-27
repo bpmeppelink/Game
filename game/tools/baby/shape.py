@@ -6,7 +6,8 @@ from body import bone, rot, between, turn, weights, G, vt, RIG
 rng = np.random.default_rng(3)
 S = 1024.                              # maat van de atlas waarin de rechthoeken staan
 RECT = dict(head=(0, 0, 640, 660), handL=(0, 664, 300, 232), handR=(304, 664, 300, 232), gown=(644, 0, 380, 420),
-            eye=(644, 424, 120, 120), teeth=(768, 424, 120, 60), flesh=(768, 488, 120, 56))
+            eye=(644, 424, 120, 120), teeth=(768, 424, 120, 60), flesh=(768, 488, 120, 56),
+            foreL=(644, 548, 186, 186), foreR=(834, 548, 186, 186), neck=(644, 738, 376, 150))
 BED = dict(blanket=(0, 0, 1024, 1024), mattress=(1028, 4, 1016, 512), pillow=(1028, 520, 640, 460), edge=(1672, 520, 372, 200))   # tweede atlas, 2048 x 1024
 SIDE = (('L', 1), ('R', -1))
 MAT = -.62                             # bovenkant van het matras (z, in dm)
@@ -14,7 +15,7 @@ MAT = -.62                             # bovenkant van het matras (z, in dm)
 def pose(v, detail=True):
     v = turn(v, weights('neck02'), rot([1, 0, 0], .24), bone('neck02', v)[0])               # hoofd op het kussen
     for s, sg in SIDE:
-        for b, tgt in (('upperarm01', (.95 * sg, -.30, .12 if sg > 0 else .22)), ('lowerarm01', (.30 * sg, .62, .72) if sg > 0 else (.42 * sg, .50, .76))):
+        for b, tgt in (('upperarm01', (.95 * sg, -.30, .12 if sg > 0 else .22)), ('lowerarm01', (.30 * sg, .62, .72) if sg > 0 else (.12 * sg, .42, .90))):
             w = weights(f'{b}.{s}'); c = bone(f'{b}.{s}', v)[0]; e = bone('lowerarm01.' + s if b[0] == 'u' else 'wrist.' + s, v)[0]
             v = turn(v, w, between(e - c, tgt), c)
         # onderarm om zijn as, zodat de handpalm naar binnen en naar het voeteneind wijst
@@ -66,7 +67,8 @@ inside = (cu[:, 1] > .85) | (cu[:, 0] < .2); isl = (cu[:, 0] > .6) & (cu[:, 1] <
 sel = wh & isl
 def warp(q): c, s = np.array([.835, .517]), np.array([.10, .10]); return np.arcsinh((q - c) / s)
 part('head', V, (f[sel], ft[sel]), fit(warp(uv0), 'head') if 0 else (lambda t: (lambda lo, hi: (t - lo) / (hi - lo).max() * 632 + [4, 4])(t[np.unique(ft[sel])].min(0), t[np.unique(ft[sel])].max(0)))(warp(uv0)), W0, VO)
-neck = wh & ~isl & ~inside; part('neck', V, (f[neck], ft[neck]), np.array([[RECT['handL'][0] + 150., RECT['handL'][1] + 90]]).repeat(len(uv0), 0), W0, VO)
+def stretch(t, sel, name, pad=5): x, y, w, h = RECT[name]; u = t[np.unique(ft[sel])]; lo, hi = u.min(0), u.max(0); return (t - lo) / (hi - lo) * [w - 2 * pad, h - 2 * pad] + [x + pad, y + pad]
+neck = wh & ~isl & ~inside; part('neck', V, (f[neck], ft[neck]), stretch(uv0, neck, 'neck'), W0, VO)
 rest = wh & ~isl & (cen[:, 1] > JP['head'][1] - .2) & inside
 x, y, w, h = RECT['flesh']; fl = np.array([[x + w / 2, y + h / 2]])
 part('flesh', V, (f[rest], np.zeros_like(f[rest])), fl, W0, VO)
@@ -74,7 +76,7 @@ def onto(t, sel, name, pad=5):
     x, y, w, h = RECT[name]; u = t[np.unique(ft[sel])]; lo, hi = u.min(0), u.max(0); return (t - lo) * min((w - 2 * pad) / (hi - lo)[0], (h - 2 * pad) / (hi - lo)[1]) + [x + pad, y + pad]
 for s, sg in SIDE:
     wr = weights('wrist.' + s)[f].min(1); hs = (wr > .3) & (cu[:, 1] > .78); part('hand' + s, V, (f[hs], ft[hs]), onto(uv0, hs, 'hand' + s), W0)
-    arm = (weights('lowerarm02.' + s)[f].min(1) > .3) & ~hs; part('fore' + s, V, (f[arm], np.zeros_like(f[arm])), np.array([[RECT['hand' + s][0] + 150., RECT['hand' + s][1] + 90]]), W0)
+    arm = (weights('lowerarm02.' + s)[f].min(1) > .3) & ~hs; part('fore' + s, V, (f[arm], ft[arm]), stretch(uv0, arm, 'fore' + s), W0)
 hw = np.eye(len(BN))[1]
 # ogen
 for k in 'lr':

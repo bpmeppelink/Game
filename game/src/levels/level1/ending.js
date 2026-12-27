@@ -4,6 +4,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { showMessage, hideMessage, vibrate } from '../../engine/ui.js';
 import { initAssets, textureLoader } from '../../engine/assets.js';
 import { H } from './building.js';
+import { barArm } from '../../weapon/poses.js';
 import { CRIB as SIZE, buildCrib } from './crib.js';
 
 // Het einde van level 1: een huilend ledikant voor het raam in de kamer met de gitaren. Onder een
@@ -137,6 +138,22 @@ export class Ending {
     this.open = 0.4;
   }
 
+  // Je linkerhand op de rand van het bedje (zelfde arm als bij het hagelgeweer)
+  addArm(M) {
+    this.arm = barArm(M, 0.024); this.arm.visible = false;
+    this.arm.traverse((o) => { if (o.isMesh) { o.userData.noHit = o.userData.noBake = true; o.frustumCulled = false; if (o.material.envMap !== undefined) o.material.envMap = this.level.env; } });
+    this.group.add(this.arm);
+  }
+
+  _moveArm() {
+    // komt van onder in beeld en pakt de lat; daarna leunt hij mee
+    const k = this.phase === 'reveal' ? ease((this.t - 0.25) / 0.6) : 1, s = Math.sin(this.time * 1.3) * 0.012;
+    this.arm.visible = this.phase !== 'black';
+    this.arm.position.set(-0.17, SIZE.rail + (1 - k) * -0.16 + Math.sin(k * Math.PI) * 0.09, SIZE.W / 2 - 0.028 + (1 - k) * 0.3);
+    this.arm.rotation.y = 0.12; this.arm.updateMatrixWorld(true);
+    this.arm.aim(_v.set(this.stand.x - 0.2, F + 1.06 - (1 - k) * 0.4 + s, this.stand.z + 0.1));
+  }
+
   // Alle beweging van de baby: spartelen, naar je kijken, lachen
   _animate(dt) {
     this.time += dt;
@@ -207,7 +224,7 @@ export class Ending {
     hideMessage();
     player.frozen = true;
     // je leunt over de rand en ziet het hele bedje; meteen klinkt de lach
-    this.stand = { x: CRIB.x - 0.1, z: CRIB.z + SIZE.W / 2 + 0.33 };
+    this.stand = { x: CRIB.x - 0.1, z: CRIB.z + SIZE.W / 2 + 0.23 };
     this.view = this._aim(-0.04, 0.62, 0.0); // midden van het bedje
     player.turnTo(this.view.yaw, this.view.pitch, 0.9, this.stand.x, this.stand.z);
     this.fov0 = this.level.engine.camera.fov;
@@ -238,11 +255,13 @@ export class Ending {
         if (cos > 0.8 && player.pitch < -0.3) this._reveal();
       }
     }
+    if (this.fov0 && this.arm) this._moveArm();
     if (this.fov0 && this.phase !== 'black') {
       // eerst het hele bedje in beeld, daarna steeds dichter naar het gezicht
       const cam = this.level.engine.camera, wide = ease((this.phase === 'reveal' ? this.t : 9) / 0.9), near = this.phase === 'reveal' ? 0 : ease(((this.phase === 'laugh' ? this.t : 9) - 0.9) / 3.4);
       cam.fov = lerp(lerp(this.fov0, 50, wide), 30, near);
       cam.updateProjectionMatrix();
+      player.flashlight.position.y = lerp(-0.22, 0.2, wide); // lamp omhoog, anders valt de schaduw van de rand over het bedje
       if (this.phase === 'laugh') {
         const a = this._aim(this.headWorld.x - CRIB.x + 0.02, this.headWorld.y - F + 0.05, this.headWorld.z - CRIB.z);
         player.yaw = lerp(this.view.yaw, a.yaw, near); player.pitch = lerp(this.view.pitch, a.pitch, near);
@@ -250,7 +269,7 @@ export class Ending {
     }
     if (this.phase === 'reveal' && this.t > 0.9) { this.phase = 'laugh'; this.t = 0; }
     if (this.phase === 'laugh') {
-      this.light.intensity = 0.55 + (Math.random() < 0.12 ? -0.4 : 0.25 * Math.random());
+      this.light.intensity = 0.8 + (Math.random() < 0.12 ? -0.4 : 0.25 * Math.random());
       const glitch = this.level.engine.renderer.grainPass;
       if (glitch) glitch.uniforms.uGlitch.value = Math.random() < 0.12 ? 0.4 : 0.03;
       if (this.t > 5.0) { this.phase = 'blink'; this.t = 0; }

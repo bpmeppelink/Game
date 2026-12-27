@@ -42,17 +42,17 @@ def skin(P, Nn, hand=False):
     c = np.ones(P.shape, f32) * rgb(196, 176, 164); c = mix(c, np.broadcast_to(rgb(172, 160, 144), c.shape), sm(-.4, 1.2, d) * .7)       # vaal, geelgrijs
     c = mix(c, np.broadcast_to(rgb(138, 86, 88), c.shape), sm(.2, 1.6, mot) * .5); c = mix(c, np.broadcast_to(rgb(104, 82, 100), c.shape), sm(.2, 1.6, f3(P, 1.7, 41)) * .6)   # paarse en rode vlekken
     c *= (1 + .07 * fine + .05 * f3(P, 22., 51, 2))[..., None]
-    v1 = f3(P, 1.5, 61, 3); vein = np.exp(-(v1 / .045) ** 2) * sm(-.3, .8, f3(P, 1.2, 71)); v2 = np.exp(-(f3(P, 3.1, 81, 2) / .06) ** 2) * sm(0, 1, f3(P, 1.4, 91)); c = mix(c, c * rgb(150, 118, 160), np.clip(vein * .8 + v2 * .45, 0, 1))   # adertjes
-    h = fine * .10 + f3(P, 26., 101, 2) * .07 + vein * .12; r = .52 + .05 * d + .06 * fine
+    v1 = f3(P, 1.5, 61, 3); vein = np.exp(-(v1 / .045) ** 2) * sm(-.3, .8, f3(P, 1.2, 71)); v2 = np.exp(-(f3(P, 3.1, 81, 2) / .06) ** 2) * sm(0, 1, f3(P, 1.4, 91)); c = mix(c, c * rgb(150, 118, 160), np.clip(vein * .95 + v2 * .7, 0, 1))   # adertjes
+    h = fine * .10 + f3(P, 26., 101, 2) * .07 + vein * .12; r = .64 + .05 * d + .06 * fine
     # korsten en schaafplekken
-    sc = f3(P, 3.4, 111, 5); k = sm(1.25, 1.6, sc + .25 * f3(P, 14, 121, 2)); rim = sm(.95, 1.3, sc) * (1 - k); c = mix(c, c * rgb(190, 96, 86), rim * .7); c = mix(c, np.broadcast_to(rgb(58, 24, 18), c.shape) * (1 + .5 * f3(P, 30., 131, 2))[..., None], k * .92); h = h + k * .5 + rim * .1; r = r * (1 - k) + .42 * k
-    dirt = sm(.2, 1.7, f3(P, 1.9, 141, 5)); c = mix(c, np.broadcast_to(rgb(72, 58, 44), c.shape), dirt * .42); return c, h, r
+    sc = f3(P, 3.4, 111, 5); k = sm(1.08, 1.42, sc + .25 * f3(P, 14, 121, 2)); rim = sm(.8, 1.12, sc) * (1 - k); c = mix(c, c * rgb(190, 96, 86), rim * .7); c = mix(c, np.broadcast_to(rgb(58, 24, 18), c.shape) * (1 + .5 * f3(P, 30., 131, 2))[..., None], k * .92); h = h + k * .5 + rim * .1; r = r * (1 - k) + .42 * k
+    dirt = sm(.2, 1.7, f3(P, 1.9, 141, 5)); c = mix(c, np.broadcast_to(rgb(72, 58, 44), c.shape), dirt * .66); return c, h, r
 def head():
     P, Nn, M = bake(get('head'), RECT['head']); c, h, r = skin(P, Nn); x, y, z = P[..., 0], P[..., 1], P[..., 2]
     Q = P.copy()
     for e in eyes:
         dx, dy = x - e[0], (y - e[1]) * 1.12; q = np.hypot(dx, dy) + .02 * f3(P, 3., 151); fr = sm(-.1, .15, z - e[2] + .2)
-        c = mix(c, c * rgb(146, 122, 140), sm(.40, .20, q) * .8 * fr); c = mix(c, c * rgb(140, 92, 100), sm(.215, .165, q) * .75 * fr)          # donkere kringen, rode rand
+        c = mix(c, c * rgb(146, 122, 140), sm(.40, .20, q) * .62 * fr); c = mix(c, c * rgb(140, 92, 100), sm(.215, .165, q) * .75 * fr)          # donkere kringen, rode rand
         an = np.arctan2(dy, dx); h = h - .30 * np.maximum(0, np.sin(q * 62 + 1.5 * np.sin(an * 3))) * sm(.17, .24, q) * sm(.42, .28, q) * (dy < .02) * fr; r = r - .15 * sm(.21, .17, q) * fr
         h = h - .35 * np.exp(-((q - .30 - .03 * np.sin(an * 2)) / .012) ** 2) * (dy < 0) * fr
     dm = np.hypot((x - mo[0]) * .72, (y - mo[1]) * 1.1); fr = sm(-.35, 0, z - mo[2]); lip = sm(.215, .16, dm + .012 * f3(P, 6., 161)) * fr
@@ -62,21 +62,21 @@ def head():
     ns = np.hypot(x, (y - (eyes[0][1] - .42))); c = mix(c, c * rgb(150, 92, 92), sm(.17, .05, ns) * .6 * fr)
     # dun, vet babyhaar
     sc = sm(.36, .62, (y - eyes[0][1]) * .95 - z * .42 + .16 + .05 * f3(P, 2.2, 231)); hx = np.arctan2(x, .3 - z) * 5; hr = np.zeros(x.shape, f32)
-    for f_, a_, sd in ((9., 1., 241), (15., .8, 242), (24., .6, 243)): hr += a_ * sm(.75, 1.8, n3(np.stack([hx + .35 * n3(P, 1.3, 244), y * .16 - z * .10, z * 0 + sd], -1).astype(f32), f_, sd))
-    c = mix(c, np.broadcast_to(rgb(44, 32, 24), c.shape), np.clip(hr, 0, 1) * sc * .75); c = mix(c, c * rgb(170, 150, 140), sc * .5); h = h + np.clip(hr, 0, 1) * sc * .18
+    for f_, a_, sd in ((9., 1., 241), (15., .8, 242), (24., .6, 243)): hr += a_ * sm(.45, 1.3, n3(np.stack([hx + .35 * n3(P, 1.3, 244), y * .16 - z * .10, z * 0 + sd], -1).astype(f32), f_, sd))
+    c = mix(c, np.broadcast_to(rgb(44, 32, 24), c.shape), np.clip(hr, 0, 1) * sc * .95); c = mix(c, c * rgb(178, 160, 150), sc * .6); h = h + np.clip(hr, 0, 1) * sc * .18
     ear = sm(.74, .84, abs(x)) * sm(-.1, -.3, z - eyes[0][2] + .3); c = mix(c, c * rgb(190, 120, 124), ear * .5)
     put(A1, RECT['head'], K, spread(c, M), spread(h, M), spread(np.clip(r, .25, .9), M), .30)
 head()
+for S in ('foreL', 'foreR', 'neck'): P, Nn, M = bake(get(S), RECT[S]); c, h, r = skin(P, Nn); put(A1, RECT[S], K, spread(c, M), spread(h, M), spread(np.clip(r, .3, .9), M), .45)
 for S in 'LR':
     P, Nn, M = bake(get('hand' + S), RECT['hand' + S]); c, h, r = skin(P, Nn, True); wr = JP['hand' + S]; d = np.linalg.norm(P - wr, axis=-1); t = sm(.42, .85, d)
     c = mix(c, c * rgb(170, 100, 100), t * .8); fi = [s.bone(f'finger{k}-3.{S}', V)[1] for k in range(1, 6)]; q = np.min([np.linalg.norm(P - p, axis=-1) for p in fi], 0); c = mix(c, np.broadcast_to(rgb(52, 26, 22), c.shape), sm(.15, .03, q) * .8)
     b = sm(.5, 1.3, f3(P, 2.6, 301)); c = mix(c, np.broadcast_to(rgb(60, 18, 14), c.shape), b * .7); kn = f3(P, 11., 311); h = h + .2 * kn; r = r - .1 * b
     X, Y, W_, H_ = RECT['hand' + S]; plain = np.broadcast_to(rgb(140, 114, 110), c.shape); c = spread(c, M); c[~M & (blur(M.astype(f32), 3) < .02)] = rgb(140, 114, 110); put(A1, RECT['hand' + S], K, c, spread(h, M), spread(np.clip(r, .3, .9), M), .45)
-    cx, cy = 300, 180; A1['col'][Y * 2 + cy - 6:Y * 2 + cy + 6, X * 2 + cx - 6:X * 2 + cx + 6] = rgb(128, 100, 96)
 # ---- hansop: vergeeld linnen, bloed bij de kraag, knoopjes ----
 def linen(h, w, k=3.2, ang=0.):
     Y, X = np.mgrid[0:h, 0:w].astype(f32); wx, wy = N(h, w, 24) * .7, N(h, w, 24) * .7; sl = cv2.GaussianBlur(rng.standard_normal((h, w)).astype(f32), (0, 0), sigmaX=8, sigmaY=.7); sl /= sl.std(); sv = cv2.GaussianBlur(rng.standard_normal((h, w)).astype(f32), (0, 0), sigmaX=.7, sigmaY=8); sv /= sv.std()
-    a, b = np.sin((X + wx) * 2 * np.pi / k), np.sin((Y + wy) * 2 * np.pi / k); return .5 + .22 * a * b + .09 * sl + .09 * sv
+    a, b = np.sin((X + wx) * 2 * np.pi / k), np.sin((Y + wy) * 2 * np.pi / k); return .5 + .11 * a * b + .10 * sl + .10 * sv
 def gown():
     P, Nn, M = bake(get('gown'), RECT['gown']); h_, w_ = M.shape; x, y, z = P[..., 0], P[..., 1], P[..., 2]; t = linen(h_, w_); c = mix(np.broadcast_to(rgb(112, 100, 78), P.shape), np.broadcast_to(rgb(186, 172, 140), P.shape), np.clip(t, 0, 1)); h = t * .28; r = np.full(M.shape, .95, f32)
     g = sm(-.3, 1.5, f3(P, 1.2, 401, 5)); c = mix(c, c * rgb(190, 166, 126), g * .8); g = sm(.5, 1.6, f3(P, 2.3, 411, 5)); c = mix(c, c * rgb(160, 132, 98), g * .8)
@@ -84,7 +84,7 @@ def gown():
     nk = JP['head'] + [0, -.15, .3]; d = np.linalg.norm((P - nk) * [1, .55, .7], axis=-1); b = sm(.1, .9, 0.75 - d * 1.15 + .6 * f3(P, 3.1, 431)) * (z > -.2); c = mix(c, np.broadcast_to(rgb(62, 22, 15), c.shape) * (.6 + .7 * t)[..., None], b * .5); r = r - b * .2
     b = sm(1.5, 2., f3(P, 2.1, 441, 5)); c = mix(c, np.broadcast_to(rgb(84, 50, 34), c.shape) * (.6 + .7 * t)[..., None], b * .8)
     fr = Nn[..., 2] > .2; pl = abs(x + .02 * np.sin(y * 9)); ln = np.exp(-((pl - .15) / .012) ** 2) * fr * (y < nk[1] - .1); c *= (1 - .5 * ln)[..., None]; h = h - ln * .8; st = np.exp(-((pl - .125) / .006) ** 2) * (np.sin(y * 130) > 0) * fr; c = mix(c, c * 1.3, st * .5); h += .35 * sm(.15, .13, pl) * fr
-    for by in (-4.02, -4.38, -4.74): q = np.hypot(x - .0, y - by); k = sm(.056, .046, q) * fr; hole = sm(.014, .008, np.hypot(abs(x) - .016, y - by)) * fr; sh = np.exp(-((q - .06) / .012) ** 2) * fr; c = mix(c, c * .45, sh); c = mix(c, np.broadcast_to(rgb(150, 138, 112), c.shape), k); c = mix(c, c * .15, hole); h = h * (1 - k) + 1.3 * k - hole; r = r * (1 - k) + .5 * k
+    for by in (-4.02, -4.38, -4.74): j = np.argmin(np.where(M & fr, np.hypot(x, y - by), 9)); cy, cx = divmod(j, w_); Yp, Xp = np.mgrid[0:h_, 0:w_]; q = np.hypot(Xp - cx, Yp - cy); k = sm(12.5, 11, q); hole = sm(2.9, 1.8, np.hypot(abs(Xp - cx) - 3.6, Yp - cy)); sh = np.exp(-((q - 14) / 2.5) ** 2); c = mix(c, c * .45, sh); c = mix(c, np.broadcast_to(rgb(150, 138, 112), c.shape), k); c = mix(c, c * .15, hole); h = h * (1 - k) + 1.3 * k - hole; r = r * (1 - k) + .5 * k
     hy = f3(P, 1.8, 451, 3); h = h + hy * 1.1 + 1.2 * np.exp(-(f3(P * np.array([.6, 1.5, 1], f32), 1.5, 461, 2) / .12) ** 2)                    # kleine kreukels
     c *= (1 + .08 * np.clip(hy, -1.5, 1.5))[..., None]; put(A1, RECT['gown'], K, spread(c, M), spread(h, M), spread(r, M), .45)
 gown()

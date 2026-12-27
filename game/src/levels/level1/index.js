@@ -441,6 +441,7 @@ export class Level1 {
     this.targets = []; // wat geraakt kan worden door het hagelgeweer (zie weapon/shotgun.js)
     this._buildHallZombie();
     this.weapon = new Shotgun(this);
+    this.ending.addArm(this.weapon.M);
     this.finish();
     this.weapon.ready();
     this._warmZombies();
@@ -918,7 +919,7 @@ export class Level1 {
     if (this._zone === 'out') this._outdoor();
     this.sky.position.copy(cam.position); // de lucht reist mee, anders loop je hem uit
     this._probe(player.pos);
-    player.flashlight.intensity = player.flashBase * k * expo * (this.ending && ['reveal', 'laugh', 'blink'].includes(this.ending.phase) ? 0.45 : 1);
+    player.flashlight.intensity = player.flashBase * k * expo * (this.ending && ['reveal', 'laugh', 'blink'].includes(this.ending.phase) ? 0.42 : 1);
     if (this.bounce) {
       this.bounce.position.copy(cam.position).addScaledVector(dir, Math.max(0.1, this._hit * 0.65));
       this.bounce.intensity = player.flashlight.intensity * 0.036 * (this._hit < 9 ? 1 : 0);

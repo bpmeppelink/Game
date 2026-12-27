@@ -6,29 +6,32 @@ import { tube, slab, outline } from './shapes.js';
 
 // Oud wit ledikant met gebogen kopeinden, ronde spijlen en een houten mobile. Lengte langs x, oorsprong op de vloer.
 
-export const CRIB = { L: 1.27, W: 0.7, rail: 0.84, bed: 0.5 }; // buitenmaten, hoogte van de zijkant en van het matras
+export const CRIB = { L: 1.27, W: 0.7, rail: 0.79, bed: 0.5 }; // buitenmaten, hoogte van de zijkant en van het matras
 
 const spindle = (r, len) => {
   // gedraaide spijl: in het midden iets dikker
   const g = new THREE.CylinderGeometry(1, 1, len, 10, 6), p = g.attributes.position;
   for (let i = 0; i < p.count; i++) { const k = p.getY(i) / len * 2, q = Math.hypot(p.getX(i), p.getZ(i)) > 0.5 ? r * (1 - 0.22 * k * k) : 0; p.setX(i, p.getX(i) * q); p.setZ(i, p.getZ(i) * q); }
-  g.computeVertexNormals(); return g;
+  const uv = g.attributes.uv, o = Math.random(); for (let i = 0; i < uv.count; i++) uv.setXY(i, o + uv.getX(i) * 0.17, o * 5 + uv.getY(i) * len / 0.42);
+  g.computeVertexNormals(); g.userData.own = true; return g;
 };
 // lat met afgeronde randen langs een lijn in het vlak x = 0
 function bar(pts, w, h, seg = 26) {
-  const c = new THREE.CatmullRomCurve3(pts.map(([z, y]) => new THREE.Vector3(0, y, z)), false, 'centripetal'), n = 16, pos = [], idx = [], P = new THREE.Vector3(), T = new THREE.Vector3();
+  const c = new THREE.CatmullRomCurve3(pts.map(([z, y]) => new THREE.Vector3(0, y, z)), false, 'centripetal'), n = 16, pos = [], idx = [], uv = [], u0 = Math.random(), len = c.getLength(), P = new THREE.Vector3(), T = new THREE.Vector3();
   for (let i = 0; i <= seg; i++) {
     c.getPointAt(i / seg, P); c.getTangentAt(i / seg, T);
-    for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2, u = Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** 0.5 * w / 2, v = Math.sign(Math.sin(a)) * Math.abs(Math.sin(a)) ** 0.5 * h / 2; pos.push(P.x + u, P.y + v * T.z, P.z - v * T.y); }
+    for (let k = 0; k <= n; k++) { const a = k / n * Math.PI * 2, u = Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** 0.5 * w / 2, v = Math.sign(Math.sin(a)) * Math.abs(Math.sin(a)) ** 0.5 * h / 2; pos.push(P.x + u, P.y + v * T.z, P.z - v * T.y); uv.push(u0 + k / n * 0.38, u0 * 7 + i / seg * len / 0.42); }
   }
-  for (let i = 0; i < seg; i++) for (let k = 0; k < n; k++) { const a = i * n + k, b = i * n + (k + 1) % n; idx.push(a, b, a + n, b, b + n, a + n); }
-  for (const [o, s] of [[0, 1], [seg * n, -1]]) for (let k = 1; k < n - 1; k++) idx.push(o, o + (s > 0 ? k + 1 : k), o + (s > 0 ? k : k + 1));
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+  for (let i = 0; i < seg; i++) for (let k = 0; k < n; k++) { const a = i * (n + 1) + k, b = a + 1, q = n + 1; idx.push(a, b, a + q, b, b + q, a + q); }
+  for (const [o, s] of [[0, 1], [seg * (n + 1), -1]]) for (let k = 1; k < n - 1; k++) idx.push(o, o + (s > 0 ? k + 1 : k), o + (s > 0 ? k : k + 1));
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+  const N = g.attributes.normal; for (let i = 0; i <= seg; i++) { const a = i * (n + 1), b = a + n; P.fromBufferAttribute(N, a).add(T.fromBufferAttribute(N, b)).normalize(); N.setXYZ(a, P.x, P.y, P.z); N.setXYZ(b, P.x, P.y, P.z); }
+  g.userData.own = true; return g;
 }
 const merge = (list) => mergeGeometries(list.map((g) => { const q = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(q.attributes)) if (!['position', 'normal', 'uv'].includes(k)) q.deleteAttribute(k); return q; }));
 
 export function buildCrib(env) {
-  const { L, W, rail } = CRIB, g = new THREE.Group(), parts = [], add = (geo) => parts.push(worldUV(geo, 0.42, true));
+  const { L, W, rail } = CRIB, g = new THREE.Group(), parts = [], add = (geo) => parts.push(geo.userData.own ? geo : worldUV(geo, 0.42, true));
   const wood = scan('wieg', { envMap: env, surf: { dirt: 0.9, floor: 4.0 } });
   const arc = (z) => 0.985 + 0.13 * Math.cos(Math.PI * z / (W * 0.98)); // bovenkant van een kopeinde
   for (const sx of [-1, 1]) {

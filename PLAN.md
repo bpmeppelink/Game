@@ -80,7 +80,7 @@ De engine weet niets van horror. Een level levert alleen een scène, botsvormen,
 - Vanaf binnenkomst hoor je zacht een baby huilen, steeds luider naarmate je dichterbij komt (ruimtelijk geluid)
 - In de woonkamer staat een babymandje, daar komt het gehuil uit
 - Bij de mand verschijnt "Schuif het dekentje opzij"; vegen/tikken schuift het dekentje weg
-- Onthulling: geen baby, maar het hoofd van de man uit de aangeleverde afbeelding, duivels lachend (sterke trilling)
+- Onthulling: een zombiebaby onder een jutelap, die zijn hoofd naar je toe draait en duivels lacht (sterke trilling); je hand ligt op de rand
 - Het beeld knippert als oogleden die dichtvallen, tot alles zwart is: je valt flauw
 - Daarna "Einde"; tikken begint het spel opnieuw
 - Let op: de repo en de site zijn openbaar, dus de afbeelding is voor iedereen te zien
