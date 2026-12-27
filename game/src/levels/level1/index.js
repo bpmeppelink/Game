@@ -10,7 +10,7 @@ import { bikeGeometry, lanternGeometry } from './props.js';
 import { buildApartment, ROOMS } from './apartment.js';
 import { buildSurroundings, buildStreetProps } from './surroundings.js';
 import { decayStreet, growStreet } from './overgrowth.js';
-import { buildRoute, growRoute, START } from './route.js';
+import { buildRoute, growRoute, START, ROW } from './route.js';
 import { Ending } from './ending.js';
 import { Shotgun } from '../../weapon/shotgun.js';
 import { loadHand } from '../../weapon/hands.js';
@@ -390,6 +390,7 @@ export class Level1 {
       { type: 'box', minX: -0.8, maxX: 0.8, minZ: -12, maxZ: H.landingZ }, // achterwand overloop
     );
     for (const ox of BLOCKS) {
+      if (ox) colliders.push({ type: 'box', minX: ox - 1.05, maxX: ox + 1.05, minZ: 0, maxZ: H.stairZ0 }); // trappen van de buren
       colliders.push({ type: 'box', minX: ox + 4.4, maxX: ox + 7.4, minZ: 0, maxZ: 0.55 });
       colliders.push({ type: 'box', minX: ox - 9.25, maxX: ox - 5.75, minZ: 0, maxZ: 0.66 }); // uitstekende woonkamer
     }
@@ -792,6 +793,11 @@ export class Level1 {
     const p = player.pos;
     switch (this.state) {
       case 'street':
+        // de portieken onderweg lijken op dat van de flat, maar zijn dichtgetimmerd
+        if (p.z < H.stairZ0 + 0.8 && this.time > (this._blockedT || 0) && ROW.blocks.some((x) => Math.abs(p.x - x) < 1.5)) {
+          this._blockedT = this.time + 12;
+          showMessage('Dichtgetimmerd\nDe flat is verderop, met het flikkerende raam', 5);
+        }
         // aankomst bij de trap: automatisch stoppen
         if (p.x > -1.3 && p.x < 1.3 && p.z < H.stairZ0 + 1.2) {
           this.state = 'atStairs';
