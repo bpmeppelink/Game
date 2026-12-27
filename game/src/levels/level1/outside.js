@@ -15,12 +15,12 @@ export const OUTSIDE_LOOKS = ['terras1', 'terras2', 'terras3', 'trompet'];
 
 const SEE = 46; // verder weg zijn ze in het donker niet te zien
 const SEAT = 0.46;
-// wake: zo dichtbij merkt hij je; exit: pad van zijn stoel af; retry: hier begin je opnieuw als hij je pakt
+// wake: zo dichtbij ziet hij je en komt hij achter je aan; roam: tot dan loopt hij dwars over de stoep heen en weer, dus nooit van je af; exit: pad van zijn stoel af; retry: hier begin je opnieuw als hij je pakt
 const PLACES = [
-  { look: 'terras3', x: -104, z: 5.2, yaw: 1.6, speed: 0.64, roam: [[-97, 6.4], [-98.5, 4.2], [-105, 5.1]], wake: 11, retry: [-125, 5.4] },
-  { look: 'terras1', ...TERRACE_SEATS[0], yaw: TERRACE_SEATS[0].yaw + Math.PI, speed: 0.7, wake: 11.5, exit: [[-68.6, 12.5]], retry: [-82, 5.4] },
-  { look: 'trompet', ...TRUMPET, yaw: TRUMPET_YAW + Math.PI, speed: 0.66, wake: 12, exit: [[-34.6, 13.2]], retry: [-47, 5.4] }, // stoelen staan in de kijkrichting van de speler (0 = -z), zombies kijken bij 0 naar +z
-  { look: 'terras2', x: -13, z: 6, yaw: -1.5, speed: 0.6, roam: [[-19.5, 6.9], [-15, 5.4], [-9.5, 6.7]], wake: 10, retry: [-26, 5.4] },
+  { look: 'terras3', x: -104, z: 5.2, yaw: 1.6, speed: 0.64, roam: [[-104.4, 6.6], [-104, 4.4]], wake: 26, retry: [-125, 5.4] },
+  { look: 'terras1', ...TERRACE_SEATS[0], yaw: TERRACE_SEATS[0].yaw + Math.PI, speed: 0.7, wake: 18, exit: [[-68.6, 12.5]], retry: [-82, 5.4] },
+  { look: 'trompet', ...TRUMPET, yaw: TRUMPET_YAW + Math.PI, speed: 0.66, wake: 18, exit: [[-34.6, 13.2]], retry: [-47, 5.4] }, // stoelen staan in de kijkrichting van de speler (0 = -z), zombies kijken bij 0 naar +z
+  { look: 'terras2', x: -13, z: 6, yaw: -1.5, speed: 0.6, roam: [[-13.4, 6.9], [-13, 4.9]], wake: 19, retry: [-26, 5.4] },
 ];
 
 export class Outside {
@@ -38,7 +38,7 @@ export class Outside {
       return true;
     };
     // looproutes: ruim om auto's, hekken en struiken heen
-    this.nav = new Nav({ minX: -150, maxX: 6, minZ: 0, maxZ: 19 }, 0.25, (x, z) => this.walkable(x, z, 0.34) && AROUND.every(([a, b, r]) => Math.hypot(x - a, z - b) > r + 0.22));
+    this.nav = new Nav({ minX: -150, maxX: 6, minZ: 0, maxZ: 19 }, 0.25, (x, z) => this.walkable(x, z, 0.34) && AROUND.every(([a, b, r]) => Math.hypot(x - a, z - b) > r + 0.22), { reach: SEE + 4 });
     this.all = PLACES.map((o) => {
       const z = new Zombie(level, { ...o, pose: o.exit ? 'sit' : 'stand', seat: SEAT, nav: this.nav, groundAt: (a, b) => player.groundAt(a, b), walkable: this.walkable, onCatch: (q) => this._caught(q) });
       z.place = o; return z;
@@ -91,11 +91,11 @@ export class Outside {
       const near = Math.hypot(z.x - p.x, z.z - p.z) < 11;
       if (near !== z.near) { z.near = near; for (const q of z.meshes) { q.castShadow = near; if (near) q.layers.enable(1); else q.layers.disable(1); } }
     }
-    if (level.state === 'street') {
+    if (street) {
       let chased = false;
       for (const z of this.all) {
         chased ||= z.state === 'walk';
-        if (!z.root.visible || (z.state !== 'sit' && z.state !== 'roam') || Math.hypot(z.x - p.x, z.z - p.z) > z.place.wake) continue;
+        if (!z.root.visible || (z.state !== 'sit' && z.state !== 'roam') || level.state !== 'street' || Math.hypot(z.x - p.x, z.z - p.z) > z.place.wake) continue;
         if (z === this.blazer) { this.hush = (this.hush || 0) + dt; if (this.hush < 1.6) continue; } // eerst valt de muziek stil
         z.wake({ path: z.place.exit });
       }
