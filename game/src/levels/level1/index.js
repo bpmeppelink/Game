@@ -580,7 +580,7 @@ export class Level1 {
     if (this._zone === key) return;
     this._zone = key;
     for (const g of this.apt.rooms) g.visible = all || inside || hall || g.userData.street;
-    this._outdoor(all, inside, hall);
+    this._outdoor(all, inside);
     // spiegelvlak: de natte straat, of de vloer van de woning
     const mir = this.engine.renderer.mirror;
     if (all) mir.set(false); else if (inside || hall) mir.set(true, H.F1, 2, 2.6); else mir.set(true, 0, 1, 14);
@@ -593,7 +593,7 @@ export class Level1 {
     const { x } = this.engine.player.pos;
     this.streetProps.visible = all || (!inside && x > -78);
     this.routeProps.visible = all || (!inside && x < -14);
-    if (!all && !inside && !hall) for (const g of this.apt.rooms) g.visible = !!g.userData.street && x > -45; // van ver zie je niet wat er achter de ramen staat
+    if (this._zone === 'out') for (const g of this.apt.rooms) g.visible = !!g.userData.street && x > -45; // van ver zie je niet wat er achter de ramen staat
     if (all || inside) return;
     const cx = x > -14 ? -2 : -2 + Math.round((x + 2) / 18) * 18, m = this.moon;
     if (m.target.position.x === cx) return;
