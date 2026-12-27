@@ -1,5 +1,5 @@
-import '@fontsource/cinzel/latin-500.css';
 import '@fontsource/barlow-condensed/latin-400.css';
+import '@fontsource/barlow-condensed/latin-600.css';
 import { settings, setSetting, RANGES } from '../engine/settings.js';
 
 // Startmenu: titelscherm ("Tik om te beginnen"), daarna de keuzelijst en de opties.
@@ -7,18 +7,27 @@ import { settings, setSetting, RANGES } from '../engine/settings.js';
 
 const $ = (id) => document.getElementById(id);
 
-// Verweerd metaal voor de titel: krassen en vlekken over een verloop van zilver naar oud goud
-function wornMetal() {
+// Verweerde verf voor de titel: een masker met afgesprongen schilfers en krassen
+function wornPaint() {
   const c = document.createElement('canvas'); c.width = 900; c.height = 200;
-  const g = c.getContext('2d'), q = g.createLinearGradient(0, 0, 900, 60);
-  q.addColorStop(0, '#dfe3e6'); q.addColorStop(0.45, '#c3bfb2'); q.addColorStop(1, '#a08a5c');
-  g.fillStyle = q; g.fillRect(0, 0, 900, 200);
-  const v = g.createLinearGradient(0, 40, 0, 165); v.addColorStop(0, 'rgba(255,255,255,.28)'); v.addColorStop(0.5, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(10,12,18,.6)');
-  g.fillStyle = v; g.fillRect(0, 0, 900, 200);
-  for (let i = 0; i < 5200; i++) { const d = Math.random() < 0.72; g.fillStyle = d ? `rgba(22,24,30,${Math.random() * 0.55})` : `rgba(255,255,250,${Math.random() * 0.4})`; const s = Math.random() ** 3 * 5 + 0.6; g.fillRect(Math.random() * 900, Math.random() * 200, s * (0.6 + Math.random() * 0.8), s); }
-  g.lineWidth = 1;
-  for (let i = 0; i < 90; i++) { g.strokeStyle = `rgba(18,20,26,${0.2 + Math.random() * 0.5})`; const x = Math.random() * 900, y = Math.random() * 200; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (Math.random() - 0.3) * 70, y + (Math.random() - 0.5) * 40); g.stroke(); }
-  return c.toDataURL('image/png');
+  const g = c.getContext('2d'), R = Math.random;
+  g.fillStyle = '#fff'; g.fillRect(0, 0, 900, 200);
+  g.globalCompositeOperation = 'destination-out';
+  for (let i = 0; i < 1500; i++) { g.fillStyle = `rgba(0,0,0,${0.25 + R() * 0.7})`; const s = R() ** 4 * 7 + 0.5; g.beginPath(); g.ellipse(R() * 900, R() * 200, s, s * (0.4 + R() * 0.6), R() * 3, 0, 7); g.fill(); }
+  for (let i = 0; i < 60; i++) { g.strokeStyle = `rgba(0,0,0,${0.3 + R() * 0.6})`; g.lineWidth = 0.6 + R() * 1.4; const x = R() * 900, y = R() * 200; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (R() - 0.3) * 80, y + (R() - 0.5) * 30); g.stroke(); }
+  return `url(${c.toDataURL('image/png')})`;
+}
+
+// Naam van het spel als geschilderde letters; een cijfer aan het eind komt op een huisnummerbordje
+function drawTitle(el) {
+  const name = el.textContent.trim(), [, words, number] = name.match(/^(.*?)(?:\s+(\d+))?$/);
+  const word = document.createElement('span'); word.className = 'word'; word.textContent = words;
+  word.style.maskImage = word.style.webkitMaskImage = wornPaint();
+  el.replaceChildren(word);
+  el.setAttribute('aria-label', name);
+  if (!number) return;
+  const plate = document.createElement('span'), b = document.createElement('b');
+  plate.className = 'plate'; b.textContent = number; plate.append(b); el.append(plate);
 }
 
 export class Menu {
@@ -26,7 +35,7 @@ export class Menu {
   constructor(hooks) {
     this.hooks = hooks; this.state = 'load'; this.sel = 0;
     this.el = $('start');
-    $('title').style.backgroundImage = `url(${wornMetal()})`;
+    drawTitle($('title'));
     this.items = [...document.querySelectorAll('#menu-list button')];
     this.hint = $('menu-hint');
     this.el.addEventListener('click', () => { if (this.state === 'title') this._open(); });
