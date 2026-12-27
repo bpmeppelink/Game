@@ -99,7 +99,8 @@ function bloodTexture() {
 
 export class Zombie {
   // level: { engine, scene?, targets, zombies }
-  // walkable(x, z): kan hij hier staan? groundAt(x, z): hoogte van de vloer
+  // onBlocked(z): loopt ergens tegenaan; geef true terug als het level er iets aan doet (een deur)
+  // walkable(x, z, r?): kan hij hier staan? groundAt(x, z): hoogte van de vloer
   // pose: 'stand' of 'sit' (seat = hoogte van de zitting in meters); hidden: pas zichtbaar na wake()
   constructor(level, { look = 'dreads', x = 0, z = 0, yaw = 0, groundAt = () => 0, walkable = () => true, pose = 'stand', seat = 0.46, hidden = false, speed = 0.62, health = 100, scale = 1, indoor = false, onCatch = null, onDeath = null } = {}) {
     Object.assign(this, { level, lookName: look, groundAt, walkable, speed, maxHealth: health, onCatch, onDeath, hidden, startPose: pose, seat, indoor });
@@ -298,7 +299,8 @@ export class Zombie {
   }
 
   _move(dx, dz) {
-    const ok = (x, z) => this.walkable(x, z);
+    // zit hij even klem achter een open deur of een stoel, dan wringt hij zich erlangs
+    const ok = (x, z) => this.squeeze > 0 ? this.walkable(x, z, 0.05) : this.walkable(x, z);
     let mx = this.x, mz = this.z;
     if (ok(mx + dx, mz + dz) || !ok(mx, mz)) { mx += dx; mz += dz; } else if (ok(mx + dx, mz)) mx += dx; else if (ok(mx, mz + dz)) mz += dz;
     const d = Math.hypot(mx - this.x, mz - this.z); this.x = mx; this.z = mz; return d;
@@ -332,7 +334,8 @@ export class Zombie {
     if (this.v > 0.01 && this.state !== 'grab') {
       moved = this._move(Math.sin(this.yaw) * this.v * dt, Math.cos(this.yaw) * this.v * dt);
       this.blockedT = moved < this.v * dt * 0.3 ? this.blockedT + dt : 0;
-      if (this.blockedT > 1 && this.onBlocked) { this.blockedT = -1.2; this.onBlocked(this); }
+      this.squeeze = Math.max(0, (this.squeeze || 0) - dt);
+      if (this.blockedT > 1) { this.blockedT = -1.2; if (!this.onBlocked || !this.onBlocked(this)) this.squeeze = 1.6; }
       const was = this.phase; this.phase = (this.phase + moved / 0.86) % 1;
       if (was < 0.5 && this.phase >= 0.5) this._step(true); if (this.phase < was) this._step(false);
     }

@@ -1,2 +1,4 @@
 node_modules
 dist
+tools/zombie/rast.so
+tools/zombie/__pycache__

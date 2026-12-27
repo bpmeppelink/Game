@@ -462,11 +462,12 @@ export class Level1 {
     });
     z.onBlocked = (q) => { // een dichte deur houdt hem niet lang tegen
       const d = this.apt.doors.find((e) => e.angle < 0.35 && Math.hypot(e.pivot.position.x - q.x, e.pivot.position.z - q.z) < 1.2);
-      if (!d) return;
+      if (!d) return false;
       const { audio } = this.engine, pos = d.pivot.position.clone().setY(F1 + 1.2);
       q.bangs = (q.bangs || 0) + 1;
       loadVoices(audio).then((v) => audio.oneShot(v.thud, pos, 2.2, 2));
       if (q.bangs >= 3) { q.bangs = 0; d.toggle(); audio.oneShot(audio.buffers.door || audio.buffers.creak, pos, 1.3, 1.5); }
+      return true;
     };
     for (const m of z.materials) this.apt.materials.add ? this.apt.materials.add(m) : this.apt.materials.push(m);
     this.hallZombie = z;
