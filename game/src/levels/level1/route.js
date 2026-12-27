@@ -14,6 +14,10 @@ const L = LAYOUT;
 export const ROW = { x0: -173.45, x1: -83.95, blocks: [-164.5, -146.6, -128.7, -110.8, -92.9] };
 const FIRE = new THREE.Vector3(-116.4, 0, 4.4);
 
+// struiken en brede hekken: de speler kan er langs schuiven, maar zombies lopen er met een boog omheen
+const BUSHES = [[-140, 0, 0.8], [-137.9, 0.4, 0.7], [-119.4, 0.5, 0.7], [-101.8, 0.4, 0.7], [-84.2, 0.4, 0.6], [-110.9, 9.5, 0.7], [-92.7, 9.6, 0.8], [-70, 9.6, 0.7], [-56, 9.5, 0.6], [-44, 9.6, 0.8]];
+export const AROUND = [...BUSHES, [-134.6, 9.4, 0.8], [-102.5, 9.4, 0.8], [-8.4, 9.5, 0.6], [4.4, 9.8, 0.5], [-18, 9.6, 0.7], [-119.5, 1.9, 0.3], [-119.4, 0.5, 0.3], [-119.1, 8.1, 0.3], [-119.3, 6.7, 0.3], [-118.2, 5.9, 0.8], [-100.6, 1.3, 1.2], [-70.5, 0.9, 1], [-64, 12.8, 0.6]]; // [x, z, straal]
+
 export const START = { x: -147, z: 5.4, yaw: -Math.PI / 2 };
 
 // Terras langs het water: hier zitten drie zombies aan tafel. De trompettist zit verderop onder een lamp.
@@ -229,7 +233,8 @@ export function growRoute(level, parent, colliders) {
   // terrasstoelen: rond de tafel, en verderop een omgevallen setje; één stoel voor de trompettist
   const chair = (x, z, ry, k = 1, tip = 0) => { ps.add('outdoor_table_chair_set_01', new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(tip, ry, 0, 'YXZ')).setPosition(x, tip ? 0.35 : 0, z), { center: true, only: new RegExp(`chair_0${k}`), tint: 0x6a625c }); };
   const { x: tx, z: tz } = TERRACE;
-  for (const s of TERRACE_SEATS) { chair(s.x, s.z, s.yaw + CHAIR_TURN); solid(s.x, s.z, 0.25); }
+  for (const s of TERRACE_SEATS) { // één stoel is bezet, de andere zijn leeg
+    chair(s.x, s.z, s.yaw + CHAIR_TURN); solid(s.x, s.z, 0.25); }
   chair(TRUMPET.x, TRUMPET.z, TRUMPET_YAW + CHAIR_TURN); solid(TRUMPET.x, TRUMPET.z, 0.3);
   chair(tx + 3.0, tz - 0.9, 0.8, 2, 1.5); chair(tx - 3.4, tz - 0.5, 2.2, 2); chair(tx + 4.5, tz + 0.7, 4.2, 1); solid(tx - 3.4, tz - 0.5, 0.35); solid(tx + 4.5, tz + 0.7, 0.35); solid(tx + 3, tz - 0.9, 0.4);
   ps.add('outdoor_table_chair_set_01', at(tx - 4.2, 0, tz - 0.4, 0.4), { center: true, only: /table_chair_set_01_table/ }); solid(tx - 4.2, tz - 0.4, 0.45);
@@ -255,7 +260,7 @@ export function growRoute(level, parent, colliders) {
   // nieuwbouwrij: verder begroeid
   f.climb(frame([0, 0.12, -0.26], [1, 0, 0], up), [[-78.6, 0], [-71, 0], [-63, 0], [-54.5, 0], [-46, 0], [-39, 0]], { up: 8, width: 1.8, ...big });
   // bus en container krijgen een laagje blad
-  for (const [x, z, r] of [[-140, 0, 0.8], [-137.9, 0.4, 0.7], [-119.4, 0.5, 0.7], [-101.8, 0.4, 0.7], [-84.2, 0.4, 0.6], [-110.9, 9.5, 0.7], [-92.7, 9.6, 0.8], [-70, 9.6, 0.7], [-56, 9.5, 0.6], [-44, 9.6, 0.8]]) f.bush(x, 0.1, z, r);
+  for (const [x, z, r] of BUSHES) f.bush(x, 0.1, z, r);
   for (let x = -142; x < -30; x += 3.4) f.litter(x, 9.4, 0.1, 0.9, 2, 0.95).litter(x + 1, x % 2 ? 8.0 : 3.1, 0, 1.4, 2, 0.75);
   f.litter(-141, 5, 0, 3, 12, 0.8).litter(-113, 6, 0, 3, 8, 0.8).litter(-82, -4, 0.12, 1.2, 8, 0.7).litter(-93, 4, 0, 2.5, 7, 0.8);
   f.build(parent, 'klimop route');

@@ -115,9 +115,10 @@ export class Zombie {
   // level: { engine, scene?, targets, zombies }
   // onBlocked(z): loopt ergens tegenaan; geef true terug als het level er iets aan doet (een deur)
   // walkable(x, z, r?): kan hij hier staan? groundAt(x, z): hoogte van de vloer
+  // nav: raster om de weg te vinden (engine/nav.js); roam: punten waar hij langs dwaalt tot hij wakker wordt
   // pose: 'stand' of 'sit' (seat = hoogte van de zitting in meters); hidden: pas zichtbaar na wake()
-  constructor(level, { look = 'dreads', x = 0, z = 0, yaw = 0, groundAt = () => 0, walkable = () => true, pose = 'stand', seat = 0.46, hidden = false, speed = 0.62, health = 100, scale = 1, indoor = false, onCatch = null, onDeath = null } = {}) {
-    Object.assign(this, { level, lookName: look, groundAt, walkable, speed, maxHealth: health, onCatch, onDeath, hidden, startPose: pose, seat, indoor });
+  constructor(level, { look = 'dreads', x = 0, z = 0, yaw = 0, groundAt = () => 0, walkable = () => true, pose = 'stand', seat = 0.46, hidden = false, speed = 0.62, health = 100, scale = 1, indoor = false, nav = null, roam = null, onCatch = null, onDeath = null } = {}) {
+    Object.assign(this, { level, lookName: look, groundAt, walkable, speed, maxHealth: health, onCatch, onDeath, hidden, startPose: pose, seat, indoor, nav, roam });
     this.home = { x, z, yaw }; this.pitch = PITCH[look] || 0.85;
     const src = looks.get(look);
     if (!src) throw new Error('zombie niet geladen: ' + look);
@@ -152,12 +153,12 @@ export class Zombie {
   reset() {
     const { x, z, yaw } = this.home;
     this.x = x; this.z = z; this.yaw = yaw; this.y = this.groundAt(x, z);
-    this.state = this.startPose === 'sit' ? 'sit' : 'idle';
+    this.state = this.startPose === 'sit' ? 'sit' : this.roam ? 'roam' : 'idle'; this.roamAt = 0;
     this.health = this.maxHealth; this.t = 0; this.time = Math.random() * 50; this.phase = Math.random(); this.v = 0;
     this.sit = this.startPose === 'sit' ? 1 : 0;
     this.reach = 0; this.alert = 0; this.jaw = 0; this.look = { yaw: 0, pitch: 0 }; this.fall = 0; this.fallV = 0; this.buckle = 0;
     this.kick = { p: 0, y: 0, r: 0, vp: 0, vy: 0, vr: 0 };
-    this.pause = 0; this.trail = []; this.groanT = 1.5; this.blockedT = 0; this.path = null;
+    this.pause = 0; this.detour = this.via = null; this.sees = false; this.seeT = 0; this.groanT = 1.5; this.blockedT = 0; this.path = null;
     this.tip.rotation.set(0, 0, 0); this.tip.position.set(0, 0, 0);
     this.pool.visible = false; this.poolT = 0;
     this.root.visible = !this.hidden;
@@ -166,12 +167,12 @@ export class Zombie {
   }
 
   get alive() { return this.state !== 'dying' && this.state !== 'dead'; }
-  get active() { return this.root.visible && this.state !== 'idle' && this.state !== 'sit' && this.state !== 'dead'; }
+  get active() { return this.root.visible && this.state !== 'idle' && this.state !== 'sit' && this.state !== 'roam' && this.state !== 'dead'; }
 
   // path: punten die hij eerst afloopt, bijvoorbeeld om een hoek
   // pause: zolang blijft hij aan het eind van dat pad staan kijken
   wake({ path = null, delay = 0, pause = 0 } = {}) {
-    if (this.state !== 'idle' && this.state !== 'sit') return;
+    if (this.state !== 'idle' && this.state !== 'sit' && this.state !== 'roam') return;
     this.root.visible = true; this.path = path ? path.map((p) => ({ x: p[0], z: p[1] })) : null;
     this.pause = pause; this.t = -delay; this.state = this.sit > 0 ? 'rise' : 'walk';
     this._say('groan', 1.3);
@@ -209,7 +210,7 @@ export class Zombie {
     this.health -= pellets * (part === 'head' ? 26 : part === 'torso' ? 12 : 7);
     K.vp += (part === 'leg' ? 1 : -1) * -lz * 7 * f; K.vy += lx * 5 * f + (part === 'arm' ? 4 * f : 0); K.vr -= lx * 4 * f;
     this.knock = 1.1 * f * (part === 'leg' ? 0.5 : 1); this.knockDir = { x: dir.x, z: dir.z };
-    if (this.state === 'idle' || this.state === 'sit') this.wake();
+    if (this.state === 'idle' || this.state === 'sit' || this.state === 'roam') this.wake();
     if (this.health <= 0) this._die(lz, part);
     else { this._release(); if (this.state !== 'rise') { this.state = 'stagger'; this.t = 0; } this._say('pain', 1.6); }
   }
@@ -301,26 +302,56 @@ export class Zombie {
   }
 
   // ---- bewegen ----
-  // rechte lijn vrij? anders volgt hij het spoor dat de speler heeft gelopen (daar kan hij altijd langs)
-  _clear(x, z) { const dx = x - this.x, dz = z - this.z, n = Math.ceil(Math.hypot(dx, dz) / 0.12); for (let i = 1; i <= n; i++) if (!this.walkable(this.x + dx * i / n, this.z + dz * i / n)) return false; return true; }
+  // rechte lijn vrij?
+  _clear(x, z, r) { const dx = x - this.x, dz = z - this.z, n = Math.ceil(Math.hypot(dx, dz) / 0.12); for (let i = 1; i <= n; i++) if (!this.walkable(this.x + dx * i / n, this.z + dz * i / n, r)) return false; return true; }
 
   _goal(p) {
     if (this.path && this.path.length) { const q = this.path[0]; if (Math.hypot(q.x - this.x, q.z - this.z) < 0.22) { this.path.shift(); if (!this.path.length && this.pause) { this.t = -this.pause; this.pause = 0; this._say('groan', 1.7); } return this._goal(p); } return q; }
-    const T = this.trail, last = T[T.length - 1];
-    if (!last || Math.hypot(last.x - p.x, last.z - p.z) > 0.3) { T.push({ x: p.x, z: p.z }); if (T.length > 400) T.shift(); }
+    if (this.detour) { if (this.time < this.detour.until && Math.hypot(this.detour.x - this.x, this.detour.z - this.z) > 0.15) return this.detour; this.detour = null; this.seeT = 0; }
+    // een paar keer per seconde opnieuw kijken is genoeg: recht op de speler af als dat kan, anders via het raster
     this.seeT = (this.seeT || 0) - 1;
-    if (this.seeT <= 0) { this.seeT = 12; this.sees = this._clear(p.x, p.z); if (this.sees) T.length = 0; else for (let i = T.length - 1; i > 0; i--) if (this._clear(T[i].x, T[i].z)) { T.splice(0, i); break; } }
-    if (this.sees || !T.length) return p;
-    if (Math.hypot(T[0].x - this.x, T[0].z - this.z) < 0.2) { T.shift(); return T[0] || p; }
-    return T[0];
+    if (this.seeT <= 0) {
+      this.seeT = 8;
+      // vlakbij telt alleen of er iets tussen staat: wie zich tegen een muur drukt is niet veilig
+      this.sees = Math.hypot(p.x - this.x, p.z - this.z) < 1.3 ? this._clear(p.x, p.z, 0.08) : this._clear(p.x, p.z) && (!this.nav || this.nav.line(this.x, this.z, p.x, p.z));
+      this.via = this.sees || !this.nav ? null : this.nav.towards(this.x, this.z);
+    }
+    return this.sees || !this.nav ? p : this.via;
   }
 
+  // Andere zombies, ook wie op de grond ligt: buigt de looprichting (gx, gz) eromheen
+  _avoid(gx, gz) {
+    const n = Math.hypot(gx, gz) || 1; let x = gx / n, z = gz / n;
+    for (const o of this.level.zombies) {
+      if (o === this || !o.root.visible || Math.abs(o.y - this.y) > 1) continue;
+      const c = o.middle(), vx = c.x - this.x, vz = c.z - this.z, d = Math.hypot(vx, vz) || 0.01, R = o.alive ? 1.3 : 1.7;
+      if (d > R || vx * gx + vz * gz < 0) continue;
+      const w = (R - d) / R * 2.2, side = gx * vz - gz * vx > 0 ? 1 : -1; // langs de kant waar hij al naartoe loopt
+      x += (-vx / d * 0.5 + side * vz / d) * w; z += (-vz / d * 0.5 - side * vx / d) * w;
+    }
+    return [x, z];
+  }
+  // midden van het lichaam op de grond; wie ligt, ligt naast zijn voeten
+  middle() { const k = this.alive ? 0 : 0.85 * (this.fallBack ? -1 : 1) * Math.sin(this.fall); return { x: this.x + Math.sin(this.yaw) * k, z: this.z + Math.cos(this.yaw) * k }; }
+
   _move(dx, dz) {
-    // zit hij even klem achter een open deur of een stoel, dan wringt hij zich erlangs
-    const ok = (x, z) => this.squeeze > 0 ? this.walkable(x, z, 0.05) : this.walkable(x, z);
+    const free = (x, z) => {
+      if (!this.walkable(x, z)) return false;
+      for (const o of this.level.zombies) if (o !== this && o.alive && o.root.visible && Math.abs(o.y - this.y) < 1) { const d = Math.hypot(x - o.x, z - o.z); if (d < 0.55 && d < Math.hypot(this.x - o.x, this.z - o.z)) return false; }
+      return true;
+    };
     let mx = this.x, mz = this.z;
-    if (ok(mx + dx, mz + dz) || !ok(mx, mz)) { mx += dx; mz += dz; } else if (ok(mx + dx, mz)) mx += dx; else if (ok(mx, mz + dz)) mz += dz;
+    // staat hij al ergens in (net van zijn stoel, of door een schot opzij gezet), dan mag hij eruit stappen
+    if (free(mx + dx, mz + dz) || !this.walkable(mx, mz)) { mx += dx; mz += dz; } else if (free(mx + dx, mz)) mx += dx; else if (free(mx, mz + dz)) mz += dz;
     const d = Math.hypot(mx - this.x, mz - this.z); this.x = mx; this.z = mz; return d;
+  }
+
+  // Klem? Dan stapt hij even opzij naar een vrije plek en probeert het opnieuw. Nooit ergens dwars doorheen.
+  _sidestep() {
+    for (let i = 0; i < 14; i++) {
+      const a = Math.random() * 6.283, r = 0.35 + Math.random() * 0.7, x = this.x + Math.sin(a) * r, z = this.z + Math.cos(a) * r;
+      if (this._clear(x, z)) { this.detour = { x, z, until: this.time + 2.5 }; return; }
+    }
   }
 
   update(dt) {
@@ -337,13 +368,21 @@ export class Zombie {
     const near = Math.abs(player._y - this.y) < 0.9;
     if (this.state === 'rise') { this.sit = 1 - ease((this.t - 0.3) / 1.7); if (this.t > 2.1) { this.state = 'walk'; this.sit = 0; } }
     if (this.state === 'walk' && this.t > 0) {
-      const g = this._goal(p), gx = g.x - this.x, gz = g.z - this.z, turn = wrapA(Math.atan2(gx, gz) - this.yaw);
+      const g = this._goal(p) || this, [gx, gz] = g === this ? [Math.sin(this.yaw), Math.cos(this.yaw)] : g === p && dist < 1.2 ? [dx, dz] : this._avoid(g.x - this.x, g.z - this.z), turn = wrapA(Math.atan2(gx, gz) - this.yaw);
       this.yaw += clamp(turn, -1, 1) * Math.min(1, dt * 2.6);
       const lunge = g === p && near && dist < 1.7 ? 1.75 : 1;
       want = this.speed * lunge * clamp(1.25 - Math.abs(turn), 0.12, 1) * (0.72 + 0.28 * Math.sin(this.phase * Math.PI * 4 + 0.6));
-      if (dist < 0.62 && g === p) want = 0;
-      if (dist < 0.85 && near && this._clear(p.x, p.z) && Math.abs(turn) < 0.7) this._grab();
+      if (g.push && this.onBlocked && Math.hypot(g.x - this.x, g.z - this.z) < 0.45) { this.pushT = (this.pushT || 0) + dt; if (this.pushT > 0.7) { this.pushT = 0; this.onBlocked(this); } }
+      if (dist < 0.62 && g === p || g === this) want = 0; // geen weg naar de speler: hij blijft staan
+      if (dist < 0.85 && near && this._clear(p.x, p.z, 0.08) && Math.abs(turn) < 0.7) this._grab();
       this.groanT -= dt; if (this.groanT <= 0) { this.groanT = 3 + Math.random() * 4; this._say('groan', 1.15); }
+    }
+    // dwalen: langzaam van punt naar punt, met af en toe een poos stilstaan
+    if (this.state === 'roam' && this.t > 0) {
+      const g = this.roam[this.roamAt % this.roam.length], gx = g[0] - this.x, gz = g[1] - this.z;
+      if (Math.hypot(gx, gz) < 0.3) { this.roamAt++; this.t = -2 - Math.random() * 4; }
+      else { const turn = wrapA(Math.atan2(gx, gz) - this.yaw); this.yaw += clamp(turn, -0.8, 0.8) * Math.min(1, dt * 1.4); want = this.speed * 0.55 * clamp(1.1 - Math.abs(turn), 0.1, 1); }
+      this.groanT -= dt; if (this.groanT <= 0) { this.groanT = 6 + Math.random() * 7; this._say('groan', 0.9); }
     }
     if (this.state === 'walk' && this.t <= 0) this.yaw += wrapA(Math.atan2(dx, dz) - this.yaw) * Math.min(1, dt * 2.2);
     if (this.state === 'stagger' && this.t > 0.75) { this.state = 'walk'; this.t = 0.01; }
@@ -351,8 +390,9 @@ export class Zombie {
     if (this.v > 0.01 && this.state !== 'grab') {
       moved = this._move(Math.sin(this.yaw) * this.v * dt, Math.cos(this.yaw) * this.v * dt);
       this.blockedT = moved < this.v * dt * 0.3 ? this.blockedT + dt : 0;
-      this.squeeze = Math.max(0, (this.squeeze || 0) - dt);
-      if (this.blockedT > 1) { this.blockedT = -1.2; if (!this.onBlocked || !this.onBlocked(this)) this.squeeze = 1.6; }
+      // heen en weer schuiven zonder verder te komen telt ook als klem
+      if (this.time > (this.markT || 0)) { if (this.mark && this.state === 'walk' && this.time < this.markT + 0.3 && Math.hypot(this.x - this.mark.x, this.z - this.mark.z) < 0.18) this.blockedT = 2; this.mark = { x: this.x, z: this.z }; this.markT = this.time + 1.6; }
+      if (this.blockedT > 1) { this.blockedT = -1.2; if (!this.onBlocked || !this.onBlocked(this)) this._sidestep(); }
       const was = this.phase; this.phase = (this.phase + moved / 0.86) % 1;
       if (was < 0.5 && this.phase >= 0.5) this._step(true); if (this.phase < was) this._step(false);
     }
@@ -363,7 +403,7 @@ export class Zombie {
     // armen komen omhoog als hij dichterbij komt
     const reach = this.state === 'grab' ? 1 : this.state === 'walk' ? clamp(1 - (dist - 1.2) / 2.6, 0.12, 1) : this.state === 'stagger' ? 0.15 : 0;
     this.reach += (reach - this.reach) * Math.min(1, dt * 2.5);
-    this.alert += ((this.alive && this.state !== 'idle' && this.state !== 'sit' ? 1 : 0) - this.alert) * Math.min(1, dt * 1.8);
+    this.alert += ((this.alive && this.state !== 'idle' && this.state !== 'sit' && this.state !== 'roam' ? 1 : 0) - this.alert) * Math.min(1, dt * 1.8);
     const hy = clamp(wrapA(Math.atan2(dx, dz) - this.yaw), -1.05, 1.05), hp = clamp(Math.atan2(player._y + 1.62 - this.y - 1.66 * this.root.scale.x, Math.max(dist, 0.5)), -0.5, 0.5);
     this.look.yaw += (hy * this.alert - this.look.yaw) * Math.min(1, dt * 3); this.look.pitch += (hp * this.alert - this.look.pitch) * Math.min(1, dt * 3);
     this.jawKick = Math.max(0, (this.jawKick || 0) - dt * 0.75);
