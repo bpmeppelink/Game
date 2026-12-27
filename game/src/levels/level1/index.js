@@ -13,6 +13,7 @@ import { decayStreet, growStreet } from './overgrowth.js';
 import { Ending } from './ending.js';
 import { Shotgun } from '../../weapon/shotgun.js';
 import { loadHand } from '../../weapon/hands.js';
+import { Zombie, loadZombie, loadVoices } from '../../engine/zombie.js';
 
 // Level 1 — de flat. Fase 1: de straat bij nacht.
 
@@ -213,7 +214,7 @@ export class Level1 {
     let done = 0; const all = [];
     const track = (p) => { all.push(p); return p.then((v) => { done++; onProgress(done / all.length); return v; }); };
     const jobs = TEXTURES.map((t) => track(loadTextures([t])));
-    jobs.push(track(loadProps(['binnen'])), track(loadProps(['buiten'])), track(loadGI()), track(loadHand()));
+    jobs.push(track(loadProps(['binnen'])), track(loadProps(['buiten'])), track(loadGI()), track(loadHand()), track(loadZombie('dreads', renderer)));
     await Promise.all(jobs);
   }
 
@@ -424,9 +425,68 @@ export class Level1 {
     player.place(-2.5, 6.0, 0.12);
     player.pitch = 0.16;
     this.targets = []; // wat geraakt kan worden door het hagelgeweer (zie weapon/shotgun.js)
+    this._buildHallZombie();
     this.weapon = new Shotgun(this);
     this.finish();
     this.weapon.ready();
+    this._warmZombies();
+  }
+
+  // De zombie in de gang: staat om de hoek en komt tevoorschijn zodra de voordeur opengaat
+  _buildHallZombie() {
+    const F1 = H.F1;
+    // vrije plek voor iemand met straal r (muren, meubels en dichte binnendeuren)
+    const solid = this.baseColliders.concat(this.colliderSets.inside);
+    const leaf = { type: 'box', minX: -1.74, maxX: -0.84, minZ: H.doorZ0 - 0.02, maxZ: H.doorZ0 + 0.09 }; // openstaande voordeur
+    this.walkableInside = (x, z, r = 0.19) => {
+      const free = (c) => {
+        if (c.type === 'circle') return Math.hypot(x - c.x, z - c.z) >= c.r + r;
+        const dx = x - Math.max(c.minX, Math.min(x, c.maxX)), dz = z - Math.max(c.minZ, Math.min(z, c.maxZ));
+        return dx * dx + dz * dz >= r * r && !(dx === 0 && dz === 0);
+      };
+      if (!solid.every(free)) return false;
+      if (this.door.rotation.y < -1.2 && !free(leaf)) return false;
+      for (const d of this.apt.doors) { const c = d.collider(); if (c && !free(c)) return false; }
+      return true;
+    };
+    const z = new Zombie(this, {
+      look: 'dreads', x: -2.85, z: -5.36, yaw: 1.4, hidden: true, indoor: true,
+      groundAt: (x, z) => this.engine.player.groundAt(x, z), walkable: this.walkableInside,
+      onCatch: () => this._caught(),
+    });
+    z.onBlocked = (q) => { // een dichte deur houdt hem niet lang tegen
+      const d = this.apt.doors.find((e) => e.collider() && Math.hypot(e.pivot.position.x - q.x, e.pivot.position.z - q.z) < 1.2);
+      if (!d) return;
+      const { audio } = this.engine, pos = d.pivot.position.clone().setY(F1 + 1.2);
+      q.bangs = (q.bangs || 0) + 1;
+      loadVoices(audio).then((v) => audio.oneShot(v.thud, pos, 2.2, 2));
+      if (q.bangs >= 3) { q.bangs = 0; d.toggle(); audio.oneShot(audio.buffers.door || audio.buffers.creak, pos, 1.3, 1.5); }
+    };
+    for (const m of z.materials) this.apt.materials.add ? this.apt.materials.add(m) : this.apt.materials.push(m);
+    this.hallZombie = z;
+  }
+
+  // Eén keer onzichtbaar tekenen, zodat het spel niet hapert op het moment dat hij verschijnt
+  _warmZombies() {
+    const { scene, camera, renderer } = this.engine, r = renderer.renderer, rt = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType });
+    const was = this.zombies.map((z) => [z, z.root.visible, z.bloodMesh.visible, z.pool.visible]);
+    for (const z of this.zombies) z.root.visible = z.bloodMesh.visible = z.pool.visible = true;
+    r.setRenderTarget(rt); r.render(scene, camera); r.setRenderTarget(null); rt.dispose();
+    for (const [z, a, b, c] of was) { z.root.visible = a; z.bloodMesh.visible = b; z.pool.visible = c; }
+  }
+
+  // De zombie heeft je: het wordt zwart en je staat weer voor de deur
+  _caught() {
+    const { player } = this.engine, lids = (k) => this.ending._setLids(k);
+    let k = 0; const close = () => { k += 0.09; lids(Math.min(1, k)); if (k < 1) setTimeout(close, 16); };
+    close(); vibrate([500]);
+    setTimeout(() => {
+      this.state = 'landing'; this.door.rotation.y = -0.38; this.setColliders('stairs');
+      for (const z of this.zombies) if (z === this.hallZombie) z.reset();
+      player._turn = null; player.place(0.4, -4.95, Math.PI / 2 - 0.12); player.pitch = -0.08; player.frozen = false;
+      showMessage('Hij kreeg je te pakken…\nTik op de deur om het opnieuw te proberen', 6);
+      let o = 1; const open = () => { o -= 0.03; lids(Math.max(0, o)); if (o > 0) setTimeout(open, 16); }; open();
+    }, 2200);
   }
 
   // Lamp die niet beweegt: de schaduw hoeft maar één keer getekend te worden
@@ -638,6 +698,7 @@ export class Level1 {
     // zoemende lamp
     this.hum = audio.loop(audio.buffers.hum, LIT_WINDOW, 1.5, 0);
     this.weapon.start();
+    loadVoices(audio);
     showMessage('Linkerduim: lopen\nRechterduim: rondkijken', 6);
     this.engine.player.onStep = (x, z) => {
       // trap en overloop: opgenomen trapstappen; straat: opgenomen buitenstappen; in huis: zelfgemaakt
@@ -679,6 +740,9 @@ export class Level1 {
       for (const d of this.apt.doors) moved = d.update(dt) || moved;
       this.apt.update(dt);
       this.ending.update(dt);
+      // bij het ledikant stopt hij: dat moment is van het einde
+      const quiet = ['reveal', 'laugh', 'blink', 'black'].includes(this.ending.phase);
+      if (quiet && this.hallZombie.alive) this.hallZombie.root.visible = false; else for (const z of this.zombies) z.update(dt);
       if (moved) this.roomLight.shadow.needsUpdate = true;
       if (moved || !this._doorInit) { this._doorInit = true; this._refreshDoorColliders(); }
     }
@@ -720,6 +784,10 @@ export class Level1 {
         // haperend openzwaaien: eerst een ruk, dan langzaam verder
         const e = k < 0.15 ? (k / 0.15) * 0.25 : 0.25 + 0.75 * (1 - Math.pow(1 - (k - 0.15) / 0.85, 2.2));
         this.door.rotation.y = -0.38 - e * 1.12;
+        if (k > 0.22 && this.hallZombie.state === 'idle') {
+          this.hallZombie.wake({ path: [[-2.45, -5.2], [-1.98, -4.74]], pause: 1.5 });
+          if (player.pos.x > -0.3) player.turnTo(1.66, -0.02, 1.4); // je blik gaat naar wat daar beweegt
+        }
         if (k >= 1) { this.state = 'inside'; this._refreshDoorColliders(); setTimeout(() => showMessage('Tik op een deur om hem te openen of te sluiten', 4), 2500); }
         break;
       }
@@ -785,6 +853,7 @@ export class Level1 {
     // afstand tot waar de bundel op valt: dichtbij regelt de camera het licht terug, zoals een echte camera
     let hit = giRaycast(cam.position, dir);
     if (this.state === 'inside') for (const d of this.apt.doors) hit = Math.min(hit, d.hit(cam.position, dir));
+    for (const t of this.targets) { const h = t.raycast(cam.position, dir, hit); if (h) hit = h.distance; }
     if (this.state === 'inside' && hit > 6) hit = 4.5; // door een raam naar buiten: reken met de kamer
     this._hit = this._hit === undefined ? hit : this._hit + (hit - this._hit) * Math.min(1, dt * 5);
     const expo = Math.min(this.state === 'inside' ? 1 : 2, Math.max(0.03, (this._hit / 3.4) ** 1.5));
