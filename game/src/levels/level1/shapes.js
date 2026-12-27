@@ -5,6 +5,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 
 export function rng(seed) {
   let s = (seed * 9301 + 49297) % 2147483647;
+  if (s <= 0) s += 2147483646; // ook met een negatief getal (plekken links van de flat) moet er 0..1 uitkomen
   return () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
 }
 
