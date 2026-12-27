@@ -101,7 +101,7 @@ const TAPE = /* glsl */ `
     uniform float uGlitch;
     uniform float uCold;
     varying vec2 vUv;
-    const float LINES = 300.0;
+    const float LINES = 480.0;
     float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
     float hash1(float x) { return fract(sin(x * 91.17) * 43758.5453); }
     vec3 toYIQ(vec3 c) { return vec3(dot(c, vec3(0.299, 0.587, 0.114)), dot(c, vec3(0.596, -0.274, -0.322)), dot(c, vec3(0.211, -0.523, 0.312))); }
@@ -111,24 +111,24 @@ const TAPE = /* glsl */ `
       vec2 uv = vUv;
       // zachte golving, een schokje per lijn, een storing die langzaam omhoog loopt en de kopwisseling onderaan
       float band = smoothstep(0.05, 0.0, abs(uv.y - fract(-t * 0.055))) * (0.6 + 0.4 * sin(t * 3.0));
-      float bottom = smoothstep(0.025, 0.0, vUv.y);
-      uv.x += sin(uv.y * 40.0 + t * 1.7) * 0.0006 + sin(uv.y * 7.0 - t * 0.6) * 0.0008 + (hash1(line + floor(t * 30.0) * 7.0) - 0.5) * 0.001
-        + band * (hash1(line + floor(t * 24.0)) - 0.3) * 0.014 + bottom * (0.015 + hash1(line + floor(t * 50.0)) * 0.02)
+      float bottom = smoothstep(0.015, 0.0, vUv.y);
+      uv.x += sin(uv.y * 40.0 + t * 1.7) * 0.0006 + sin(uv.y * 7.0 - t * 0.6) * 0.0008 + (hash1(line + floor(t * 30.0) * 7.0) - 0.5) * 0.0004
+        + band * (hash1(line + floor(t * 24.0)) - 0.3) * 0.004 + bottom * (0.008 + hash1(line + floor(t * 50.0)) * 0.01)
         + uGlitch * (hash1(line * 0.3 + floor(t * 20.0)) - 0.5) * 0.06;
       // helderheid bijna scherp, kleur breed uitgesmeerd en iets naar rechts
       float px = 0.0016;
       vec3 a = toYIQ(texture2D(tDiffuse, uv).rgb), b = toYIQ(texture2D(tDiffuse, uv - vec2(px, 0.0)).rgb), c1 = toYIQ(texture2D(tDiffuse, uv + vec2(px, 0.0)).rgb);
       vec3 d = toYIQ(texture2D(tDiffuse, uv - vec2(px * 3.5, 0.0)).rgb), e = toYIQ(texture2D(tDiffuse, uv - vec2(px * 6.0, 0.0)).rgb);
-      float y = a.x * 0.6 + (b.x + c1.x) * 0.2; y += (a.x - (d.x + c1.x) * 0.5) * 0.3; // randen krijgen het lichte lijntje van een camcorder
+      float y = a.x * 0.6 + (b.x + c1.x) * 0.2; y += (a.x - (d.x + c1.x) * 0.5) * 0.2; // randen krijgen het lichte lijntje van een camcorder
       vec3 c = toRGB(vec3(max(y, 0.0), (a.yz * 1.6 + b.yz + c1.yz + d.yz + e.yz * 0.6) * 0.185));
-      float n = hash(vec2(floor(vUv.x * 420.0), line) + fract(t * 7.31) * 100.0) - 0.5, l = dot(c, vec3(0.299, 0.587, 0.114));
-      c += band * (0.025 + n * 0.055);
+      float n = hash(vec2(floor(vUv.x * 1000.0), line) + fract(t * 7.31) * 100.0) - 0.5, l = dot(c, vec3(0.299, 0.587, 0.114));
+      c += band * (0.012 + n * 0.02);
       c = mix(c, vec3(hash(vec2(floor(vUv.x * 300.0), line) + t)) * 0.6, bottom * 0.45);
-      float drop = step(0.9975, hash1(line * 1.37 + floor(t * 12.0))); // wit streepje
+      float drop = step(0.9994, hash1(line * 1.37 + floor(t * 12.0))); // wit streepje
       c += drop * smoothstep(0.05, 0.0, abs(vUv.x - hash1(line + floor(t * 12.0) * 5.7))) * 0.45;
       if (uCold > 0.0) c = mix(c, mix(l * vec3(0.8, 0.98, 1.2) + vec3(0.012, 0.019, 0.03), c, 0.12 + 0.8 * smoothstep(0.16, 0.5, c.r - c.b)), uCold);
-      c += n * uGrain * (1.2 - l);
-      c *= mod(floor(gl_FragCoord.y), 2.0) < 1.0 ? 0.94 : 1.03; // beeldlijnen, precies op de schermpunten (anders ontstaan er brede strepen)
+      c += n * uGrain * 0.45 * (1.2 - l) * smoothstep(-0.03, 0.12, l); // in het zwart valt korrel het meest op: daar bijna niets
+      c *= mod(floor(gl_FragCoord.y), 2.0) < 1.0 ? 0.975 : 1.01; // beeldlijnen, precies op de schermpunten (anders ontstaan er brede strepen)
       c = c * vec3(0.95, 0.985, 1.0) + vec3(0.012, 0.015, 0.019); // zwart is op band nooit helemaal zwart
       vec2 q = vUv - 0.5;
       c *= 1.0 - uVignette * smoothstep(0.12, 0.62, dot(q, q));
@@ -147,8 +147,10 @@ const STEPS = [
   { scale: 1, msaa: 4, mirror: 2, relief: 1, shadow: 1024 },
   { scale: 1.5, msaa: 4, mirror: 2, relief: 1, shadow: 1024 },
 ];
-const TAPE_MAX = 0.7; // onder de videoband zie je geen verschil met een scherper beeld
+const TAPE_MAX = 1; // onder de videoband heeft nog scherper geen zin
+const TAPE_SCREEN = 1.5; // de band zelf is fijner dan het 3D-beeld, anders worden korrel en beeldlijnen grove blokjes
 const SLOW = 1 / 27; // net onder 30: in de spaarstand geeft een telefoon nooit meer dan 30
+const SHARP = 3, SLOW_SHARP = 1 / 42; // boven deze stand gaat soepel vóór scherp: daar eerder terug
 const FAST = 1 / 50, SAVE = 'flat-kwaliteit';
 
 export class Renderer {
@@ -262,7 +264,7 @@ export class Renderer {
   }
 
   resize() {
-    const w = window.innerWidth, h = window.innerHeight, r = this.renderer, screen = this.scale > 1 ? this.scale : 1;
+    const w = window.innerWidth, h = window.innerHeight, r = this.renderer, screen = this.tape ? Math.min(this.dpr, TAPE_SCREEN) : Math.max(this.scale, 1);
     if (this._w !== w || this._h !== h || this._screen !== screen) { this._w = w; this._h = h; this._screen = screen; r.setPixelRatio(screen); r.setSize(w, h); }
     if (this.composer) {
       this.composer.setPixelRatio(this.scale);
@@ -284,10 +286,10 @@ export class Renderer {
     if (this._sum < 1) return;
     const avg = this._sum / this._n; this._n = this._sum = 0;
     this.fps = 1 / avg;
-    if (now - this._ceilT > 60000) { this._ceilT = now; this._ceil = Math.min(this.maxStep, this._ceil + 1); }
-    let s = this.step;
+    if (now - this._ceilT > (this._ceil < SHARP ? 60000 : 240000)) { this._ceilT = now; this._ceil = Math.min(this.maxStep, this._ceil + 1); }
+    let s = this.step; const slow = s > SHARP ? SLOW_SHARP : SLOW;
     if (this._wait > 0) this._wait--; // de eerste seconde na een wissel telt niet
-    else if (avg > SLOW && s > 0) { this._ceil = s - 1; this._ceilT = now; s = Math.max(0, s - (avg > SLOW * 2 ? 3 : avg > SLOW * 1.4 ? 2 : 1)); this._good = 0; }
+    else if (avg > slow && s > 0) { this._ceil = s - 1; this._ceilT = now; s = Math.max(0, s - (avg > SLOW * 2 ? 3 : avg > SLOW * 1.4 ? 2 : 1)); this._good = 0; }
     else if (avg < FAST && s < this._ceil) { if (++this._good >= 4) { s++; this._good = 0; } }
     else this._good = 0;
     if (s !== this.step) {

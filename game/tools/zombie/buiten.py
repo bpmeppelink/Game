@@ -1,6 +1,6 @@
-"""De vier zombies van buiten. Gebruikt lichaam, skelet en gereedschap van geo.py en tex.py, maar het
+"""De vier zombies van buiten en die in de stoel in huis. Gebruikt lichaam, skelet en gereedschap van geo.py en tex.py, maar het
 gezicht en de huid zijn helemaal verzonnen en berekend: er komt geen foto aan te pas.
-   python3 buiten.py <terras1|terras2|terras3|trompet> [uitvoer zonder .glb]"""
+   python3 buiten.py <terras1|terras2|terras3|trompet|stoel> [uitvoer zonder .glb]"""
 import sys,os
 os.environ.setdefault('ZOMBIE_REF','')
 import types,numpy as np,cv2,json,struct,mh
@@ -15,7 +15,10 @@ L=dict(
  terras3=dict(seed=37,body=(.5,.5,0,.75),face=[('head/head-round',.6),('head/head-fat-incr',.3),('nose/nose-volume-incr',.4),('nose/nose-hump-decr',.3),('chin/chin-jaw-drop-incr',.4),('forehead/forehead-trans-forward',.3),('mouth/mouth-scale-horiz-incr',.4)],
    outer=None,shirt=(40,44,68),sleeve=.70,jeans=JEANS,shoe=(74,44,34),sole=(120,100,82),hair=None,style='kaal',beard=.10,beardc=(60,50,44),lens=(0,0),skin=(160,132,120)),
  trompet=dict(seed=53,body=(.42,.58,.45,.05),face=[('head/head-triangular',.5),('head/head-scale-vert-incr',.3),('nose/nose-point-width-decr',.4),('nose/nose-scale-depth-incr',.4),('cheek/{s}-cheek-volume-decr',1.),('cheek/{s}-cheek-bones-incr',.4),('chin/chin-prominent-incr',.4)],
-   outer='vest',outc=(34,37,42),shirt=(186,150,62),sleeve=.80,jeans=((20,21,24),(58,60,64)),shoe=(40,34,30),sole=(60,54,48),hair=((104,72,40),(206,166,108)),style='warrig',beard=.45,beardc=((92,48,26),(160,98,58)),lens=(1,0),skin=(156,130,114)))[LOOK]
+   outer='vest',outc=(34,37,42),shirt=(186,150,62),sleeve=.80,jeans=((20,21,24),(58,60,64)),shoe=(40,34,30),sole=(60,54,48),hair=((104,72,40),(206,166,108)),style='warrig',beard=.45,beardc=((92,48,26),(160,98,58)),lens=(1,0),skin=(156,130,114)),
+ stoel=dict(seed=74,body=(.55,.45,0,2.1),face=[('head/head-round',.5),('head/head-fat-incr',.8),('neck/neck-double-incr',.8),('neck/neck-scale-horiz-incr',.5),('nose/nose-width2-incr',.5),('nose/nose-volume-incr',.3),('chin/chin-width-incr',.5),('mouth/mouth-scale-horiz-incr',.3),('forehead/forehead-scale-vert-incr',.4),('eyes/{s}-eye-bag-incr',.7),
+     ('cheek/{s}-cheek-volume-incr',.9),('stomach/stomach-pregnant-incr',.5),('torso/torso-scale-horiz-incr',.35),('hip/hip-scale-horiz-incr',.3),('stomach/stomach-tone-decr',.6),('armslegs/{s}-upperarm-fat-incr',.6),('armslegs/{s}-lowerarm-fat-incr',.5),('armslegs/{s}-upperleg-fat-incr',.3)],
+   outer=None,shirt=(88,86,58),sleeve=.33,jeans=((44,40,34),(88,80,64)),shoe=(66,48,34),sole=(52,46,40),hair=None,style='kaal',beard=.12,beardc=(70,62,54),lens=None,buik=True,skin=(160,152,136)))[LOOK]
 # ---- lichaam en gezicht ----
 v,vt,G=mh.load();old,yng,thin,heavy=L['body'];av=1-thin
 T=[('macrodetails/caucasian-male-old',old),('macrodetails/caucasian-male-young',yng)]
@@ -24,7 +27,11 @@ E_='expression/units/caucasian/'
 T+=[(E_+'mouth-open',.62 if LOOK!='trompet' else .4),(E_+'mouth-upward-retraction',.45),(E_+'nose-compression',.6),(E_+'eyebrows-left-down',.6),(E_+'eyebrows-right-down',.6)]
 for n,w in L['face']:T+=[(n.format(s=s),w) for s in(('l','r') if '{s}' in n else ('',))]
 for n,w in T:mh.target(v,n,w)
-f0_=np.unique(mh.tri(G['body'])[0]);v[:,1]+=-8.33+.12-v[f0_][:,1].min();hy=v[f0_][:,1].max()-1.3
+f0_=np.unique(mh.tri(G['body'])[0])
+if L.get('buik'):   # zware romp: buik en heupen verder naar buiten, het meest aan de voorkant
+    y=v[:,1]-v[f0_][:,1].min()-8.21;x_,z_=v[:,0],v[:,2]-.1;g=np.exp(-((y-2.7)/1.75)**2)*np.clip((2.6-np.abs(x_))/.7,0,1);fr=np.clip(z_/(np.hypot(x_,z_)+.3)*.5+.5,0,1);k=1+g*(.24+.10*fr)
+    v[:,0]=x_*(1+g*.36);v[:,2]=.1+z_*k+g*fr*.15
+v[:,1]+=-8.33+.12-v[f0_][:,1].min();hy=v[f0_][:,1].max()-1.3
 sys.modules['headfit']=types.SimpleNamespace(v1=v,vt=vt,G=G,toPhoto=None,hy=hy)
 geo=open(HERE+'/geo.py').read();tex=open(HERE+'/tex.py').read();cut=lambda s,a,b:s[s.index(a):s.index(b,s.index(a))]
 exec(geo[:geo.index('gap=lambda v')]);exec(cut(geo,'def tube(',"for S,sg in(('L',1)"));rng=np.random.default_rng(L['seed'])
@@ -51,10 +58,14 @@ if L['outer']:
     nu,nv=44,48;s,vv=np.meshgrid(np.linspace(-1,1,nu),np.linspace(0,1,nv));u=s*np.radians(np.interp(vv,[0,.5,1],[66,66,95]));RS='shirt'
 else:
     nu,nv=100,60;s,vv=np.meshgrid(np.linspace(-1,1,nu),np.linspace(0,1,nv));u=s*np.pi;RS='outer'
-dip=np.interp(np.abs(u),[0,.5,1.4,np.pi],[.05,.03,.0,.0]);vs=.04+.95*vv-dip*np.clip(vv*5-4,0,1)+rags(nu,.010)*np.clip(1-vv*10,0,1)*(0 if L['outer'] else 1)
+dip=np.interp(np.abs(u),[0,.5,1.4,np.pi],[.05,.03,.0,.0]);lo=.04+(.20*np.exp(-(np.abs(u)/1.0)**4)+.05 if L.get('buik') else 0*u)   # te kort shirt: kruipt aan de voorkant over de buik omhoog
+vs=lo+(.99-lo)*vv-dip*np.clip(vv*5-4,0,1)+rags(nu,.010)*np.clip(1-vv*10,0,1)*(0 if L['outer'] else 1)
 fold=noise((nv,nu),(4,1.8),False)*.028+.05*np.sin(u*6+vv*5+noise((nv,nu),8,False)*1.2)*np.clip(1-vv*1.1,0,1)
-if not L['outer']:fold=fold+.34*np.clip((.36-vv)/.36,0,1)**.8;fold[:,-1]=fold[:,0]
+if not L['outer']:fold=fold+(.17 if L.get('buik') else .34)*np.clip((.36-vv)/.36,0,1)**.8;fold[:,-1]=fold[:,0]
 P=onT(fs,u,vs,(.10 if L['outer'] else .13)+fold);grid(P,RECT[RS],'shirt',wrap=not L['outer'],W=smoothW(torsoW(P.reshape(-1,3)),(nv,nu)))
+if L.get('buik'):   # blote buik onder het shirt uit, en de broeksband eronder
+    s,vv=np.meshgrid(np.linspace(-1,1,72),np.linspace(0,1,26));u=s*np.pi;P=onT(f0,u,.12+.32*vv,.02+0*u);grid(P,RECT['shirt'],'buik',wrap=True,W=smoothW(torsoW(P.reshape(-1,3)),(26,72)))
+    s,vv=np.meshgrid(np.linspace(-1,1,72),np.linspace(0,1,12));u=s*np.pi;P=onT(f0,u,.05+(.16-.05*np.exp(-(u/.9)**2))*vv,.10+.015*np.sin(u*9)*(1-vv)+.03*(vv>.72));grid(P,RECT['collar'],'band',wrap=True,W=smoothW(torsoW(P.reshape(-1,3)),(12,72)))
 a=np.linspace(-1,1,60);t=np.linspace(0,2*np.pi,7);cc=onT(fs,a*np.pi,.99-np.interp(np.abs(a*np.pi),[0,.5,1.4,np.pi],[.05,.03,0,0]),.13+0*a);c0=cc.mean(0);rd=cc-c0;rd/=np.linalg.norm(rd,axis=1,keepdims=True)
 P=cc[None]+(np.cos(t)[:,None,None]*rd[None]+np.sin(t)[:,None,None]*np.array([0,1.,0]))*np.array([.035,.075,.035]);grid(P,RECT['neckband'],'collar',W=smoothW(torsoW(P.reshape(-1,3)),(7,60)))   # boordje
 for S,sg in(('L',1),('R',-1)):
@@ -115,12 +126,13 @@ def rim(c,r):   # c: midden, r: 0..1
 def pipe(P,r,rect,W,n=6):
     d=np.gradient(P,axis=0);d/=np.linalg.norm(d,axis=1,keepdims=True)+1e-9;rf=np.array([.1,.2,1.]);e1=rf-(d@rf)[:,None]*d;e1/=np.linalg.norm(e1,axis=1,keepdims=True);e2=np.cross(d,e1);a=np.linspace(0,2*np.pi,n+1);r=np.broadcast_to(r,(len(P),))
     grid(P[:,None]+r[:,None,None]*(np.cos(a)[None,:,None]*e1[:,None]+np.sin(a)[None,:,None]*e2[:,None]),rect,'bril',wrap=True,W=Wb(len(P)*(n+1),'head'))
-for S,sg in(('L',1),('R',-1)):
-    c=sg*.315*up;grid(np.stack([rim(c,r)+[0,0,.028*(1-r*r)] for r in(.001,.4,.75,1.)]),RECT['lens'+S],'lens',flip=True,W=Wb(4*33,'head'),uv=(.5+.5*np.outer([.001,.4,.75,1.],np.cos(ang)),.5+.5*np.outer([.001,.4,.75,1.],np.sin(ang))))
-    q=rim(c,1.);pipe(np.vstack([q,q[1:2]]),.024*up,RECT['frame'],None);x1=c+sg*.262*up
-    zt=Z0+curve(x1)-.06;zs=zt-(zt-.40)*np.array([.25,.5,.75,1.]);side=[max(abs(x1)+.05,mh.rays(V,fb[headw[fb].min(1)>.5],np.array([[0,EY+.09*up,z]]),np.array([[sg*1.,0,0]]),3)[0]+.035) for z in zs]
-    pipe(np.array([[x1,EY+.10*up,Z0+curve(x1)],[x1+sg*.05,EY+.10*up,zt]]+[[sg*a,EY+.09*up,z] for a,z in zip(side,zs)]),.026*up,RECT['frame'],None)
-pipe(np.stack([np.linspace(-.075,.075,6)*up,EY+.05*up+.02*np.cos(np.linspace(-1.5,1.5,6)),np.full(6,Z0+.005)],1),.022*up,RECT['frame'],None)
+if L['lens']:
+    for S,sg in(('L',1),('R',-1)):
+        c=sg*.315*up;grid(np.stack([rim(c,r)+[0,0,.028*(1-r*r)] for r in(.001,.4,.75,1.)]),RECT['lens'+S],'lens',flip=True,W=Wb(4*33,'head'),uv=(.5+.5*np.outer([.001,.4,.75,1.],np.cos(ang)),.5+.5*np.outer([.001,.4,.75,1.],np.sin(ang))))
+        q=rim(c,1.);pipe(np.vstack([q,q[1:2]]),.024*up,RECT['frame'],None);x1=c+sg*.262*up
+        zt=Z0+curve(x1)-.06;zs=zt-(zt-.40)*np.array([.25,.5,.75,1.]);side=[max(abs(x1)+.05,mh.rays(V,fb[headw[fb].min(1)>.5],np.array([[0,EY+.09*up,z]]),np.array([[sg*1.,0,0]]),3)[0]+.035) for z in zs]
+        pipe(np.array([[x1,EY+.10*up,Z0+curve(x1)],[x1+sg*.05,EY+.10*up,zt]]+[[sg*a,EY+.09*up,z] for a,z in zip(side,zs)]),.026*up,RECT['frame'],None)
+    pipe(np.stack([np.linspace(-.075,.075,6)*up,EY+.05*up+.02*np.cos(np.linspace(-1.5,1.5,6)),np.full(6,Z0+.005)],1),.022*up,RECT['frame'],None)
 # =================== verf ===================
 S=2048;f32=np.float32;col=np.zeros((S,S,3),f32)+.1;hgt=np.zeros((S,S),f32);rgh=np.zeros((S,S),f32)+.9;px=np.full((S,S),1.,f32);rng=np.random.default_rng(L['seed']+1)
 exec(cut(tex,'def G_(','# ---- colbert ----'))
@@ -197,6 +209,7 @@ def face(P3,N3,M):
     W_={'terras1':[((.50,EY-.55*up,1.05),(.20,.24,.3)),((-.30,EY+.62*up,1.2),(.16,.10,.3)),((-.66,MY+.25,.8),(.13,.2,.2)),((.28,EY+.75*up,1.1),(.09,.17,.3))],
         'terras2':[((-.40,EY+.55*up,1.2),(.15,.17,.3)),((.52,EY-.42*up,1.05),(.17,.13,.3)),((.12,EY+.7*up,1.25),(.08,.10,.3))],
         'terras3':[((.36,EY+.80*up,1.0),(.24,.20,.35)),((-.42,EY+.48*up,1.2),(.12,.08,.3)),((-.55,EY-.50*up,1.),(.16,.22,.3)),((.62,MY+.2,.85),(.1,.16,.2))],
+        'stoel':[((.40,EY+.62*up,1.15),(.17,.13,.3)),((-.62,EY-.35*up,1.),(.15,.24,.3)),((-.12,EY+.92*up,1.0),(.13,.15,.35))],
         'trompet':[((-.46,EY-.60*up,1.1),(.26,.32,.4)),((.22,EY+.55*up,1.25),(.15,.10,.3)),((.60,MY+.1,.85),(.13,.2,.2))]}[LOOK]
     for q,r in W_:c,h,ro=gore(c,h,ro,P3,q,np.array(r)*up)
     for s in range(5):   # schrammen
@@ -205,6 +218,16 @@ def face(P3,N3,M):
 def part_(name,rect,fn):
     P3,N3,M=bake([p for p in parts if p['name']==name],RECT[rect]);c,h,ro=fn(P3,N3,M);put(rect,spread(c,M),spread(h,M),spread(ro,M),.35 if rect=='head' else .7)
 part_('head','head',face);part_('neck','panel',face)
+if L.get('buik'):
+    def belly(P3,N3,M):
+        c,h=skin(P3);ro=np.full(M.shape,.58,f32);y=P3[...,1]
+        for q in(1.62,2.02):k=np.exp(-((y-q-.05*np.sin(P3[...,0]*2.2))/.045)**2)*sm(.0,.5,P3[...,2]);c=c*(1-.38*k)[...,None];h=h-k*1.6   # huidplooien
+        k=g3(P3,(0,2.2,P3[...,2][M].max()),(.10,.09,.8));c=c*(1-.75*k)[...,None];h=h-k*3
+        for q,r_ in(((.62,2.25,1.9),(.34,.22,.9)),((-.9,1.9,1.5),(.22,.3,.8))):c,h,ro=gore(c,h,ro,P3,q,np.array(r_))
+        c=mix(c,lin((66,9,7))*np.ones_like(c),sm(1.0,2.0,dead(P3*np.array([1.8,.5,1.8],f32),21))*.6);return np.clip(c,0,1),h,ro
+    part_('buik','shirt',belly);x,y,w,h=RECT['collar'];c,t=canvas(h,w,(70,63,50));Y=np.mgrid[0:h,0:w][0]/h
+    for q in(.05,.27):k=np.exp(-((Y-q)*h/1.8)**2);c=c*(1-.4*k)[...,None];t=t-1.5*k
+    c,t=grime(c,t,1.,40,(58,46,30));put('collar',c,t,np.full((h,w),.9,f32),1.2)
 def limb(P3,N3,M):
     c,h=skin(P3);ro=np.full(M.shape,.6,f32);i=0 if P3[...,0][M].mean()>0 else 1;S_='LR'[i];wr=JP['hand'+S_];fg=JP['fing'+S_];dist=np.linalg.norm(P3-wr,axis=-1);tip=sm(.9,2.0,dist)*(P3[...,1]<wr[1]+.2);c=mix(c,lin((120,40,32))*(1+.2*dead(P3*3,2))[...,None],tip*.72);b=sm(.35,1.3,dead(P3,12)+tip*.5);c=mix(c,lin((70,9,7))*np.ones_like(c),b*.8);ro=ro-.2*b
     el=JP['fore'+S_]
@@ -217,7 +240,7 @@ for s_ in'LR':
 for r in('teethU','teethL'):
     x,y,w,h=RECT[r];Y,X=np.mgrid[0:h,0:w].astype(f32);u=(X/w-.5)*2;k=np.arcsin(np.clip(u,-1,1))/np.pi*2*5.5;fr_=np.abs(np.mod(k+.5,1)-.5);id_=np.floor(k+.5).astype(int)+20;tone=np.random.default_rng(L['seed']+len(r)).uniform(.35,1.,60)[id_];gum=(Y/h if r[-1]=='U' else 1-Y/h);c=lin((186,160,98))*tone[...,None]*(1+.12*fbm(h,w,8))[...,None];c=mix(c,lin((70,42,20))*np.ones_like(c),sm(.36,.5,fr_)*.9);c=mix(c,lin((80,24,20))*np.ones_like(c),sm(.42,.30,gum+.06*np.cos(fr_*6.28)));c=mix(c,lin((78,8,6))*np.ones_like(c),sm(.2,1.3,fbm(h,w,12))*.75);put(r,np.clip(c,0,1),-sm(.4,.5,fr_)*2,np.full((h,w),.25,f32),1.)
 for r in('eyeL','eyeR'):solid(r,(196,190,178),.15)
-for r,mk in zip(('lensL','lensR'),L['lens']):
+for r,mk in zip(('lensL','lensR'),L['lens'] or ()):
     x,y,w,h=RECT[r];Y,X=np.mgrid[0:h,0:w].astype(f32);c=mix(lin((16,17,18))*np.ones((h,w,3),f32),lin((44,46,46))*np.ones((h,w,3),f32),(Y/h)**1.5)
     if mk:d=np.hypot((X-w*.5)/(w*.25),(Y-h*.52)/(h*.24));c=mix(c,lin((156,154,144))*(1-.35*np.clip(d,0,1))[...,None],sm(1.05,.75,d+N(h,w,8)*.04)*.85);c=mix(c,lin((96,96,92))*np.ones_like(c),sm(.42,.3,d)*.5)
     sc_=sm(1.2,2.4,fbm(h,w,7));c=mix(c,lin((84,70,58))*np.ones_like(c),sc_*.35);sp_=sm(1.6,2.1,N(h,w,4));c=mix(c,lin((64,6,5))*np.ones_like(c),sp_*.9);put(r,c,sp_*.6,np.full((h,w),.10,f32)+.4*sc_*.6,1.)
@@ -229,4 +252,4 @@ exec(tex[tex.index('# ---- schaduw in de plooien'):])
 def view(yaw,ctr,s,W,H):
     a=np.radians(yaw);R=np.array([[np.cos(a),0,np.sin(a)],[0,1,0],[-np.sin(a),0,np.cos(a)]]);p=(VV-ctr)@R.T;n=NN@R.T;z,i,b=mh.rast(np.stack([p[:,0]*s+W/2,H/2-p[:,1]*s,p[:,2]],1),FF,W,H);m=i>=0;t=FF[i[m]];uv=(TT[t]*b[m][...,None]).sum(1).astype(int).clip(0,S-1);nn=(n[t]*b[m][...,None]).sum(1);nn/=np.linalg.norm(nn,axis=1,keepdims=True)+1e-9;nn*=np.where(nn[:,2:]<0,-1,1);l=np.clip(nn@np.array([.45,.5,.74]),0,1)
     im=np.zeros((H,W,3))+.12;k=(col[uv[:,1],uv[:,0]]**2.2)*AO[uv[:,1],uv[:,0]][:,None]*(vc[t]*b[m][...,None]).sum(1);hv=np.clip(nn@np.array([.24,.27,.93]),0,1)**(2/np.clip(rgh[uv[:,1],uv[:,0]],.1,1)**4);im[m]=np.clip((k*(1.9*l+.22)[:,None]+(.05*hv/np.clip(rgh[uv[:,1],uv[:,0]],.2,1)**2)[:,None]),0,1)**(1/2.2);return im
-im=np.hstack([view(0,np.array([0,.4,0]),50,560,900),view(150,np.array([0,.4,0]),50,560,900)]+[view(q,np.array([0,EY-.35,0]),330,700,900) for q in(0,-45)]);cv2.imwrite(OUT+'_beeld.png',(im*255).astype(np.uint8)[:,:,::-1])
+im=np.hstack([view(0,np.array([0,.4,0]),50,560,900),view(75,np.array([0,.4,0]),50,460,900),view(150,np.array([0,.4,0]),50,560,900)]+[view(q,np.array([0,EY-.35,0]),330,700,900) for q in(0,-45)]);cv2.imwrite(OUT+'_beeld.png',(im*255).astype(np.uint8)[:,:,::-1])

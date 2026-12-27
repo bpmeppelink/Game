@@ -20,7 +20,7 @@ Referentiefoto's nooit in de repo zetten.
 
 ## De zombies van buiten
 
-`buiten.py` maakt `terras1`, `terras2`, `terras3` en `trompet`. Kleding en haar staan bovenin in `L`; het
+`buiten.py` maakt `terras1`, `terras2`, `terras3`, `trompet` en `stoel` (de dikke man in de draaistoel binnen). Kleding en haar staan bovenin in `L`; het
 gezicht en de huid zijn verzonnen en berekend, er komt geen foto bij kijken. Hij gebruikt stukken van
 `geo.py` en `tex.py`: verander je daar de tussenkopjes, kijk dan of dit nog werkt.
 

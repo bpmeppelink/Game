@@ -130,7 +130,7 @@ def dead(P3,seed=0):
     """vlekkerige dode huid uit de 3D-positie (geen naden)"""
     r=np.random.default_rng(seed);o=np.zeros(P3.shape[:2],f32)
     for f,a in((1.3,1.),(2.9,.6),(6.5,.4),(15,.28),(33,.2)):
-        g=r.standard_normal((32,32,32)).astype(f32);g=gaussian_filter(g,1,mode='wrap');g/=g.std();o+=a*map_coordinates(g,[np.mod(P3[...,k]*f*1.0+k*7,32) for k in range(3)],order=1,mode='wrap')
+        g=r.standard_normal((32,32,32)).astype(f32);g=gaussian_filter(g,1,mode='wrap');g/=g.std();o+=a*map_coordinates(g,[np.mod(P3[...,k]*f*1.0+k*7,32) for k in range(3)],order=1,mode='grid-wrap')
     return o/1.3
 def head():
     R=RECT['head'];hp=[p for p in parts if p['name']=='head'];P3,N3,M=bake(hp,R);q=toPhoto(P3[...,:2].reshape(-1,2).astype(float)).reshape(P3.shape[:2]+(2,))
