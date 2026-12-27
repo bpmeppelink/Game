@@ -16,7 +16,7 @@ import { Heft } from './heft.js';
 //   hit({ point, dir, part, distance, pellets })                                (één keer per schot)
 // en userData.noHit = true op de meshes, zodat er geen kogelgaten op komen.
 
-const MAX = 6, PELLETS = 9, SPREAD = 0.055, PAUSE = 0.42, INSERT = 0.62;
+const MAX = 6, PELLETS = 9, SPREAD = 0.055, PAUSE = 0.42, INSERT = 0.72, RACK = 0.6; // tempo van de opname
 const { smoothstep, clamp, lerp } = THREE.MathUtils;
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt)), rnd = (a) => (Math.random() * 2 - 1) * a;
 
@@ -73,15 +73,15 @@ export class Shotgun {
     this._yaw = this.level.engine.player.yaw; this._pitch = this.level.engine.player.pitch;
     this._set('show');
     const a = this.level.engine.audio;
-    shotgunSounds(a.sr).then((s) => { this.snd = s; });
+    shotgunSounds(a).then((s) => { this.snd = s; });
   }
 
-  _set(s) { this.state = s; this.sT = 0; this._cue = 0; }
+  _set(s) { this.state = s; this.sT = 0; this._cue = 0; this._click = false; }
 
   _play(name, vol = 1, rate = 1, delay = 0) {
-    const a = this.level.engine.audio; if (!a || !this.snd) return;
+    const a = this.level.engine.audio; if (!a || !this.snd?.[name]) return null;
     const s = a.ctx.createBufferSource(), g = a.ctx.createGain(); s.buffer = this.snd[name]; s.playbackRate.value = rate * (0.97 + Math.random() * 0.06); g.gain.value = vol;
-    s.connect(g).connect(a.listener.getInput()); s.start(a.ctx.currentTime + delay);
+    s.connect(g).connect(a.listener.getInput()); s.start(a.ctx.currentTime + delay); return s;
   }
 
   // tijdens het einde (camera boven het bedje) heb je het wapen niet in handen
@@ -94,14 +94,14 @@ export class Shotgun {
 
   fire() {
     if (!this.allowed || this.cool > 0) return;
-    if (this.state === 'lift' || this.state === 'insert') { if (this.ammo > 0) this._set('lower'); return; } // herladen afbreken
+    if (this.state === 'lift' || this.state === 'insert') { if (this.ammo > 0) { if (!this._cue) this._load?.stop(); this._set('lower'); } return; } // herladen afbreken
     if (this.state !== 'idle') return;
     if (this.ammo <= 0) { this._play('dry', 0.5); this.cool = 0.25; this.reload(); return; }
     this.ammo--; this.hud.ammo(this.ammo);
     this.cool = PAUSE; this.lit = 1; this.boltT = 0; this.kickV += 2.1;
     this.heft.push(rnd(0.15), 0.55, 2.6, 5.2, rnd(0.9) - 0.4, rnd(1.6)); // de kolf stoot terug, de loop slaat omhoog
-    const { camera, renderer, player } = this.level.engine, inside = this._inside();
-    this._play(inside ? 'inside' : 'outside', 1.15);
+    const { camera, renderer, player } = this.level.engine;
+    this._play('shot', 1.15);
     vibrate([70, 20, 40]);
     this.flash.rotation.x = Math.random() * 6.28; this.flash.scale.setScalar(0.42 + Math.random() * 0.14);
 
@@ -135,7 +135,6 @@ export class Shotgun {
     this._eject();
   }
 
-  _inside() { const l = this.level; return (l.state === 'inside' || l.state === 'opening') && l.engine.player.pos.x < -0.75 || Math.abs(l.engine.player.pos.x) < 1 && l.engine.player.pos.z < 0; }
   _doors() {
     const l = this.level, d = l.apt ? l.apt.doors.map((q) => ({ pivot: q.pivot, meshes: q.meshes })) : [];
     d.push({ pivot: l.door, meshes: l.doorMeshes }); return d;
@@ -182,22 +181,23 @@ export class Shotgun {
     const off = (k) => { this.fore.position.x = this._f0.x - k * 0.25; this.fore.position.y = this._f0.y - k * 0.3; this.fore.position.z = this._f0.z - k * 0.14; this.fore.visible = k < 0.98; };
     switch (this.state) {
       case 'show': // aan het begin: wapen omhoog, doorladen, in de aanslag
-        to = t < 1.5 ? SHOW : HIP; stiff = 0.62;
+        to = t < 1.65 ? SHOW : HIP; stiff = 0.62;
         if (t > 0.95 && !this._cue) { this._cue = 1; this._play('rack', 0.6); this.rack = 0; this.heft.push(0.1, 0, 0.75, -0.5, 0.3, 0.8); }
-        if (t > 1.9) this._set('idle'); break;
+        if (t > 2.1) this._set('idle'); break;
       case 'lift':
         to = LOAD; off(smoothstep(t, 0.05, 0.4));
         if (t > 0.38) this._set('insert'); break;
       case 'insert': {
         to = LOAD; off(1); this.left.visible = true;
         const k = t / INSERT; this._feed(Math.min(1, k));
-        if (k > 0.5 && !this._cue) { this._cue = 1; this._play('insert', 0.65); this.ammo++; this.hud.ammo(this.ammo); this.heft.push(0, 0.3, -0.16, 0.7, 0, -0.5); vibrate(12); }
+        if (k > 0.375 && !this._click) { this._click = true; this._load = this._play('insert', 0.65); } // de harde klik valt als de patroon erin schiet
+        if (k > 0.6 && !this._cue) { this._cue = 1; this.ammo++; this.hud.ammo(this.ammo); this.heft.push(0, 0.3, -0.16, 0.7, 0, -0.5); vibrate(12); }
         if (k >= 1) this._set(this.ammo < MAX ? 'insert' : 'lower'); break;
       }
       case 'lower':
         off(1 - smoothstep(t, 0, 0.35)); to = this.empty ? SHOW : HIP; stiff = 0.8;
         if (this.empty && t > 0.42 && !this._cue) { this._cue = 1; this._play('rack', 0.6); this.rack = 0; this.heft.push(0.1, 0, 0.75, -0.5, 0.3, 0.8); }
-        if (t > (this.empty ? 0.85 : 0.35)) { this.empty = false; this._set('idle'); } break;
+        if (t > (this.empty ? 1.08 : 0.35)) { this.empty = false; this._set('idle'); } break;
       default: break;
     }
     return [to, stiff];
@@ -257,8 +257,8 @@ export class Shotgun {
     this.rig.visible = ok || this.heft.x[1] > -0.62;
 
     // grendel: schuift bij elk schot en bij het doorladen naar achteren
-    this.boltT += dt / 0.13; if (this.rack !== undefined && (this.rack += dt / 0.34) >= 1) this.rack = undefined;
-    const slide = Math.max(this.boltT < 1 ? Math.sin(this.boltT * Math.PI) : 0, this.rack !== undefined ? smoothstep(this.rack, 0, 0.35) * (1 - smoothstep(this.rack, 0.72, 0.85)) : 0);
+    this.boltT += dt / 0.13; if (this.rack !== undefined && (this.rack += dt / RACK) >= 1) this.rack = undefined;
+    const slide = Math.max(this.boltT < 1 ? Math.sin(this.boltT * Math.PI) : 0, this.rack !== undefined ? smoothstep(this.rack, 0, 0.25) * (1 - smoothstep(this.rack, 0.55, 0.68)) : 0);
     this.gun.bolt.position.x = -0.036 * slide;
 
     // licht op het wapen: zaklamplicht dat van de omgeving terugkaatst, en het mondingsvuur
