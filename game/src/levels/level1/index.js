@@ -24,10 +24,10 @@ const MOON_DIR = new THREE.Vector3(-0.72, 0.57, 0.45).normalize(); // links bove
 function skyMaterial() {
   return new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { uSky: { value: tex('sky') }, uMoon: { value: MOON_DIR }, uTurn: { value: 0.593 - (Math.atan2(MOON_DIR.z, MOON_DIR.x) / (2 * Math.PI) + 0.5) } },
+    uniforms: { uSky: { value: tex('sky') }, uMist: { value: new THREE.Vector4(0, 0, 0, 0) }, uMoon: { value: MOON_DIR }, uTurn: { value: 0.593 - (Math.atan2(MOON_DIR.z, MOON_DIR.x) / (2 * Math.PI) + 0.5) } },
     vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
     fragmentShader: `
-      varying vec3 vDir; uniform sampler2D uSky; uniform vec3 uMoon; uniform float uTurn;
+      varying vec3 vDir; uniform sampler2D uSky; uniform vec4 uMist; uniform vec3 uMoon; uniform float uTurn;
       void main(){
         vec3 d = normalize(vDir);
         float el = asin(clamp(d.y, -1.0, 1.0)) / 3.14159265;       // 0 = horizon, 0.5 = recht omhoog
@@ -45,6 +45,7 @@ function skyMaterial() {
         // stadsgloed boven de daken
         c += vec3(0.030, 0.019, 0.011) * exp(-max(d.y, 0.0) * 7.0);
         c = mix(vec3(0.030, 0.027, 0.028), c, smoothstep(-0.03, 0.06, d.y));
+        c = mix(c, uMist.rgb, uMist.a * exp(-max(d.y, 0.0) * 1.4)); // mist boven de horizon (startmenu)
         gl_FragColor = vec4(c, 1.0);
       }`,
   });
@@ -337,6 +338,7 @@ export class Level1 {
     cone.position.set(LX, 6.0, LZ + 0.2);
     cone.renderOrder = 2;
     scene.add(cone);
+    this.lanternGlow = { lamp: lampMat, halo, cone };
 
     // Verkeersbord
     const sg = new THREE.Group();
@@ -760,7 +762,7 @@ export class Level1 {
   _battery(dt) {
     const { player } = this.engine;
     if (this.batt === undefined) { this.batt = 1; this._battEl = document.getElementById('battery-level'); this._flickT = 0; }
-    if (this.state !== 'street' || this.engine.audio) this.batt = Math.max(0, this.batt - dt / 720);
+    if (this.engine.playing) this.batt = Math.max(0, this.batt - dt / 720);
     let k = 0.3 + 0.7 * Math.min(1, this.batt / 0.4);
     if (this.batt < 0.15) {
       this._flickT -= dt;
