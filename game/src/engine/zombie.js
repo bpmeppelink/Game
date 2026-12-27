@@ -375,7 +375,8 @@ export class Zombie {
       const g = this._goal(p) || this, [gx, gz] = g === this ? [Math.sin(this.yaw), Math.cos(this.yaw)] : g === p && dist < 1.2 ? [dx, dz] : this._avoid(g.x - this.x, g.z - this.z), turn = wrapA(Math.atan2(gx, gz) - this.yaw);
       this.yaw += clamp(turn, -1, 1) * Math.min(1, dt * 2.6);
       const lunge = g === p && near && dist < 1.7 ? 1.75 : 1;
-      want = this.speed * lunge * clamp(1.25 - Math.abs(turn), 0.12, 1) * (0.72 + 0.28 * Math.sin(this.phase * Math.PI * 4 + 0.6));
+      want = this.speed * lunge * (1 + 0.65 * clamp((dist - 3.5) / 4, 0, 1)) * // ver weg haast hij zich, dichtbij schuifelt hij
+        clamp(1.25 - Math.abs(turn), 0.12, 1) * (0.72 + 0.28 * Math.sin(this.phase * Math.PI * 4 + 0.6));
       if (g.push && this.onBlocked && Math.hypot(g.x - this.x, g.z - this.z) < 0.45) { this.pushT = (this.pushT || 0) + dt; if (this.pushT > 0.7) { this.pushT = 0; this.onBlocked(this); } }
       if (dist < 0.62 && g === p || g === this) want = 0; // geen weg naar de speler: hij blijft staan
       if (dist < 0.85 && near && this._clear(p.x, p.z, 0.08) && Math.abs(turn) < 0.7) this._grab();
