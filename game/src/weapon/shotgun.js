@@ -7,6 +7,7 @@ import { gripHand, foreHand, shellHand } from './poses.js';
 import { Impacts } from './impacts.js';
 import { GunHud } from './hud.js';
 import { shotgunSounds } from './sounds.js';
+import { Heft } from './heft.js';
 
 // Het hagelgeweer in de handen van de speler: vasthouden, schieten, herladen.
 //
@@ -17,13 +18,15 @@ import { shotgunSounds } from './sounds.js';
 
 const MAX = 6, PELLETS = 9, SPREAD = 0.055, PAUSE = 0.42, INSERT = 0.62;
 const { smoothstep, clamp, lerp } = THREE.MathUtils;
-const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
+const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt)), rnd = (a) => (Math.random() * 2 - 1) * a;
 
 // standen in cameraruimte: plaats van de kast, daarna kantelen (op/neer, opzij draaien, rollen)
-const HIP = [0.135, -0.15, -0.5, 0.03, 0.075, 0.02];
-const LOAD = [0.075, -0.115, -0.47, 0.42, 0.3, -0.62];
-const SHOW = [0.05, -0.09, -0.46, 0.22, 0.3, 1.25]; // rechterkant even laten zien, grendel naar achteren
-const DOWN = [0.16, -0.55, -0.42, -0.6, 0.2, 0];
+const HIP = [0.165, -0.125, -0.66, 0.12, 0.17, 0];
+const LOAD = [0.1, -0.1, -0.56, 0.46, 0.34, -0.55];
+const SHOW = [0.07, -0.1, -0.56, 0.24, 0.32, 1.1]; // rechterkant even laten zien, grendel naar achteren
+const DOWN = [0.18, -0.7, -0.5, -0.6, 0.2, 0];
+// waar de ellebogen hangen (cameraruimte); de onderarmen wijzen daar steeds naartoe
+const ELBOW_L = [-0.085, -0.37, -0.45], ELBOW_R = [0.4, -0.38, -0.2];
 
 function flashTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.translate(64, 64); g.globalCompositeOperation = 'lighter';
@@ -52,9 +55,9 @@ export class Shotgun {
     this.impacts = new Impacts(scene, level.env);
     this.hud = new GunHud(input, MAX, () => this.fire(), () => this.reload());
     this.ammo = MAX; this.hud.ammo(MAX);
-    this.pose = [...DOWN]; this.active = false; this.t = 0;
-    this.cool = 0; this.kick = 0; this.kickV = 0; this.lit = 0; this.boltT = 1; this.near = 0;
-    this.state = 'idle'; this.sT = 0; this.sway = new THREE.Vector2(); this._yaw = 0; this._pitch = 0;
+    this.heft = new Heft(DOWN); this.active = false; this.t = 0;
+    this.cool = 0; this.kick = 0; this.kickV = 0; this._v = new THREE.Vector3(); this._e = new THREE.Vector3(); this._sd = 0; this._last = null; this.lit = 0; this.boltT = 1; this.near = 0;
+    this.state = 'idle'; this.sT = 0; this._yaw = 0; this._pitch = 0;
   }
 
   // na het bouwen van het level
@@ -95,7 +98,8 @@ export class Shotgun {
     if (this.state !== 'idle') return;
     if (this.ammo <= 0) { this._play('dry', 0.5); this.cool = 0.25; this.reload(); return; }
     this.ammo--; this.hud.ammo(this.ammo);
-    this.cool = PAUSE; this.lit = 1; this.boltT = 0; this.kickV += 9;
+    this.cool = PAUSE; this.lit = 1; this.boltT = 0; this.kickV += 2.1;
+    this.heft.push(rnd(0.15), 0.55, 2.6, 5.2, rnd(0.9) - 0.4, rnd(1.6)); // de kolf stoot terug, de loop slaat omhoog
     const { camera, renderer, player } = this.level.engine, inside = this._inside();
     this._play(inside ? 'inside' : 'outside', 1.15);
     vibrate([70, 20, 40]);
@@ -173,13 +177,13 @@ export class Shotgun {
   }
 
   _reloading(dt) {
-    this.sT += dt; const t = this.sT; let to = HIP, rate = 9;
+    this.sT += dt; const t = this.sT; let to = HIP, stiff = 1;
     this.left.visible = false; this.fore.visible = true; this.fore.position.copy(this._f0 ||= this.fore.position.clone());
     const off = (k) => { this.fore.position.x = this._f0.x - k * 0.25; this.fore.position.y = this._f0.y - k * 0.3; this.fore.position.z = this._f0.z - k * 0.14; this.fore.visible = k < 0.98; };
     switch (this.state) {
       case 'show': // aan het begin: wapen omhoog, doorladen, in de aanslag
-        to = t < 1.5 ? SHOW : HIP; rate = t < 1.5 ? 4.5 : 7;
-        if (t > 0.95 && !this._cue) { this._cue = 1; this._play('rack', 0.6); this.rack = 0; }
+        to = t < 1.5 ? SHOW : HIP; stiff = 0.62;
+        if (t > 0.95 && !this._cue) { this._cue = 1; this._play('rack', 0.6); this.rack = 0; this.heft.push(0.1, 0, 0.75, -0.5, 0.3, 0.8); }
         if (t > 1.9) this._set('idle'); break;
       case 'lift':
         to = LOAD; off(smoothstep(t, 0.05, 0.4));
@@ -187,16 +191,57 @@ export class Shotgun {
       case 'insert': {
         to = LOAD; off(1); this.left.visible = true;
         const k = t / INSERT; this._feed(Math.min(1, k));
-        if (k > 0.5 && !this._cue) { this._cue = 1; this._play('insert', 0.65); this.ammo++; this.hud.ammo(this.ammo); this.kickV += 0.6; vibrate(12); }
+        if (k > 0.5 && !this._cue) { this._cue = 1; this._play('insert', 0.65); this.ammo++; this.hud.ammo(this.ammo); this.heft.push(0, 0.3, -0.16, 0.7, 0, -0.5); vibrate(12); }
         if (k >= 1) this._set(this.ammo < MAX ? 'insert' : 'lower'); break;
       }
       case 'lower':
-        off(1 - smoothstep(t, 0, 0.35)); to = this.empty ? SHOW : HIP; rate = 7;
-        if (this.empty && t > 0.42 && !this._cue) { this._cue = 1; this._play('rack', 0.6); this.rack = 0; }
+        off(1 - smoothstep(t, 0, 0.35)); to = this.empty ? SHOW : HIP; stiff = 0.8;
+        if (this.empty && t > 0.42 && !this._cue) { this._cue = 1; this._play('rack', 0.6); this.rack = 0; this.heft.push(0.1, 0, 0.75, -0.5, 0.3, 0.8); }
         if (t > (this.empty ? 0.85 : 0.35)) { this.empty = false; this._set('idle'); } break;
       default: break;
     }
-    return [to, rate];
+    return [to, stiff];
+  }
+
+  // Het gewicht: het wapen hangt met veren aan de handen en krijgt duwtjes van lopen, draaien en stoppen
+  _carry(dt, to, stiff) {
+    const l = this.level, { player, camera } = l.engine, h = this.heft, one = this.fore.visible && this.fore.position.equals(this._f0) ? 0 : 1;
+    const step = Math.max(dt, 1e-3);
+    // versnelling van de speler, omgerekend naar kijkrichting: optrekken drukt het wapen naar je toe, stoppen naar voren
+    const p = this._last ||= player.pos.clone(), vx = (player.pos.x - p.x) / step, vz = (player.pos.z - p.z) / step, jump = Math.hypot(vx, vz) > 6; p.copy(player.pos);
+    const c = Math.cos(player.yaw), s = Math.sin(player.yaw), side = jump ? 0 : vx * c - vz * s, back = jump ? 0 : vx * s + vz * c;
+    const ax = side - this._v.x, az = back - this._v.z; this._v.set(damp(this._v.x, side, 12, dt), 0, damp(this._v.z, back, 12, dt));
+    const speed = Math.hypot(side, back);
+    h.push(-ax * 1.1 * dt * 5, 0, -az * 0.9 * dt * 5, az * 1.6 * dt * 5, 0, ax * 2.4 * dt * 5);
+    // elke voetstap: een dreun omlaag en een beetje rollen, om en om links en rechts
+    if (player._stepDist < this._sd - 0.3) { this._foot = -(this._foot || 1); h.push(this._foot * 0.08, -0.27, 0, -0.65, this._foot * 0.24, this._foot * 0.5); }
+    this._sd = player._stepDist;
+    // draaien: het zware voorstuk blijft achter en zwaait na
+    const dy = Math.atan2(Math.sin(player.yaw - this._yaw), Math.cos(player.yaw - this._yaw)), dp = player.pitch - this._pitch; this._yaw = player.yaw; this._pitch = player.pitch;
+    if (!jump) h.shift(clamp(dy, -0.12, 0.12) * -0.09, clamp(dp, -0.1, 0.1) * -0.07, 0, clamp(dp, -0.1, 0.1) * -0.42, clamp(dy, -0.12, 0.12) * -0.5, clamp(dy, -0.12, 0.12) * 0.42);
+    // ademen, trage onrust in de handen, met één hand zakt de loop, vlak voor een muur trek je hem in
+    this.near = damp(this.near, clamp((0.95 - (l._hit ?? 9)) / 0.6, 0, 1), 7, dt);
+    const t = this.t, n = this.near * (this.state === 'idle' ? 1 : 0.3), w = Math.min(1, speed / 1.4), b = player._bob;
+    const goal = this._goal ||= new Array(6);
+    goal[0] = to[0] + Math.cos(b * 0.5) * 0.006 * w + Math.sin(t * 0.7) * 0.0016;
+    goal[1] = to[1] + Math.sin(t * 1.5) * 0.0028 - n * 0.02 - 0.008 * w;
+    goal[2] = to[2] + n * 0.1;
+    goal[3] = to[3] + Math.sin(t * 1.5 - 0.5) * 0.006 + Math.sin(t * 0.53) * 0.005 + n * 0.3 - one * 0.09 - 0.02 * w;
+    goal[4] = to[4] + Math.sin(t * 0.41 + 1) * 0.007;
+    goal[5] = to[5] + Math.sin(t * 0.6) * 0.008;
+    h.step(dt, goal, stiff * (one ? 0.85 : 1));
+    const x = h.x, r = this.rig; r.position.set(x[0], x[1], x[2]); r.rotation.set(x[3], x[4], x[5]);
+    // de blik schrikt mee met het schot, met een eigen, snellere veer
+    for (let i = 0, k = Math.ceil(dt * 120), q = dt / k; i < k; i++) { this.kickV += (-this.kick * 260 - this.kickV * 20) * q; this.kick += this.kickV * q; }
+    player.kick = this.kick;
+
+    // onderarmen: handen zitten vast aan het wapen, ellebogen hangen aan het lichaam en komen iets later mee
+    camera.updateMatrixWorld();
+    for (const [e, base, k, hs] of [[this.elbowL ||= new THREE.Vector3(...ELBOW_L), ELBOW_L, 0.45, [this.fore, this.left.children[0]]], [this.elbowR ||= new THREE.Vector3(...ELBOW_R), ELBOW_R, 0.35, [this.right]]]) {
+      for (let i = 0; i < 3; i++) e.setComponent(i, damp(e.getComponent(i), base[i] + (x[i] - HIP[i]) * k, 9, dt));
+      const at = camera.localToWorld(this._e.copy(e));
+      for (const o of hs) if (o.visible && o.parent.visible) o.aim(at);
+    }
   }
 
   update(dt) {
@@ -206,21 +251,10 @@ export class Shotgun {
     if (!this.active) return;
     this.t += dt; this.cool = Math.max(0, this.cool - dt);
     if (!ok && this.state !== 'idle') this._set('idle');
-    let [to, rate] = this._reloading(dt);
-    if (!ok) { to = DOWN; rate = 5; }
-    for (let i = 0; i < 6; i++) this.pose[i] = damp(this.pose[i], to[i], rate, dt);
-    this.rig.visible = ok || this.pose[1] > -0.5;
-
-    // terugslag als een veer: wapen en blik omhoog, dan terug
-    this.kickV += (-this.kick * 190 - this.kickV * 17) * dt; this.kick = Math.max(-0.05, this.kick + this.kickV * dt);
-    player.kick = this.kick * 0.16;
-    // achterlopen bij draaien, deinen bij lopen, ademen, en intrekken vlak voor een muur
-    const dy = Math.atan2(Math.sin(player.yaw - this._yaw), Math.cos(player.yaw - this._yaw)), dp = player.pitch - this._pitch; this._yaw = player.yaw; this._pitch = player.pitch;
-    this.sway.x = damp(this.sway.x, clamp(dy / Math.max(dt, 1e-3) * 0.035, -0.09, 0.09), 8, dt); this.sway.y = damp(this.sway.y, clamp(dp / Math.max(dt, 1e-3) * 0.03, -0.07, 0.07), 8, dt);
-    this.near = damp(this.near, clamp((0.95 - (l._hit ?? 9)) / 0.6, 0, 1), 7, dt);
-    const b = player._bob, br = Math.sin(this.t * 1.5), P = this.pose, n = this.near * (this.state === 'idle' ? 1 : 0.3), r = this.rig;
-    r.position.set(P[0] + Math.cos(b * 0.5) * 0.007 + this.sway.x * 0.25, P[1] + Math.sin(b) * 0.007 + br * 0.0018 - n * 0.02, P[2] + this.kick * 0.32 + n * 0.09);
-    r.rotation.set(P[3] + this.kick * 0.55 + this.sway.y * -0.6 + n * 0.3 + br * 0.003, P[4] + this.sway.x * -1.1, P[5] + this.sway.x * 0.8 + Math.cos(b * 0.5) * 0.008);
+    let [to, stiff] = this._reloading(dt);
+    if (!ok) { to = DOWN; stiff = 0.6; }
+    this._carry(dt, to, stiff);
+    this.rig.visible = ok || this.heft.x[1] > -0.62;
 
     // grendel: schuift bij elk schot en bij het doorladen naar achteren
     this.boltT += dt / 0.13; if (this.rack !== undefined && (this.rack += dt / 0.34) >= 1) this.rack = undefined;
@@ -239,7 +273,7 @@ export class Shotgun {
     const inside = l._zone === 'in', pr = inside ? l._probeNow : l.streetProbe;
     if (pr && pr !== this._probe) {
       this._probe = pr;
-      for (const m of Object.values(this.M)) { m.envMap = pr.t; m.userData.envLum.value = pr.l; }
+      for (const m of [...Object.values(this.M), ...Object.values(this.M.world || {})]) { m.envMap = pr.t; (m.userData.envLum ||= { value: 0 }).value = pr.l; }
       gunBox.pos.value.copy(inside ? pr.pos : new THREE.Vector4(0, 0, 0, 0)); if (inside) { gunBox.min.value.copy(pr.min); gunBox.max.value.copy(pr.max); }
     }
   }
