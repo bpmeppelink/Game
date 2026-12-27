@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { hold } from './model.js';
 
 // Handen en onderarmen. Het handmodel (generic-hand uit WebXR Input Profiles, MIT) heeft losse botjes; de vingers
@@ -109,8 +109,9 @@ function tint(r, nx, bones, c) {
   c.push((1 + palm - vein) * g * (1 - dark * 0.45), (1 - red * 0.2 + palm - vein * 0.7) * g * (1 - dark * 0.55), (1 - red * 0.24 + palm - vein * 0.35) * g * (1 - dark * 0.6));
 }
 
-function skinned(M, side, p) {
-  const { pos, skin, faces, loop, bones, order } = prepare(), D = close(p), I = new THREE.Matrix4(), v = V();
+// Huid van hand en onderarm in één vingerstand. De punten en vlakken zijn bij elke stand dezelfde.
+function flesh(p) {
+  const { pos, skin, faces, loop, order } = prepare(), D = close(p), I = new THREE.Matrix4(), v = V();
   const C = loop.reduce((a, i) => a.add(pos[i]), V()).divideScalar(loop.length);
   let pts = pos.map((q, i) => {
     const a = V(); let s = 0; for (const [j, w] of skin[i]) { a.addScaledVector(v.copy(q).applyMatrix4(D.get(order[j]) || I), w); s += w; } a.divideScalar(s || 1);
@@ -128,23 +129,39 @@ function skinned(M, side, p) {
     prev = ring;
   }
   [pts, F] = refine(pts, F);
-  const g = new THREE.BufferGeometry(), pick = (a, b) => new THREE.BufferAttribute(new Float32Array(pts.flatMap((q) => q.slice(a, b))), b - a);
-  g.setIndex(F.flat()); g.setAttribute('position', pick(3, 6)); g.computeVertexNormals(); const rn = g.attributes.normal;
-  g.setAttribute('position', pick(0, 3)); g.computeVertexNormals();
-  const col = [], uv = [], r = V(); pts.forEach((q, i) => tint(r.set(q[3], q[4], q[5]), rn.getX(i), bones, col));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  const si = new Uint16Array(pts.length * 4), sw = new Float32Array(pts.length * 4); pts.forEach((q, i) => { si[i * 4 + 1] = 1; sw[i * 4] = 1 - q[6]; sw[i * 4 + 1] = q[6]; });
-  g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
-  // textuur volgt de huid in ruststand (rekt niet mee met gebogen vingers)
-  let h = g.toNonIndexed(); const T = F.flat();
-  for (let i = 0; i < T.length; i += 3) {
-    const nn = [0, 0, 0]; for (let c = 0; c < 3; c++) { nn[0] += rn.getX(T[i + c]); nn[1] += rn.getY(T[i + c]); nn[2] += rn.getZ(T[i + c]); }
-    const ax = Math.abs(nn[0]) >= Math.abs(nn[2]) ? 5 : 3; for (let c = 0; c < 3; c++) { const q = pts[T[i + c]]; uv.push(q[ax] / 0.07 + (ax === 3 ? 0.37 : 0), q[4] / 0.07); }
+  return { pts, F, C, D };
+}
+const normals = (pts, F, from) => { const g = new THREE.BufferGeometry(); g.setIndex(F.flat()); g.setAttribute('position', new THREE.Float32BufferAttribute(pts.flatMap((q) => q.slice(from, from + 3)), 3)); g.computeVertexNormals(); return g.attributes.normal; };
+
+// list: vingerstanden. De eerste is de vorm zelf, de andere zijn vormen om vloeiend naartoe te gaan
+function skinned(side, list) {
+  const { bones } = prepare(), made = list.map(flesh), { pts, F, C } = made[0], rn = normals(pts, F, 3);
+  // textuur volgt de huid in ruststand (rekt niet mee met gebogen vingers); een punt op een naad komt er twee keer in
+  const seen = new Map(), use = [], idx = [], uv = [], skinTint = [], col = [], r = V();
+  for (const f of F) {
+    const nx = Math.abs(rn.getX(f[0]) + rn.getX(f[1]) + rn.getX(f[2])), nz = Math.abs(rn.getZ(f[0]) + rn.getZ(f[1]) + rn.getZ(f[2])), ax = nx >= nz ? 5 : 3;
+    for (const v of f) {
+      const k = v * 2 + (ax === 3 ? 1 : 0);
+      if (!seen.has(k)) { seen.set(k, use.length); use.push(v); const q = pts[v]; uv.push(q[ax] / 0.07 + (ax === 3 ? 0.37 : 0), q[4] / 0.07); }
+      idx.push(seen.get(k));
+    }
   }
-  h.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  h = mergeVertices(h, 1e-6);
-  if (side < 0) mirror(h);
-  return { g: h, C, D, bones };
+  pts.forEach((q, i) => tint(r.set(q[3], q[4], q[5]), rn.getX(i), bones, skinTint));
+  const g = new THREE.BufferGeometry(), si = new Uint16Array(use.length * 4), sw = new Float32Array(use.length * 4);
+  use.forEach((v, i) => { col.push(skinTint[v * 3], skinTint[v * 3 + 1], skinTint[v * 3 + 2]); si[i * 4 + 1] = 1; sw[i * 4] = 1 - pts[v][6]; sw[i * 4 + 1] = pts[v][6]; });
+  g.setIndex(idx); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
+  const shapes = made.map((m) => {
+    const n = normals(m.pts, F, 0);
+    return [new THREE.Float32BufferAttribute(use.flatMap((v) => [m.pts[v][0] * side, m.pts[v][1], m.pts[v][2]]), 3), new THREE.Float32BufferAttribute(use.flatMap((v) => [n.getX(v) * side, n.getY(v), n.getZ(v)]), 3)];
+  });
+  morph(g, shapes);
+  if (side < 0) for (let k = 0; k < idx.length; k += 3) { const b = idx[k + 1]; g.index.setX(k + 1, idx[k + 2]); g.index.setX(k + 2, b); }
+  return { g, C, bones, Ds: made.map((m) => m.D) };
+}
+function morph(g, shapes) {
+  g.setAttribute('position', shapes[0][0]); g.setAttribute('normal', shapes[0][1]);
+  if (shapes.length > 1) { g.morphAttributes.position = shapes.slice(1).map((q) => q[0]); g.morphAttributes.normal = shapes.slice(1).map((q) => q[1]); }
 }
 
 function mirror(g) {
@@ -184,20 +201,22 @@ function sleeve() {
   return g;
 }
 
-// side: 1 rechts, -1 links. Geeft een groep met .aim(plek van de elleboog in de wereld)
+// side: 1 rechts, -1 links; p: één vingerstand of een lijst. Geeft een groep met .aim(plek van de elleboog in de wereld)
+// en .shape(gewichten): hoeveel van elke stand (samen 1)
 export function hand(M, side, p, extra) {
-  const { g, C, D, bones } = skinned(M, side, p), group = new THREE.Group();
+  const list = Array.isArray(p) ? p : [p], { g, C, Ds, bones } = skinned(side, list), D = Ds[0], group = new THREE.Group();
   const root = new THREE.Bone(), wrist = new THREE.Bone(); wrist.position.set(C.x * side, C.y, C.z); root.add(wrist); root.updateMatrixWorld(true);
   const mesh = hold(new THREE.SkinnedMesh(g, M.skin)); mesh.add(root); mesh.bind(new THREE.Skeleton([root, wrist]), new THREE.Matrix4());
-  group.add(mesh);
-  group.add(hold(new THREE.Mesh(mergeGeometries(nails(D, bones, side)), M.nail)));
+  const ng = Ds.map((d) => mergeGeometries(nails(d, bones, side))); morph(ng[0], ng.map((q) => [q.attributes.position, q.attributes.normal]));
+  const nail = hold(new THREE.Mesh(ng[0], M.nail));
+  group.add(mesh, nail);
   const sl = sleeve(); if (side < 0) mirror(sl); wrist.add(hold(new THREE.Mesh(sl, M.plaid)));
   if (extra) wrist.add(extra);
   const up = V(0, 1, 0), d = V();
   group.aim = (elbow) => wrist.quaternion.setFromUnitVectors(up, group.worldToLocal(d.copy(elbow)).sub(wrist.position).normalize());
+  group.shape = (w) => { for (const m of [mesh, nail]) for (let i = 1; i < list.length; i++) m.morphTargetInfluences[i - 1] = w[i]; };
   // punt tussen duim en wijsvinger, om iets vast te pakken
-  const it = bones.get('indexfingertip').clone().applyMatrix4(D.get('indexfingertip')), tt = bones.get('thumbtip').clone().applyMatrix4(D.get('thumbtip'));
-  group.pinch = it.clone().add(tt).multiplyScalar(0.5); group.pinch.x *= side; group.pinchGap = it.distanceTo(tt);
+  group.pinches = Ds.map((q) => { const it = bones.get('indexfingertip').clone().applyMatrix4(q.get('indexfingertip')), tt = bones.get('thumbtip').clone().applyMatrix4(q.get('thumbtip')); it.add(tt).multiplyScalar(0.5); it.x *= side; return it; });
   return group;
 }
 export { section };
