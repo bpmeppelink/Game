@@ -16,6 +16,7 @@ import { Shotgun } from '../../weapon/shotgun.js';
 import { loadHand } from '../../weapon/hands.js';
 import { Zombie, loadZombie, loadVoices } from '../../engine/zombie.js';
 import { Outside, OUTSIDE_LOOKS } from './outside.js';
+import { tidy, shadowShapes } from '../../engine/lean.js';
 
 // Level 1 — de flat. Fase 1: de straat bij nacht.
 
@@ -227,6 +228,7 @@ export class Level1 {
   build() {
     const { scene, renderer } = this.engine;
     const r = renderer.renderer;
+    shadowShapes(r);
     scene.fog = new THREE.FogExp2(0x15161b, 0.011);
     scene.background = new THREE.Color(0x0b0c10);
     giUniforms.uNoise.value = tex('noise_x');
@@ -423,10 +425,10 @@ export class Level1 {
       if (d.angle > 0.08 && Math.abs(d.target - d.angle) < 0.01 && Math.abs(to - d.angle) > 0.01) { d.target = to; this._doorSound(d); }
     };
     this.colliderSets.inside.push(...this.apt.colliders);
-    this.outdoorCasters = [];
-    for (const m of [...Object.values(this.meshes), ...Object.values(this.route)]) if (m.castShadow) this.outdoorCasters.push(m);
+    this._tidy(scene);
     this.ending = new Ending(this, scene);
     this.colliderSets.inside.push(this.ending.collider);
+    this.homeOnly.push(this.ending.crib);
 
     const player = this.engine.player;
     player.groundAt = (x, z) => {
@@ -446,8 +448,30 @@ export class Level1 {
     this.ending.addArm(this.weapon.M);
     this.finish();
     this.weapon.ready();
-    this._warmZombies();
     this.outside.ready();
+  }
+
+  // Alles wat stilstaat samenvoegen en in vakken knippen, zodat wat buiten beeld is niets kost (zie engine/lean.js)
+  _tidy(scene) {
+    this.outdoorCasters = []; this.far = []; this.homeOnly = this.apt.doors.map((d) => d.pivot);
+    const shell = this.shell = new THREE.Group(); // muren, vloeren en plafonds van de woning
+    scene.add(shell); shell.add(...Object.values(this.apt.meshes));
+    if (window.__noEnv) { // tools/bake.mjs wil elk voorwerp apart, op volle sterkte
+      for (const m of [...Object.values(this.meshes), ...Object.values(this.route)]) if (m.castShadow) this.outdoorCasters.push(m);
+      return;
+    }
+    const inner = this.apt.materials;
+    for (const m of [this.shadeMat, this.hazard, this.meshes.facNew.material, this.apt.M.mirror, this.M.water]) if (m) m.userData.live = true;
+    this.doorMeshes = tidy(this.door.children[0], { inner }).meshes;
+    for (const d of this.apt.doors) for (const m of d.meshes) if (m.name === 'knob') m.castShadow = false;
+    tidy(shell, { inner, shadeCell: 3 });
+    for (const g of this.apt.rooms) tidy(g, { inner, shadeCell: 3 });
+    for (const g of [this.streetProps, this.routeProps]) for (const m of tidy(g, { inner, cell: 14 }).meshes) { this.far.push([m, 42]); m.userData.noMirror = true; }
+    const skip = new Set([this.door, shell, this.streetProps, this.routeProps, ...this.apt.rooms, ...this.apt.doors.map((d) => d.pivot), this.engine.camera]);
+    const { meshes, shades } = tidy(scene, { skip, inner });
+    this.outdoorCasters.push(...shades, ...meshes.filter((m) => m.castShadow));
+    // stukken straat met veel fijne details (hekken, leuningen) zie je van ver niet; gevels blijven altijd staan
+    for (const m of meshes) if (m.geometry.boundingSphere.radius < 40) this.far.push([m, m.userData.tris > 1200 ? 50 : 200]);
   }
 
   // De zombie in de gang: staat om de hoek en komt tevoorschijn zodra de voordeur opengaat
@@ -483,13 +507,16 @@ export class Level1 {
     this.hallZombie = z;
   }
 
-  // Eén keer onzichtbaar tekenen, zodat het spel niet hapert op het moment dat hij verschijnt
-  _warmZombies() {
-    const { scene, camera, renderer } = this.engine, r = renderer.renderer, rt = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType });
-    const was = this.zombies.map((z) => [z, z.root.visible, z.bloodMesh.visible, z.pool.visible]);
-    for (const z of this.zombies) z.root.visible = z.bloodMesh.visible = z.pool.visible = true;
-    r.setRenderTarget(rt); r.render(scene, camera); r.setRenderTarget(null); rt.dispose();
-    for (const [z, a, b, c] of was) { z.root.visible = a; z.bloodMesh.visible = b; z.pool.visible = c; }
+  // Eén keer alles tekenen, ook wat nu verborgen is (zombies, baby, kruitdamp, elke kamer). Alles wat de telefoon
+  // daarvoor moet klaarzetten, gebeurt dan tijdens het laden en niet als hapering midden in het spel.
+  async warm() {
+    const { scene, camera, renderer } = this.engine, r = renderer.renderer, was = [], rt = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType });
+    scene.traverse((o) => { if (o === scene || o.isLight) return; was.push([o, o.visible, o.frustumCulled, o.castShadow]); if (o.material?.visible !== false) o.visible = true; o.frustumCulled = false; if (o.isSkinnedMesh) o.castShadow = true; });
+    const back = () => { for (const [o, v, f, c] of was) { o.visible = v; o.frustumCulled = f; o.castShadow = c; } };
+    const draw = () => { this.engine.player.flashlight.shadow.needsUpdate = true; r.setRenderTarget(rt); r.render(scene, camera); r.setRenderTarget(null); };
+    try { await r.compileAsync(scene, camera); draw(); } finally { back(); rt.dispose(); }
+    for (const l of this.stillLights) l.shadow.needsUpdate = true; // schaduwen van stilstaande lampen zonder de verborgen spullen
+    this._moonNew = true;
   }
 
   // De zombie heeft je: het wordt zwart en je staat weer voor de deur
@@ -587,6 +614,7 @@ export class Level1 {
     const mir = this.engine.renderer.mirror;
     if (all) mir.set(false); else if (inside || hall) mir.set(true, H.F1, 2, 2.6); else mir.set(true, 0, 1, 14);
     for (const m of this.outdoorCasters) m.castShadow = all || !inside;
+    this.trees.cast(all || !inside); this.trees.far(inside ? 26 : 95);
   }
 
   // Kleine spullen alleen tekenen in het stuk straat waar je bent; verder weg zijn ze toch onzichtbaar.
@@ -596,11 +624,17 @@ export class Level1 {
     this.streetProps.visible = all || (!inside && x > -78);
     this.routeProps.visible = all || (!inside && x < -14);
     if (this._zone === 'out') for (const g of this.apt.rooms) g.visible = !!g.userData.street && x > -45; // van ver zie je niet wat er achter de ramen staat
+    this.shell.visible = this._zone !== 'out' || x > -45;
+    this.grassStreet.on = this.streetProps.visible; this.grassRoute.on = this.routeProps.visible;
+    // kleine spullen in vakken van 14 m: alleen die in de buurt
+    for (const [m, reach] of this.far) { const s = m.geometry.boundingSphere; m.visible = all || Math.abs(s.center.x - x) < Math.min(s.radius, inside ? 12 : 99) + (inside ? (reach > 50 ? 60 : 22) : reach); }
+    // deuren en ledikant zie je pas vanaf de overloop
+    for (const o of this.homeOnly) o.visible = all || this._zone !== 'out';
     if (all || inside) return;
     const cx = x > -14 ? -2 : -2 + Math.round((x + 2) / 18) * 18, m = this.moon;
     if (m.target.position.x === cx) return;
     m.target.position.x = cx; m.position.copy(MOON_DIR).multiplyScalar(60).add(m.target.position);
-    m.target.updateMatrixWorld(); m.shadow.needsUpdate = true;
+    m.target.updateMatrixWorld(); m.shadow.needsUpdate = this._moonNew = true;
   }
 
   setColliders(name) {
@@ -923,6 +957,10 @@ export class Level1 {
     const expo = Math.min(this._cap, Math.max(0.08, (this._hit / 3.4) ** 1.5));
     this.setZone(player.pos.x < -0.75 && player.pos.z < 0.6 && flat, false, home);
     if (this._zone === 'out') this._outdoor();
+    if (!window.__noEnv) for (const f of [this.trees, this.grassStreet, this.grassRoute]) f.update(cam, this._moonNew !== false);
+    this._moonNew = false;
+    // klinken en scharnieren zijn klein maar rijk aan details: alleen van dichtbij
+    for (const d of this.apt.doors) for (const m of d.meshes) if (m.name === 'knob') m.visible = Math.hypot(d.pivot.position.x - player.pos.x, d.pivot.position.z - player.pos.z) < 5;
     this.sky.position.copy(cam.position); // de lucht reist mee, anders loop je hem uit
     this._probe(player.pos);
     player.flashlight.intensity = player.flashBase * k * expo * (this.ending && ['reveal', 'laugh', 'blink'].includes(this.ending.phase) ? 0.42 : 1);

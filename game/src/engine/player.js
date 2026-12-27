@@ -47,7 +47,7 @@ export class Player {
     fl.castShadow = true;
     fl.shadow.mapSize.set(1024, 1024);
     fl.shadow.camera.near = 0.2;
-    fl.shadow.camera.far = 22;
+    fl.shadow.camera.far = 18;
     fl.shadow.bias = -0.0008;
     fl.shadow.normalBias = 0.03;
     fl.position.set(0.18, -0.22, 0.05);

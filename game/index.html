@@ -60,7 +60,8 @@
     #options { position: absolute; left: 50%; top: 50%; width: min(76vw, 600px); transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: stretch; font-size: clamp(17px, 5.4vh, 30px); text-shadow: 0 1px 6px #000; }
     #options h2 { margin: 0 0 1.5vh; font: 600 clamp(22px, 7.5vh, 44px)/1.2 'Barlow Condensed', 'Arial Narrow', sans-serif; text-transform: uppercase; letter-spacing: 0.08em; text-align: center; color: #d5d2c6; }
     #options label, #options .row { display: flex; align-items: center; justify-content: space-between; height: clamp(40px, 11.8vh, 66px); border-bottom: 1px solid rgba(200,214,230,0.16); cursor: default; }
-    #options .row button { min-width: 90px; height: 100%; font-size: inherit; text-align: right; }
+    #options .pair { display: grid; grid-template-columns: 1fr 1fr; column-gap: 36px; }
+    #options .row button { min-width: 60px; height: 100%; font-size: inherit; text-align: right; }
     #options .row button[aria-pressed=false] { color: rgba(205,216,228,0.5); }
     #options input { -webkit-appearance: none; appearance: none; width: 52%; height: 100%; margin: 0; background: none; touch-action: none; cursor: pointer; outline: none; }
     #options input::-webkit-slider-runnable-track { height: 3px; background: linear-gradient(90deg, #dfe6ee var(--v), rgba(200,214,230,0.25) var(--v)); }
@@ -132,8 +133,10 @@
       <label>Geluid <input type="range" min="0" max="100" data-set="volume" /></label>
       <label>Kijksnelheid <input type="range" min="0" max="100" data-set="look" /></label>
       <label>Helderheid <input type="range" min="0" max="100" data-set="bright" /></label>
-      <div class="row">Trillen <button data-set="vibrate"></button></div>
+      <div class="pair"><div class="row">Trillen <button data-set="vibrate"></button></div>
       <div class="row">Camerabeeld (REC) <button data-set="camcorder"></button></div>
+      <div class="row">Videoband <button data-set="tape"></button></div>
+      <div class="row">Snelheid tonen <button data-set="fps"></button></div></div>
       <button id="back">Terug</button>
     </div>
   </div>

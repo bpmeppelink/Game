@@ -262,6 +262,6 @@ export function growRoute(level, parent, colliders) {
 
   for (let i = 0; i < 620; i++) g.push([-149.4 + R() * 126, 0.09, 8.5 + R() * 1.8, 0.7 + R() * 1.1]);
   for (let i = 0; i < 170; i++) { const x = -149 + R() * 124, s = i % 3; g.push([x, s === 0 ? 0.115 : -0.004, s === 0 ? 2.57 + R() * 0.05 : s === 1 ? 2.79 + R() * 0.08 : 8.25 - R() * 0.1, 0.4 + R() * 0.6]); }
-  grass(parent, g.filter(([x, , z]) => Math.hypot(x + 48.5, (z - 9.45) * 1.6) > 1.9), 19);
+  level.grassRoute = grass(parent, g.filter(([x, , z]) => Math.hypot(x + 48.5, (z - 9.45) * 1.6) > 1.9), 19, true);
   return makeFire(parent, FIRE);
 }
