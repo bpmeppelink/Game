@@ -104,6 +104,7 @@ export class Shotgun {
   get allowed() { return this.active; }
 
   reload() {
+    if (this.allowed && this.state === 'idle' && !this.reserve && this.ammo < MAX) showMessage('Geen losse patronen meer\nZoek een pakketje', 2.5);
     if (!this.allowed || this.ammo >= MAX || !this.reserve || this.state !== 'idle') return;
     this.empty = this.ammo === 0; this._set('lift');
   }

@@ -9,11 +9,16 @@ const CSS = `
 #gun button.down { background: rgba(150,40,20,0.5); border-color: rgba(255,200,170,0.8); }
 #gun-fire { width: clamp(72px, 23vh, 104px); height: clamp(72px, 23vh, 104px); right: max(5vw, 34px); bottom: 17vh; }
 #gun-load { width: clamp(50px, 14.5vh, 66px); height: clamp(50px, 14.5vh, 66px); right: calc(max(5vw, 34px) + clamp(72px, 23vh, 104px) + 16px); bottom: 13vh; }
-#gun-ammo { position: absolute; right: max(5vw, 34px); bottom: calc(17vh + clamp(72px, 23vh, 104px) + 14px); display: flex; gap: 5px; width: clamp(72px, 23vh, 104px); justify-content: center; }
+#gun-ammo { position: absolute; right: max(5vw, 34px); bottom: calc(17vh + clamp(72px, 23vh, 104px) + 14px); display: flex; gap: 5px; align-items: center; justify-content: flex-end; }
 #gun-ammo i { width: 8px; height: 20px; border-radius: 2px 2px 1px 1px; background: linear-gradient(#6f8c50 0 68%, #1c1a16 68% 88%, #c49a4c 88%); transition: opacity 0.15s; box-shadow: 0 0 3px #000; }
 #gun-ammo i.out { opacity: 0.18; }
-#gun-rest { font: 600 17px/20px 'Barlow Condensed', sans-serif; color: #e8e0d4; margin-left: 5px; min-width: 20px; text-shadow: 0 0 4px #000; }
-#gun-rest.none { opacity: 0.4; }
+#gun-rest { font: 600 15px/20px 'Barlow Condensed', sans-serif; color: #e8e0d4; margin-left: 7px; white-space: nowrap; text-shadow: 0 0 4px #000; }
+#gun-rest b { display: inline-block; font-size: 23px; margin-right: 3px; }
+#gun-rest.none { color: #e0604a; }
+#gun-rest.less b { animation: gun-less 0.5s; }
+#gun-rest.more b { animation: gun-more 0.6s; }
+@keyframes gun-less { 0% { transform: scale(1.6); color: #ff8a5c; } }
+@keyframes gun-more { 0% { transform: scale(1.6); color: #b7e07a; } }
 #gun button.off { opacity: 0.35; }
 #gun-dot { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: rgba(240,235,225,0.55); box-shadow: 0 0 3px #000; }
 `;
@@ -42,7 +47,9 @@ export class GunHud {
   // n: in het wapen, rest: los bij je
   ammo(n, rest) {
     this.pips.forEach((p, i) => p.classList.toggle('out', i >= n));
-    const r = this.el.querySelector('#gun-rest'); r.textContent = `+${rest}`; r.classList.toggle('none', !rest);
+    const r = this.el.querySelector('#gun-rest'); r.innerHTML = `<b>${rest}</b>los`; r.classList.toggle('none', !rest);
+    // het getal springt even op, zodat je ziet dat herladen patronen kost
+    r.classList.remove('less', 'more'); if (this.rest !== undefined && rest !== this.rest) { void r.offsetWidth; r.classList.add(rest < this.rest ? 'less' : 'more'); } this.rest = rest;
     this.el.querySelector('#gun-load').classList.toggle('off', !rest || n >= this.pips.length);
   }
 }
