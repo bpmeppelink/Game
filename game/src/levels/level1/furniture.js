@@ -111,7 +111,7 @@ export function furnish({ level, batches, rooms, colliders, M }) {
     lbox('whitePlastic', m, -1.28, 1.05, 0, -1.2, 1.13, 0.012);
   }
   // draaifauteuils: cognac bij de deur, oker bij het raam
-  { const m = at(-5.75, -3.25, facing(-0.75, 0.65)); ps.add('mid_century_lounge_chair', m); lsolid(m, -0.24, -0.24, 0.24, 0.24); geo('pillowRust', mv(m, 0, 0.5, 0.02, 0, -1.25), cushion(0.42, 0.13, 0.42, { r: 0.05, puff: 0.05, seed: 4 })); }
+  { const m = at(-6.0, -3.0, facing(-0.75, 0.65)); ps.add('mid_century_lounge_chair', m); lsolid(m, -0.24, -0.24, 0.24, 0.24); geo('pillowRust', mv(m, 0, 0.5, 0.02, 0, -1.25), cushion(0.42, 0.13, 0.42, { r: 0.05, puff: 0.05, seed: 4 })); }
   { const m = at(-5.98, -0.78, facing(-0.7, -0.7)); ps.add('mid_century_lounge_chair', m, { tint: 0xffd080 }); lsolid(m, -0.24, -0.24, 0.24, 0.24); }
 
   // witte inbouwkast naast de suitewand, klimop erop, koffers en rode trommels bovenop
@@ -341,7 +341,7 @@ export function furnish({ level, batches, rooms, colliders, M }) {
     // rvs pedaalemmer, radiator en mat bij de achterdeur
     { const p = at(-5.06, -6.32); cyl('steel', p, 0.14, 0.14, 0.62, 0, 0.33, 0, 32); cyl('blackPlastic', p, 0.145, 0.145, 0.03, 0, 0.015, 0, 32); geo('blackPlastic', p, new THREE.SphereGeometry(0.143, 28, 8, 0, PI * 2, 0, PI / 2).scale(1, 0.25, 1).translate(0, 0.64, 0)); lsolid(p, -0.15, -0.15, 0.15, 0.15); }
     geo('coir', at(-4.46, -8.25), sheeted(0.62, 0.014, 0.4, 5, 10));
-    ps.add('plastic_broom', mv(at(-4.02, -8.47), 0, 0, 0, PI, 0.12)); ps.add('dustpan', at(-3.98, -8.2, 0.4, F + 0.0)); ps.add('trashbag', at(-4.98, -8.25, 1.2, F)); solid(-5.24, -8.02, -4.88, -8.5);
+    ps.add('plastic_broom', mv(at(-3.95, -8.47), 0, 0, 0, PI, 0.12)); ps.add('dustpan', at(-3.98, -8.2, 0.4, F + 0.0)); ps.add('trashbag', at(-4.98, -8.25, 1.2, F)); solid(-5.24, -8.02, -4.88, -8.5);
     const R = rng(3); for (let i = 0; i < 9; i++) { const g = new THREE.CircleGeometry(0.03 + R() * 0.045, 3 + (i % 2)); g.rotateX(-PI / 2 + (R() - 0.5) * 0.3); g.rotateY(R() * 6); g.translate(-4.5 + (R() - 0.5) * 0.5, F + 0.008, -7.2 + (R() - 0.5) * 0.4); geo('ceramic', W0, g); }
     ps.add('street_rat', mv(at(-4.72, -8.12, 2.2), 0, 0, 0, 0, 0, 0, 1.4));
   }
@@ -392,7 +392,7 @@ export function furnish({ level, batches, rooms, colliders, M }) {
   {
     // gewelfd plafond onder de trap
     { const pos = [], n = 14; for (let i = 0; i < n; i++) { const p = (t) => { const a = (t * PI) / 2; return [-2.57 - 0.95 * (1 - Math.cos(a)), F + 1.65 + 0.88 * Math.sin(a)]; }; const [x0, y0] = p(i / n), [x1, y1] = p((i + 1) / n); pos.push(x0, y0, -3.98, x1, y1, -3.98, x1, y1, -4.75, x0, y0, -3.98, x1, y1, -4.75, x0, y0, -4.75); } const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); q.computeVertexNormals(); geo('vault', W0, q); }
-    toilet(at(-2.58, -4.36, facing(-1, 0))); solid(-3.2, -4.15, -2.57, -4.58);
+    toilet(at(-2.58, -4.36, facing(-1, 0))); solid(-3.1, -4.17, -2.57, -4.54);
     { const m = at(-3.4, -3.98, PI); geo('ceramic', m, slab(outline([[-0.18, 0], [0.18, 0], [0.19, 0.1], [0.12, 0.2], [0, 0.215], [-0.12, 0.2], [-0.19, 0.1]]), 0.1, 0.012).rotateX(PI / 2).translate(0, 0.86, 0)); geo('ceramic', m, new THREE.SphereGeometry(0.13, 24, 12).scale(1, 0.5, 0.6).translate(0, 0.77, 0.1)); lbox('ceramic', m, -0.18, 0.84, 0, 0.18, 0.95, 0.02, 0.006); geo('chrome', m, tube([[0.1, 1.05, 0], [0.1, 1.05, 0.06], [0.1, 1.04, 0.1], [0.1, 1.0, 0.1]], 0.008, 14, 8)); geo('ivoryPlastic', m, tube([[0, 0.72, 0.1], [0, 0.6, 0.1], [0.02, 0.5, 0.09], [0, 0.56, 0.05], [0, 0.6, 0.0]], 0.016, 30, 10, 0.4)); geo('towel', mv(m, -0.24, 0.98, 0.03), curtain(0.12, 0.42, { folds: 2, amp: 0.015, seed: 6 })); for (let i = 0; i < 3; i++) geo('matboard', m, lathe([[0.02, 0], [0.055, 0], [0.055, 0.1], [0.02, 0.1], [0.02, 0]], 24).translate(-0.2, 0.02 + i * 0.102, 0.08)); }
     vineSet(at(-3.69, -4.5, facing(1, 0), F + 1.75), { n: 7, len: 0.7, w: 0.16, seed: 51, size: 0.026, wall: 0.03 }); lbox('oak', at(-3.71, -4.5, facing(1, 0)), -0.14, 1.7, 0, 0.14, 1.72, 0.13);
     ps.add('plunger', at(-2.66, -4.05));
@@ -479,7 +479,7 @@ export function furnish({ level, batches, rooms, colliders, M }) {
     // snoeren: tv en schemerlamp, slordig langs de plint
     geo('blackPlastic', W0, tube([[-5.035, F + 1.05, -1.6], [-5.035, F + 0.8, -1.63], [-5.04, F + 0.6, -1.7]], 0.004, 12, 6));
     enter('rest');
-    plate(at(-5.38, -5.35, ow), 0, 1.08, 'knop'); plate(at(-8.6, -7.9, ww), 0, 0.32); plate(at(-5.38, -7.6, ow), 0, 0.32, 'stop', 1);
+    plate(at(-5.6, -5.0, PI), 0, 1.08, 'knop'); plate(at(-8.6, -7.9, ww), 0, 0.32); plate(at(-5.38, -7.6, ow), 0, 0.32, 'stop', 1);
     plate(at(-3.6, -2.67), 0, 1.08, 'knop'); plate(at(-1.68, -2.35, ow), 0, 0.55); plate(at(-3.88, -4.75, ow), 0, 1.1, 'knop'); plate(at(-1.12, -4.26, PI), 0, 1.1, 'knop', 1); plate(at(-2.1, -5.82), 0, 0.3);
     plate(at(-3.17, -6.1, ww), 0, 1.08, 'knop'); plate(at(-0.99, -7.9, ow), 0, 0.32);
     // thermostaat en deurbel in de gang

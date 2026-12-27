@@ -18,6 +18,8 @@ export function initAssets(renderer) {
   aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 }
 
+export const textureLoader = () => ktx2;
+
 export async function loadTextures(names) {
   await Promise.all(names.map(async (n) => {
     if (textures.has(n)) return;

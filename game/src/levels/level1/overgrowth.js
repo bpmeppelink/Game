@@ -22,7 +22,9 @@ export class Flora {
   constructor(seed = 1) { this.R = rng(seed); this.geos = []; }
 
   card(kind, w, h, m) {
-    const g = new THREE.PlaneGeometry(w, h), r = ATLAS[kind], uv = g.attributes.uv, flip = this.R() < 0.5;
+    const flip = this.R() < 0.5;
+    if (this.free && kind !== 'dry' && this.free(m.elements[12], m.elements[13], m.elements[14])) return;
+    const g = new THREE.PlaneGeometry(w, h), r = ATLAS[kind], uv = g.attributes.uv;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, r[0] + (flip ? 1 - uv.getX(i) : uv.getX(i)) * (r[2] - r[0]), r[1] + uv.getY(i) * (r[3] - r[1]));
     if (kind === 'hang') g.translate(0, -h / 2, 0);
     this.geos.push(g.applyMatrix4(m));
@@ -255,9 +257,11 @@ export function decayStreet(level, b, colliders) {
 export const LEAKS = [[-7.35, -1.25, 1.25, 0.1], [-6.35, -6.25, 1.15, 0.45], [-2.1, -5.2, 0.8, 0.7], [-4.15, -7.5, 0.95, 0.25], [-3.95, -1.55, 0.95, 0.85], [-1.75, -7.45, 0.95, 0.6], [-5.55, -3.55, 0.6, 0.35], [-4.35, -3.9, 0.6, 0.95]];
 
 // Klimop, varens, gras en druppels binnen. P = PropSets per kamergroep, rooms = de groepen zelf.
-export function growInside({ F, C, rooms, b, sills }) {
+export function growInside({ F, C, rooms, b, doors = [] }) {
   LEAKS.forEach((l, i) => giUniforms.uLeak.value[i].set(...l));
   const fw = new Flora(21), fr = new Flora(22), R = rng(5);
+  // geen klimop waar een deur doorheen draait
+  fr.free = fw.free = (x, y, z) => y < F + 2.15 && doors.some((d) => d.sweeps(x, z, 0.2));
   // muur = frame met lokale x langs de muur, y omhoog, z de kamer in
   const wallX = (x, nx) => frame([x, F, 0], [0, 0, -nx], [0, 1, 0]), wallZ = (z, nz) => frame([0, F, z], [nz, 0, 0], [0, 1, 0]);
   const ceil = (x, z, dx, dz) => frame([x, C - 0.01, z], [dz, 0, -dx], [dx, 0, dz]); // langs het plafond in richting (dx, dz)
@@ -297,7 +301,8 @@ export function growInside({ F, C, rooms, b, sills }) {
   for (const [x, z, , ] of LEAKS) for (let i = 0; i < 7; i++) { const a = R() * 6.28, d = 0.45 + R() * 0.4; spots[z > -4.5 && x < -5 ? 'woon' : 'rest'].push([x + Math.cos(a) * d, F - 0.004, z + Math.sin(a) * d * 0.8, 0.25 + R() * 0.35]); }
   for (let i = 0; i < 26; i++) spots.rest.push([-8.6 + R() * 4.6, F - 0.004, R() < 0.5 ? -9.9 + R() * 0.1 : -8.95 - R() * 0.08, 0.4 + R() * 0.7]);
   for (let i = 0; i < 9; i++) spots.woon.push([-8.55 + R() * 0.12, F - 0.004, 0.2 - R() * 3.2, 0.35 + R() * 0.4]);
-  // geen gras dat door een muur steekt
+  // geen gras dat door een muur steekt of onder een draaiende deur staat
+  for (const k of ['woon', 'rest']) spots[k] = spots[k].filter(([x, , z]) => !doors.some((d) => d.sweeps(x, z, 0.12)));
   grass(rooms.woon.group, spots.woon.filter(([x, , z]) => x > -8.6 && x < -5.1 && z < 0.3 && z > -4.3), 3);
   grass(rooms.rest.group, spots.rest.filter(([x, , z]) => (x > -8.6 && x < -5.45 && z < -5.4) || (x > -5.2 && x < -3.35 && z < -6.1) || (x > -3.1 && x < -1.05 && z < -6.1) || (x > -4.8 && x < -1.75 && z > -2.6 && z < -0.4) || (x > -2.35 && x < -1.05 && z < -4.35 && z > -5.75) || (x > -4.8 && x < -3.95 && z < -2.95)), 4);
   // losgekomen plafond: gat met latten, afhangende lappen en brokken op de vloer

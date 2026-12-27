@@ -29,12 +29,14 @@ export class Player {
     this.yaw = 0;
     this.pitch = 0;
     this.colliders = [];
+    this.doors = []; // draaiende deurbladen (DoorLeaf)
     this.groundAt = () => 0;
     this.onStep = null; // (x, z) => void
     this._stepDist = 0;
     this._bob = 0;
     this._y = 0;
     this.frozen = false;
+    this.kick = 0; // terugslag van het wapen: blik even omhoog
     this._turn = null; // automatisch draaien naar een richting
     camera.rotation.order = 'YXZ';
 
@@ -72,6 +74,7 @@ export class Player {
 
   _collide(p) {
     for (let iter = 0; iter < 3; iter++) {
+      for (const d of this.doors) d.push(p); // eerst de deuren: muren winnen het
       for (const c of this.colliders) {
         if (c.type === 'box') {
           const cx = Math.max(c.minX, Math.min(p.x, c.maxX));
@@ -100,6 +103,34 @@ export class Player {
         }
       }
     }
+  }
+
+  // Hoe diep p in een deurblad steekt, en hoe diep in een muur of meubel
+  _inDoor(p) {
+    let m = 0;
+    for (const d of this.doors) m = Math.max(m, d.overlap(p));
+    return m;
+  }
+
+  _inWall(p) {
+    let m = 0;
+    for (const c of this.colliders) {
+      if (c.type === 'circle') { m = Math.max(m, c.r + RADIUS - Math.hypot(p.x - c.x, p.z - c.z)); continue; }
+      const ox = Math.max(c.minX - p.x, p.x - c.maxX), oz = Math.max(c.minZ - p.z, p.z - c.maxZ);
+      m = Math.max(m, RADIUS - (ox > 0 && oz > 0 ? Math.hypot(ox, oz) : Math.max(ox, oz)));
+    }
+    return m;
+  }
+
+  // Een draaiende deur duwt je opzij. Geeft false als je klem zou komen te staan.
+  makeWay() {
+    if (this._inDoor(this.pos) < 0.005) return true;
+    if (this.frozen || this._turn) return false;
+    const p = { x: this.pos.x, z: this.pos.z };
+    this._collide(p);
+    if (this._inDoor(p) > 0.02 || this._inWall(p) > 0.03) return false;
+    this.pos.x = p.x; this.pos.z = p.z;
+    return true;
   }
 
   update(dt, inp) {
@@ -134,8 +165,11 @@ export class Player {
         const fx = -sin, fz = -cos; // vooruit
         const rx = cos, rz = -sin; // rechts
         const sp = SPEED * dt;
+        const was = Math.max(this._inDoor(this.pos), this._inWall(this.pos));
         const p = { x: this.pos.x + (fx * my + rx * mx) * sp, z: this.pos.z + (fz * my + rz * mx) * sp };
+        for (const d of this.doors) if (d.onPush && d.overlap(p) - d.overlap(this.pos) > sp * 0.5) d.onPush(d.behind(p)); // recht ertegenaan, niet erlangs
         this._collide(p);
+        if (Math.max(this._inDoor(p), this._inWall(p)) > was + 0.01) { p.x = this.pos.x; p.z = this.pos.z; } // te smal: blijf staan, schiet niet een muur in
         moved = Math.hypot(p.x - this.pos.x, p.z - this.pos.z);
         this.pos.x = p.x; this.pos.z = p.z;
       }
@@ -158,7 +192,7 @@ export class Player {
     const bobX = Math.cos(this._bob * 0.5) * 0.02;
 
     this.camera.position.set(this.pos.x, this._y + EYE + bobY, this.pos.z);
-    this.camera.rotation.set(this.pitch, this.yaw, 0);
+    this.camera.rotation.set(this.pitch + this.kick, this.yaw, 0);
     this.camera.translateX(bobX);
 
     // zaklamp loopt een fractie achter op het hoofd: voelt als een hand
