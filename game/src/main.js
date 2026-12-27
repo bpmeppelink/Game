@@ -17,6 +17,7 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 200);
 scene.add(camera);
 const player = new Player(camera);
+renderer.lamp = player.flashlight;
 const input = new Input(container);
 const engine = { renderer, scene, camera, player, input, audio: null, playing: false };
 
@@ -34,6 +35,8 @@ const EXPOSURE = renderer.renderer.toneMappingExposure;
 function applySettings() {
   renderer.renderer.toneMappingExposure = EXPOSURE * settings.bright;
   if (engine.audio) engine.audio.listener.setMasterVolume(settings.volume);
+  renderer.setTape(settings.tape);
+  renderer.showStats(settings.fps);
   document.getElementById('cam').classList.toggle('on', engine.playing && settings.camcorder);
 }
 applySettings();
@@ -68,6 +71,7 @@ async function prepare() {
   level.build();
   backdrop = engine.backdrop = new Backdrop(engine, level);
   // één keer alle shaders klaarzetten achter het startscherm
+  await level.warm();
   await renderer.renderer.compileAsync(scene, camera);
   ready = true;
   menu.ready();

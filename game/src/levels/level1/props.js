@@ -90,13 +90,15 @@ export function bikeGeometry(variant = 0) {
 }
 
 // Kale boom: gebogen takken die doorlopend dunner worden, met bast (uv) en fijne twijgen.
-export function treeGeometry(seed = 1, detail = 1) {
+// drop: zoveel van de dunste taklagen weglaten (zelfde boom, voor verder weg)
+export function treeGeometry(seed = 1, detail = 1, drop = 0) {
   let s = (Math.abs(Math.floor(seed)) % 2147483646) + 1;
   const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
   const pos = [], nor = [], uv = [], idx = [];
   const Y = new THREE.Vector3(0, 1, 0);
   function limb(start, dir, len, r0, r1, depth) {
     const top = detail < 0.5 ? 5 : 6, sides = detail < 0.5 ? (depth > 3 ? 6 : 3) : depth > 4 ? 10 : depth > 3 ? 7 : depth > 2 ? 4 : 3, segs = depth > 3 ? 5 : depth > 1 ? (detail < 0.5 ? 2 : 3) : 1;
+    const draw = depth >= drop, n0 = drop ? Math.min(sides, depth > 3 ? 5 : 3) : sides, fat = drop ? 1 + 0.12 * drop : 1; // iets dikker, tegen het flikkeren van dunne lijntjes
     const p = start.clone(), d = dir.clone(), ax = new THREE.Vector3(), ay = new THREE.Vector3(), stops = [];
     ax.crossVectors(Math.abs(d.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : Y, d).normalize();
     const base = pos.length / 3;
@@ -104,11 +106,11 @@ export function treeGeometry(seed = 1, detail = 1) {
       const t = i / segs, r = r0 + (r1 - r0) * t;
       ax.addScaledVector(d, -ax.dot(d)).normalize(); ay.crossVectors(d, ax);
       const flare = depth === top && i === 0 ? 1.55 : 1;
-      for (let k = 0; k <= sides; k++) {
-        const a = (k / sides) * Math.PI * 2, c = Math.cos(a), q = Math.sin(a), rr = r * flare * (depth > 4 ? 1 + 0.12 * Math.sin(a * 3 + t * 5) : 1);
+      if (draw) for (let k = 0; k <= n0; k++) {
+        const a = (k / n0) * Math.PI * 2, c = Math.cos(a), q = Math.sin(a), rr = r * fat * flare * (depth > 4 ? 1 + 0.12 * Math.sin(a * 3 + t * 5) : 1);
         const n = ax.clone().multiplyScalar(c).addScaledVector(ay, q);
         pos.push(p.x + n.x * rr, p.y + n.y * rr, p.z + n.z * rr); nor.push(n.x, n.y, n.z);
-        uv.push((k / sides) * Math.max(1, Math.round(r0 * 9)) * 0.5, t * len * 0.55);
+        uv.push((k / n0) * Math.max(1, Math.round(r0 * 9)) * 0.5, t * len * 0.55);
       }
       stops.push([p.clone(), d.clone(), r]);
       p.addScaledVector(d, len / segs);
@@ -116,7 +118,7 @@ export function treeGeometry(seed = 1, detail = 1) {
       const w = depth >= top ? 0.05 : 0.24;
       d.add(new THREE.Vector3((rnd() - 0.5) * w * 2, (rnd() - 0.35) * w * (depth < 4 ? 1.2 : 0.8), (rnd() - 0.5) * w * 2)).normalize();
     }
-    for (let i = 0; i < segs; i++) for (let k = 0; k < sides; k++) { const a = base + i * (sides + 1) + k, b = a + sides + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
+    if (draw) for (let i = 0; i < segs; i++) for (let k = 0; k < n0; k++) { const a = base + i * (n0 + 1) + k, b = a + n0 + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
     if (depth <= 0) return;
     const end = stops[segs];
     const split = (o, d0, r, l, spread) => {
