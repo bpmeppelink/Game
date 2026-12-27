@@ -4,7 +4,7 @@ import { showMessage, vibrate } from '../engine/ui.js';
 import { loadVoices } from '../engine/zombie.js';
 import { gunMaterials, shotgunModel, shellModel, hold, MUZZLE, PORT, GATE } from './model.js';
 import { gunLights, gunBox } from './material.js';
-import { gripHand, foreHand, shellHand } from './poses.js';
+import { rightHand, leftHand, handAt } from './poses.js';
 import { Impacts } from './impacts.js';
 import { GunHud } from './hud.js';
 import { shotgunSounds } from './sounds.js';
@@ -23,11 +23,23 @@ const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt)), rnd = (a) =
 
 // standen in cameraruimte: plaats van de kast, daarna kantelen (op/neer, opzij draaien, rollen)
 const HIP = [0.165, -0.125, -0.66, 0.12, 0.17, 0];
-const LOAD = [0.1, -0.1, -0.56, 0.46, 0.34, -0.55];
-const SHOW = [0.07, -0.1, -0.56, 0.24, 0.32, 1.1]; // rechterkant even laten zien, grendel naar achteren
+const LOAD = [0.075, -0.045, -0.5, 0.3, 0.5, -1.35]; // op zijn kant, laadopening naar je toe
+const SHOW = [0.04, -0.12, -0.56, 0.2, 0.34, 0.55]; // rechterkant boven, grendel naar achteren
 const DOWN = [0.18, -0.7, -0.5, -0.6, 0.2, 0];
 // waar de ellebogen hangen (cameraruimte); de onderarmen wijzen daar steeds naartoe
 const ELBOW_L = [-0.085, -0.37, -0.45], ELBOW_R = [0.4, -0.38, -0.2];
+const ELBOW_PULL = [0.42, -0.46, -0.12]; // rechts, aan de grendel
+const ELBOW_LOAD = [-0.3, -0.4, -0.16]; // links, tijdens het laden: elleboog opzij en naar achteren
+// de patronen zitten in een zak op je linkerheup, net buiten beeld (cameraruimte)
+const POUCH = handAt(-1, [0.35, -0.8, -0.5], [0.75, 0.1, -0.6], [-0.12, -0.42, -0.34]);
+
+// Een hand onderweg: plek (p), draaiing (q) en vingerstand (w)
+const spotOf = ({ p, q }, w) => ({ p: p.clone(), q: q.clone(), w: [...w] });
+const BOW_L = new THREE.Vector3(-0.02, -0.05, -0.03), BOW_R = new THREE.Vector3(0, -0.01, 0.05);
+function between(out, a, b, k, bow) {
+  out.p.lerpVectors(a.p, b.p, k); if (bow) out.p.addScaledVector(bow, Math.sin(Math.PI * k)); // met een boogje
+  out.q.slerpQuaternions(a.q, b.q, k); for (let i = 0; i < out.w.length; i++) out.w[i] = lerp(a.w[i], b.w[i], k);
+}
 
 function flashTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.translate(64, 64); g.globalCompositeOperation = 'lighter';
@@ -45,9 +57,9 @@ export class Shotgun {
     this.rig = new THREE.Group(); this.rig.rotation.order = 'YXZ'; this.rig.visible = false;
     this.gun = shotgunModel(M); this.gun.rotation.y = Math.PI / 2; // x van het wapen = vooruit
     this.rig.add(this.gun); camera.add(this.rig);
-    this.right = gripHand(M); this.fore = foreHand(M);
-    this.left = new THREE.Group(); this.left.add(shellHand(M)); this.shell = shellModel(M); this.left.add(this.shell);
-    this.gun.add(this.right, this.fore, this.left); this.left.visible = false;
+    this.right = rightHand(M, new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(SHOW[3], SHOW[4], SHOW[5], 'YXZ')).setPosition(SHOW[0], SHOW[1], SHOW[2]).multiply(new THREE.Matrix4().makeRotationY(Math.PI / 2))); this.left = leftHand(M); this.shell = shellModel(M); this.shell.visible = false; this.shell.matrixAutoUpdate = false;
+    this.gun.add(this.right, this.left, this.shell);
+    this._handSpots();
     const fm = new THREE.MeshBasicMaterial({ map: flashTexture(), color: new THREE.Color(2.6, 1.8, 1.1), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, fog: false, side: THREE.DoubleSide });
     this.flash = hold(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), fm)); this.flash.position.x = MUZZLE + 0.03; this.flash.rotation.y = -Math.PI / 2; this.flash.renderOrder = 5; this.flash.visible = false;
     this.gun.add(this.flash);
@@ -78,7 +90,10 @@ export class Shotgun {
     shotgunSounds(a).then((s) => { this.snd = s; });
   }
 
-  _set(s) { this.state = s; this.sT = 0; this._cue = 0; this._click = false; }
+  _set(s) {
+    for (const [a, b] of [[this.L0, this.L], [this.R0, this.R]]) between(a, b, b, 0); // vanaf waar de handen nu zijn
+    this.state = s; this.sT = 0; this._cue = 0; this._click = false;
+  }
 
   _play(name, vol = 1, rate = 1, delay = 0) {
     const a = this.level.engine.audio; if (!a || !this.snd?.[name]) return null;
@@ -89,6 +104,7 @@ export class Shotgun {
   get allowed() { return this.active; }
 
   reload() {
+    if (this.allowed && this.state === 'idle' && !this.reserve && this.ammo < MAX) showMessage('Geen losse patronen meer\nZoek een pakketje', 2.5);
     if (!this.allowed || this.ammo >= MAX || !this.reserve || this.state !== 'idle') return;
     this.empty = this.ammo === 0; this._set('lift');
   }
@@ -171,17 +187,31 @@ export class Shotgun {
     }
   }
 
-  // linkerhand tijdens het herladen: van onder het beeld met een patroon naar de laadopening en weer weg
-  _feed(k) {
-    const away = [-0.2, -0.36, -0.16], gate = [GATE.x - 0.055, GATE.y - 0.022, GATE.z - 0.004], inn = [GATE.x + 0.012, GATE.y - 0.004, GATE.z];
-    const a = smoothstep(k, 0, 0.45), b = smoothstep(k, 0.45, 0.62), c = smoothstep(k, 0.68, 1);
-    for (let i = 0; i < 3; i++) this.left.position.setComponent(i, lerp(lerp(lerp(away[i], gate[i], a), inn[i], b), away[i], c));
-    this.shell.visible = k < 0.6; this.left.rotation.z = (1 - a) * -0.5 + c * -0.4;
+  // Vaste plekken waar de handen tijdens het herladen langs gaan (ruimte van het wapen)
+  _handSpots() {
+    const K = this.left.keys, R = this.right.keys, at = (x, y, tilt) => {
+      const m = new THREE.Matrix4().makeRotationZ(tilt).setPosition(GATE.x + x, GATE.y + y, GATE.z).multiply(K.pinch), o = { p: new THREE.Vector3(), q: new THREE.Quaternion() };
+      m.decompose(o.p, o.q, new THREE.Vector3()); return o;
+    };
+    this.spots = {
+      fore: spotOf(K.fore, [1, 0, 0, 0]), under: spotOf({ p: K.fore.p.clone().add(new THREE.Vector3(-0.02, -0.06, -0.03)), q: K.fore.q }, [0.2, 0, 0, 0.8]),
+      wait: spotOf(at(-0.095, -0.052, 0.55), [0, 1, 0, 0]), nose: spotOf(at(-0.064, -0.02, 0.42), [0, 1, 0, 0]), in: spotOf(at(-0.042, 0.004, 0.22), [0, 0.25, 0.75, 0]),
+      grip: spotOf(R.grip, [1, 0, 0]), hook: spotOf(R.hook, [0, 1, 0]), near: spotOf({ p: R.hook.p.clone().add(new THREE.Vector3(0.02, 0.01, 0.045)), q: R.hook.q }, [0, 0.4, 0.6]),
+    };
+    this.L = spotOf(K.fore, [1, 0, 0, 0]); this.L0 = spotOf(K.fore, [1, 0, 0, 0]); this.R = spotOf(R.grip, [1, 0, 0]); this.R0 = spotOf(R.grip, [1, 0, 0]);
+    this.pouch = spotOf(K.fore, [0, 1, 0, 0]); this.tmp = spotOf(K.fore, [0, 0, 0, 1]);
+  }
+
+  // Zet de handen en de patroon neer. slide: hoe ver de patroon al uit de vingers het wapen in schuift
+  _place(slide) {
+    for (const [h, o] of [[this.left, this.L], [this.right, this.R]]) { h.position.copy(o.p); h.quaternion.copy(o.q); h.shape(o.w); }
+    if (!this.shell.visible) return;
+    this.left.updateMatrix(); const m = this.shell.matrix.multiplyMatrices(this.left.matrix, this.left.shellIn); m.elements[12] += slide; m.elements[13] += slide * 0.75; this.shell.matrixWorldNeedsUpdate = true;
   }
 
   // Patronen opgeraapt
   give(n) {
-    this.reserve += n; this.hud.ammo(this.ammo, this.reserve); this._play('insert', 0.5, 0.9);
+    this.reserve += n; this.hud.ammo(this.ammo, this.reserve); this._play('pick', 0.9);
     vibrate(25); showMessage(`${n} patronen gevonden`, 2.5);
   }
 
@@ -198,37 +228,64 @@ export class Shotgun {
     }
   }
 
+  // Rechterhand naar de grendel, overhalen, loslaten en terug naar de greep. t loopt vanaf het loslaten van de greep
+  _pull(t) {
+    const S = this.spots, R = this.R;
+    if (t < 0) between(R, this.R0, S.grip, smoothstep(t + 0.3, 0, 0.3));
+    else if (t < 0.2) between(R, S.grip, S.near, smoothstep(t, 0, 0.2), BOW_R);
+    else if (t < 0.3) between(R, S.near, S.hook, smoothstep(t, 0.2, 0.3));
+    else if (t < 0.62) { between(R, S.hook, S.hook, 0); R.p.x -= 0.036 * this._slide(); }
+    else { const k = smoothstep(t, 0.62, 0.92); between(R, S.hook, S.grip, k, BOW_R); R.p.x -= 0.036 * (1 - k); }
+    if (t > 0.3 && !this._cue) { this._cue = 1; this._play('rack', 0.6); this.rack = 0; this.heft.push(0.08, 0, 0.7, -0.5, 0.3, 0.6); }
+    if (t > 0.64 && this._cue === 1) { this._cue = 2; this.heft.push(0, 0.1, -0.8, -0.9, 0, 0.3); vibrate(18); } // de grendel slaat naar voren
+  }
+  _slide() { const r = this.rack; return r === undefined ? 0 : smoothstep(r, 0, 0.25) * (1 - smoothstep(r, 0.52, 0.6)); }
+
   _reloading(dt) {
-    this.sT += dt; const t = this.sT; let to = HIP, stiff = 1;
-    this.left.visible = false; this.fore.visible = true; this.fore.position.copy(this._f0 ||= this.fore.position.clone());
-    const off = (k) => { this.fore.position.x = this._f0.x - k * 0.25; this.fore.position.y = this._f0.y - k * 0.3; this.fore.position.z = this._f0.z - k * 0.14; this.fore.visible = k < 0.98; };
+    this.sT += dt; const t = this.sT, S = this.spots, L = this.L, L0 = this.L0; let to = HIP, stiff = 1, slide = 0;
+    if (this.state !== 'idle') { // de zak hangt aan je lichaam, niet aan het wapen
+      this.rig.updateMatrix(); this.gun.updateMatrix();
+      const m = (this._m ||= new THREE.Matrix4()).multiplyMatrices(this.rig.matrix, this.gun.matrix).invert().multiply(POUCH); m.decompose(this.pouch.p, this.pouch.q, this._e);
+    }
+    this.shell.visible = false; this.dip = 0;
     switch (this.state) {
       case 'show': // aan het begin: wapen omhoog, doorladen, in de aanslag
-        to = t < 1.65 ? SHOW : HIP; stiff = 0.62;
-        if (t > 0.95 && !this._cue) { this._cue = 1; this._play('rack', 0.6); this.rack = 0; this.heft.push(0.1, 0, 0.75, -0.5, 0.3, 0.8); }
+        to = t < 1.65 ? SHOW : HIP; stiff = 0.62; this._pull(t - 0.7);
         if (t > 2.1) this._set('idle'); break;
-      case 'lift':
-        to = LOAD; off(smoothstep(t, 0.05, 0.4));
+      case 'lift': // hand laat het voorhout los en gaat naar de zak, het wapen kantelt
+        to = LOAD; stiff = 0.85;
+        if (t < 0.1) between(L, L0, S.under, smoothstep(t, 0, 0.1)); else { this.pouch.w = [0, 0, 0, 1]; between(L, S.under, this.pouch, smoothstep(t, 0.1, 0.38), BOW_L); }
         if (t > 0.38) this._set('insert'); break;
       case 'insert': {
-        to = LOAD; off(1); this.left.visible = true;
-        const k = t / INSERT; this._feed(Math.min(1, k));
+        to = LOAD; this.pouch.w = [0, 1, 0, 0];
+        const k = t / INSERT;
+        if (k < 0.12) between(L, L0, this.pouch, smoothstep(k, 0, 0.12)); // patroon pakken
+        else if (k < 0.4) between(L, this.pouch, S.wait, 1 - (1 - (k - 0.12) / 0.28) ** 2.2, BOW_L);
+        else if (k < 0.48) between(L, S.wait, S.nose, smoothstep(k, 0.4, 0.48));
+        else if (k < 0.62) between(L, S.nose, S.in, smoothstep(k, 0.48, 0.62));
+        else if (k < 0.7 || this._last1()) between(L, S.in, S.in, 0);
+        else { this.pouch.w = [0, 0.5, 0, 0.5]; between(L, S.in, this.pouch, smoothstep(k, 0.7, 1.02)); }
+        slide = 0.034 * smoothstep(k, 0.5, 0.62); this.shell.visible = k > 0.1 && k < 0.64;
+        this.dip = smoothstep(k, 0.3, 0.55) * (1 - smoothstep(k, 0.62, 0.9)); // het wapen komt de hand tegemoet
         if (k > 0.375 && !this._click) { this._click = true; this._load = this._play('insert', 0.65); } // de harde klik valt als de patroon erin schiet
-        if (k > 0.6 && !this._cue) { this._cue = 1; this.ammo++; this.reserve--; this.hud.ammo(this.ammo, this.reserve); this.heft.push(0, 0.3, -0.16, 0.7, 0, -0.5); vibrate(12); }
-        if (k >= 1) this._set(this.ammo < MAX && this.reserve ? 'insert' : 'lower'); break;
+        if (k > 0.6 && !this._cue) { this._cue = 1; this.ammo++; this.reserve--; this.hud.ammo(this.ammo, this.reserve); this.heft.push(0.05, 0.42, -0.3, 0.9, -0.3, -0.9); vibrate(12); }
+        if (k >= (this._last1() ? 0.74 : 1)) this._set(this.ammo < MAX && this.reserve ? 'insert' : 'lower'); break;
       }
-      case 'lower':
-        off(1 - smoothstep(t, 0, 0.35)); to = this.empty ? SHOW : HIP; stiff = 0.8;
-        if (this.empty && t > 0.42 && !this._cue) { this._cue = 1; this._play('rack', 0.6); this.rack = 0; this.heft.push(0.1, 0, 0.75, -0.5, 0.3, 0.8); }
-        if (t > (this.empty ? 1.08 : 0.35)) { this.empty = false; this._set('idle'); } break;
-      default: break;
+      case 'lower': // hand terug om het voorhout; was het wapen leeg, dan eerst doorladen
+        to = this.empty && t < 1.2 ? SHOW : HIP; stiff = 0.8;
+        if (t < 0.24) between(L, L0, S.under, smoothstep(t, 0, 0.24), BOW_L); else between(L, S.under, S.fore, smoothstep(t, 0.24, 0.36));
+        if (this.empty) this._pull(t - 0.3);
+        if (t > (this.empty ? 1.3 : 0.38)) { this.empty = false; this._set('idle'); } break;
+      default: between(L, L0, S.fore, smoothstep(t, 0, 0.12)); between(this.R, this.R0, S.grip, smoothstep(t, 0, 0.12)); break;
     }
+    this._place(slide);
     return [to, stiff];
   }
+  _last1() { return this._cue && (this.ammo >= MAX || !this.reserve); } // dit was de laatste patroon
 
   // Het gewicht: het wapen hangt met veren aan de handen en krijgt duwtjes van lopen, draaien en stoppen
   _carry(dt, to, stiff) {
-    const l = this.level, { player, camera } = l.engine, h = this.heft, one = this.fore.visible && this.fore.position.equals(this._f0) ? 0 : 1;
+    const l = this.level, { player, camera } = l.engine, h = this.heft, one = this.state === 'lift' || this.state === 'insert' ? 1 : 0, dip = this.dip || 0, pull = this.R.w[0] < 0.7;
     const step = Math.max(dt, 1e-3);
     // versnelling van de speler, omgerekend naar kijkrichting: optrekken drukt het wapen naar je toe, stoppen naar voren
     const p = this._last ||= player.pos.clone(), vx = (player.pos.x - p.x) / step, vz = (player.pos.z - p.z) / step, jump = Math.hypot(vx, vz) > 6; p.copy(player.pos);
@@ -247,11 +304,11 @@ export class Shotgun {
     const t = this.t, n = this.near * (this.state === 'idle' ? 1 : 0.3), w = Math.min(1, speed / 1.4), run = this.state === 'idle' ? player.run : 0, b = player._bob;
     const goal = this._goal ||= new Array(6);
     goal[0] = to[0] + Math.cos(b * 0.5) * 0.006 * w * (1 + run) + Math.sin(t * 0.7) * 0.0016;
-    goal[1] = to[1] + Math.sin(t * 1.5) * 0.0028 - n * 0.02 - 0.008 * w - 0.022 * run;
+    goal[1] = to[1] + Math.sin(t * 1.5) * 0.0028 - n * 0.02 - 0.008 * w - 0.022 * run - 0.012 * dip;
     goal[2] = to[2] + n * 0.1;
     goal[3] = to[3] + Math.sin(t * 1.5 - 0.5) * 0.006 + Math.sin(t * 0.53) * 0.005 + n * 0.3 - one * 0.09 - 0.02 * w - 0.12 * run;
     goal[4] = to[4] + 0.16 * run + Math.sin(t * 0.41 + 1) * 0.007;
-    goal[5] = to[5] + Math.sin(t * 0.6) * 0.008;
+    goal[5] = to[5] + Math.sin(t * 0.6) * 0.008 - 0.12 * dip;
     h.step(dt, goal, stiff * (one ? 0.85 : 1));
     const x = h.x, r = this.rig; r.position.set(x[0], x[1], x[2]); r.rotation.set(x[3], x[4], x[5]);
     // de blik schrikt mee met het schot, met een eigen, snellere veer
@@ -260,7 +317,7 @@ export class Shotgun {
 
     // onderarmen: handen zitten vast aan het wapen, ellebogen hangen aan het lichaam en komen iets later mee
     camera.updateMatrixWorld();
-    for (const [e, base, k, hs] of [[this.elbowL ||= new THREE.Vector3(...ELBOW_L), ELBOW_L, 0.45, [this.fore, this.left.children[0]]], [this.elbowR ||= new THREE.Vector3(...ELBOW_R), ELBOW_R, 0.35, [this.right]]]) {
+    for (const [e, base, k, hs] of [[this.elbowL ||= new THREE.Vector3(...ELBOW_L), one ? ELBOW_LOAD : ELBOW_L, one ? 0 : 0.45, [this.left]], [this.elbowR ||= new THREE.Vector3(...ELBOW_R), pull ? ELBOW_PULL : ELBOW_R, pull ? 0 : 0.35, [this.right]]]) {
       for (let i = 0; i < 3; i++) e.setComponent(i, damp(e.getComponent(i), base[i] + (x[i] - HIP[i]) * k, 9, dt));
       const at = camera.localToWorld(this._e.copy(e));
       for (const o of hs) if (o.visible && o.parent.visible) o.aim(at);
@@ -281,7 +338,7 @@ export class Shotgun {
 
     // grendel: schuift bij elk schot en bij het doorladen naar achteren
     this.boltT += dt / 0.13; if (this.rack !== undefined && (this.rack += dt / RACK) >= 1) this.rack = undefined;
-    const slide = Math.max(this.boltT < 1 ? Math.sin(this.boltT * Math.PI) : 0, this.rack !== undefined ? smoothstep(this.rack, 0, 0.25) * (1 - smoothstep(this.rack, 0.55, 0.68)) : 0);
+    const slide = Math.max(this.boltT < 1 ? Math.sin(this.boltT * Math.PI) : 0, this._slide());
     this.gun.bolt.position.x = -0.036 * slide;
 
     // licht op het wapen: zaklamplicht dat van de omgeving terugkaatst, en het mondingsvuur
