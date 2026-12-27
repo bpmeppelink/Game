@@ -26,6 +26,7 @@ export const giUniforms = {
   uGiTime: { value: 0 },
   uMirror: { value: null }, uMirrorMat: { value: new THREE.Matrix4() },
   uMirrorCfg: { value: new THREE.Vector4(0, 0, 12, 5) }, // aan, hoogte, afstand tot wat spiegelt, vervaging
+  uGiFloor: { value: new THREE.Color(0, 0, 0) }, // zoveel licht is er overal minstens (op straat, zie setZone)
   uRelief: { value: 1 }, // 0 = echt reliëf in de straat uit (trage telefoon)
   uLeak: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 0)) }, // lekkages: x, z, straal, fase
 };
@@ -103,7 +104,9 @@ varying vec3 vGiPos;
 uniform highp sampler3D uGiA0, uGiB0, uGiA1, uGiB1;
 uniform vec3 uGiMin0, uGiInv0, uGiMin1, uGiInv1;
 uniform vec4 uGiCfg;
-uniform vec3 uGiFlicker;
+uniform vec3 uGiFlicker, uGiFloor;
+// Een rekenfout (geen getal) in één tussenstap maakt een muur of weg anders helemaal zwart.
+bool giBad( vec3 v ) { return any( equal( floatBitsToUint( v ) & 0x7f800000u, uvec3( 0x7f800000u ) ) ); }
 uniform sampler2D uNoise;
 uniform float uGiEnvLum;
 uniform float uGiTime;
@@ -193,7 +196,12 @@ const RELIEF = /* glsl */ `
 const MAP = /* glsl */ `
 #ifdef SURF
 {
-  vec3 gn = cross( dFdx( vGiPos ), dFdy( vGiPos ) ); gn /= max( length( gn ), 1e-12 );
+  // eerst op maat brengen: van dichtbij zijn de verschillen per beeldpunt zo klein dat een telefoon ze op nul kan afronden
+  vec3 gx = dFdx( vGiPos ), gy = dFdy( vGiPos ), gm = diffuseColor.rgb;
+  if ( giBad( gm ) || max( gm.r, max( gm.g, gm.b ) ) < 1e-4 ) diffuseColor.rgb = gm = vec3( 0.16, 0.15, 0.14 ); // textuur niet aangekomen
+  gx /= max( max( abs( gx.x ), max( abs( gx.y ), abs( gx.z ) ) ), 1e-6 ); gy /= max( max( abs( gy.x ), max( abs( gy.y ), abs( gy.z ) ) ), 1e-6 );
+  vec3 gn = cross( gx, gy ); gn /= max( length( gn ), 1e-4 );
+  if ( giBad( gn ) ) gn = vec3( 0.0, 1.0, 0.0 );
   vec2 q = sfUv( vGiPos, gn );
   vec3 n1 = texture2D( uNoise, q * 0.131 ).rgb, n2 = texture2D( uNoise, q * 0.57 + 0.37 ).rgb;
   float low = exp( -max( vGiPos.y - uSurf.w, 0.0 ) * 2.6 ), high = exp( -max( uSurf2.z - vGiPos.y, 0.0 ) * 2.6 );
@@ -294,6 +302,7 @@ const MAP = /* glsl */ `
     float mt = texture2D( uNoise, q * 9.0 ).r;
     diffuseColor.rgb = mix( diffuseColor.rgb, mix( vec3( 0.030, 0.042, 0.012 ), vec3( 0.105, 0.120, 0.034 ), mt ), sfMoss * 0.88 );
   }
+  if ( giBad( diffuseColor.rgb ) ) { diffuseColor.rgb = gm; sfGrime = sfPuddle = sfMoss = sfDamp = sfLayer = 0.0; sfRipple = vec2( 0.0 ); }
 }
 #endif
 `;
@@ -342,15 +351,16 @@ const LIGHT = /* glsl */ `
   vec3 giNg = transformNormalByInverseViewMatrix( nonPerturbedNormal, viewMatrix );
   vec3 giN = transformNormalByInverseViewMatrix( geometryNormal, viewMatrix );
   giSample( vGiPos, giNg, giN, giE, giL, giD );
-  iblIrradiance += giE;
+  if ( giBad( giE ) ) giE = vec3( 0.0 );
+  iblIrradiance += max( giE, uGiFloor );
   #if defined( RE_IndirectSpecular )
     #ifdef USE_ENVMAP
       vec3 giSpec = giRoom( geometryViewDir, geometryNormal, material.roughness ) * clamp( giL / uGiEnvLum, 0.0, 6.0 );
       #ifdef GI_MIRROR
-        float mk = uMirrorCfg.x * smoothstep( 0.7, 0.42, material.roughness ) * step( 0.6, giNg.y ) * step( abs( vGiPos.y - uMirrorCfg.y ), 1.6 );
+        float mk = uMirrorCfg.x * ( 1.0 - smoothstep( 0.42, 0.7, material.roughness ) ) * step( 0.6, giNg.y ) * step( abs( vGiPos.y - uMirrorCfg.y ), 1.6 );
         if ( mk > 0.0 ) { vec4 mt = mirrorTrace( vGiPos, normalize( mix( vec3( 0.0, 1.0, 0.0 ), giN, 0.75 ) ), material.roughness ); giSpec = mix( giSpec, mt.rgb, mk * mt.a ); }
       #endif
-      radiance += giSpec;
+      if ( ! giBad( giSpec ) ) radiance += giSpec;
     #endif
     #ifdef USE_CLEARCOAT
       clearcoatRadiance += getIBLRadiance( geometryViewDir, geometryClearcoatNormal, material.clearcoatRoughness ) * clamp( giL / uGiEnvLum, 0.0, 6.0 );
@@ -402,7 +412,9 @@ export function applyGI(mat, { envLum = 0.05 } = {}) {
       .replace('#include <map_fragment>', RELIEF + '#include <map_fragment>\n' + MAP)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + ROUGH)
       .replace('#include <envmap_physical_pars_fragment>', '#include <envmap_physical_pars_fragment>\n' + ROOM)
-      .replace('#include <lights_fragment_maps>', LIGHT);
+      .replace('#include <lights_fragment_maps>', LIGHT)
+      // laatste vangnet: gaat er toch iets mis, of is een textuur leeg, dan blijft het vlak op straat zichtbaar
+      .replace('#include <opaque_fragment>', 'if ( giBad( outgoingLight ) ) outgoingLight = vec3( 0.16 ) * uGiFloor;\noutgoingLight += uGiFloor * 0.012;\n#include <opaque_fragment>');
     if (s) {
       let nm = THREE.ShaderChunk.normal_fragment_maps;
       if (s.layer) nm = nm.replace('mapN.xy *= normalScale;', 'mapN = mix( mapN, texture2D( uLayerN, vMapUv * uSurf2.x ).xyz * 2.0 - 1.0, sfLayer ); mapN.xy *= normalScale;');
