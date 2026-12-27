@@ -1,9 +1,16 @@
-name: Publiceer de game op GitHub Pages
+name: Publiceer de games op GitHub Pages
 
+# Zet twee spellen online:
+#   /Game/              dit spel (map game/)
+#   /Game/family-life/  Family Life, uit de repository bpmeppelink/family-life
+# Een push naar family-life kan deze workflow niet zelf starten. Daarom kijkt hij elk kwartier of
+# daar iets nieuws staat. Meteen publiceren kan met "Run workflow" (workflow_dispatch).
 on:
   push:
     branches: [main]
   workflow_dispatch:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
 
 permissions:
   contents: read
@@ -12,23 +19,50 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name != 'schedule' }}
 
 jobs:
-  build:
+  check:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: game
+    outputs:
+      changed: ${{ steps.compare.outputs.changed }}
+    steps:
+      - id: compare
+        run: |
+          changed=true
+          if [ "${{ github.event_name }}" = schedule ]; then
+            latest=$(git ls-remote https://github.com/bpmeppelink/family-life refs/heads/main | cut -f1)
+            live=$(curl -fsS "https://bpmeppelink.github.io/Game/family-life/version.txt?t=$(date +%s)" || true)
+            if [ -z "$latest" ] || [ "$latest" = "$live" ]; then changed=false; fi
+          fi
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: check
+    if: needs.check.outputs.changed == 'true'
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: bpmeppelink/family-life
+          ref: main
+          path: family-life
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: game/package-lock.json
-      - run: npm ci
-      - run: npm run build
+          cache-dependency-path: |
+            game/package-lock.json
+            family-life/package-lock.json
+      - run: npm ci && npm run build
+        working-directory: game
+      - run: npm ci && npm run build
+        working-directory: family-life
+      - run: |
+          cp -r family-life/dist game/dist/family-life
+          git -C family-life rev-parse HEAD > game/dist/family-life/version.txt
       - uses: actions/upload-pages-artifact@v3
         with:
           path: game/dist

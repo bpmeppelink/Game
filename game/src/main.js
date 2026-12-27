@@ -3,12 +3,8 @@ import { Renderer } from './engine/renderer.js';
 import { Input } from './engine/input.js';
 import { Player } from './engine/player.js';
 import { AudioSystem } from './engine/audio.js';
-import { goFullscreenLandscape } from './engine/ui.js';
+import { goFullscreenLandscape, showMessage } from './engine/ui.js';
 import { Level1 } from './levels/level1/index.js';
-import { Level2 } from './levels/level2/index.js';
-
-// ?level=2 in de adresbalk = meteen naar level 2 (handig om te testen)
-const START_LEVEL = new URLSearchParams(location.search).get('level') === '2' ? 2 : 1;
 
 const container = document.getElementById('game');
 const startEl = document.getElementById('start');
@@ -22,59 +18,40 @@ const player = new Player(camera);
 const input = new Input(container);
 const engine = { renderer, scene, camera, player, input, audio: null };
 
-const level = START_LEVEL === 1 ? new Level1(engine) : null;
+const level = new Level1(engine);
 renderer.setScene(scene, camera);
 
-// ---- level 2 ----
-let level2 = null;
-function startLevel2() {
-  if (level2) return;
-  running = false;
-  if (engine.audio && engine.audio.ctx) engine.audio.ctx.suspend().catch(() => {});
-  for (const id of ['cam', 'battery', 'message']) { const el = document.getElementById(id); if (el) el.style.display = 'none'; }
-  renderer.renderer.domElement.style.display = 'none';
-  level2 = new Level2(input);
-  level2.build();
-  level2.mount(container);
-  level2.start({ fresh: START_LEVEL !== 2 });
-  window.__level2 = level2;
-}
-engine.onLevelComplete = startLevel2;
+// einde van het spel: tikken = opnieuw beginnen
+engine.onLevelComplete = () => {
+  showMessage('Einde\n\nTik om opnieuw te beginnen');
+  window.addEventListener('pointerup', () => location.reload(), { once: true });
+};
 
-let loaded = START_LEVEL === 2;
+let ready = false;
 async function prepare() {
-  if (level) {
-    try {
-      await Level1.preload(renderer.renderer, (k) => { startText.textContent = `Laden… ${Math.round(k * 100)}%`; });
-    } catch (e) {
-      console.error(e);
-      startText.textContent = 'Laden mislukt. Controleer je internet en ververs de pagina.';
-      return;
-    }
-    startText.textContent = 'Bijna klaar…';
-    await new Promise((r) => setTimeout(r, 30));
-    level.build();
-    // één keer alle shaders klaarzetten achter het startscherm
-    await renderer.renderer.compileAsync(scene, camera);
-    ready = true;
+  try {
+    await Level1.preload(renderer.renderer, (k) => { startText.textContent = `Laden… ${Math.round(k * 100)}%`; });
+  } catch (e) {
+    console.error(e);
+    startText.textContent = 'Laden mislukt. Controleer je internet en ververs de pagina.';
+    return;
   }
-  loaded = true;
+  startText.textContent = 'Bijna klaar…';
+  await new Promise((r) => setTimeout(r, 30));
+  level.build();
+  // één keer alle shaders klaarzetten achter het startscherm
+  await renderer.renderer.compileAsync(scene, camera);
+  ready = true;
   startText.textContent = 'Tik om te beginnen';
 }
-let ready = false;
 prepare();
 
 let running = false, starting = false;
 async function begin() {
-  if (starting || !loaded) return;
+  if (starting || !ready) return;
   starting = true;
   startText.textContent = '…';
   await goFullscreenLandscape();
-  if (START_LEVEL === 2) {
-    startEl.classList.add('hidden');
-    startLevel2();
-    return;
-  }
   engine.audio = new AudioSystem(camera, scene);
   await engine.audio.init();
   level.start();
@@ -94,8 +71,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
-  if (level2) { level2.update(dt); level2.render(); return; }
-  if (!level || !ready) return;
+  if (!ready) return;
   clock.t += dt;
   if (running) {
     const inp = input.read();

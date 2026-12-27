@@ -2,11 +2,15 @@
 <html lang="nl">
 <head>
   <meta charset="utf-8" />
+  <script>
+    // level 2 is nu een eigen spel (Family Life); oude links verwijzen door
+    if (new URLSearchParams(location.search).get('level') === '2') location.replace('family-life/');
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#000000" />
   <link rel="icon" href="data:," />
   <meta name="mobile-web-app-capable" content="yes" />
-  <title>%VITE_GAME_NAME%: %VITE_GAME_PART%</title>
+  <title>%VITE_GAME_NAME%</title>
   <style>
     html, body { margin: 0; height: 100%; background: #000; overflow: hidden; overscroll-behavior: none; touch-action: none; -webkit-user-select: none; user-select: none; }
     #game { position: fixed; inset: 0; touch-action: none; }
@@ -17,7 +21,6 @@
       background: radial-gradient(ellipse at center, rgba(0,0,0,0.55), rgba(0,0,0,0.92)); cursor: pointer; transition: opacity 1.2s; }
     #start.hidden { opacity: 0; pointer-events: none; }
     #start h1 { margin: 0; font-weight: normal; letter-spacing: 0.2em; margin-right: -0.2em; white-space: nowrap; font-size: clamp(32px, 11vh, 72px); text-transform: uppercase; color: #cbbca6; }
-    #start h2 { margin: -1.5vh 0 1.5vh; font-weight: normal; font-style: italic; letter-spacing: 0.06em; font-size: clamp(18px, 5.6vh, 34px); color: #cbbca6; opacity: 0.85; }
     #start p { margin: 0; font-size: clamp(18px, 5.5vh, 30px); opacity: 0.85; animation: pulse 2.4s ease-in-out infinite; }
     #start small { font-size: clamp(13px, 3.6vh, 18px); opacity: 0.55; text-align: center; max-width: 80vw; }
     @keyframes pulse { 50% { opacity: 0.4; } }
@@ -62,7 +65,6 @@
   <div id="battery"><div id="battery-level"></div></div>
   <div id="start">
     <h1>%VITE_GAME_NAME%</h1>
-    <h2>%VITE_GAME_PART%</h2>
     <p id="start-text">Laden…</p>
     <small>Zet je geluid aan en gebruik een koptelefoon</small>
   </div>

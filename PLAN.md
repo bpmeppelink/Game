@@ -1,4 +1,6 @@
-# PLAN — Level 1: de flat (first person horror survival)
+# PLAN — De flat (first person horror survival)
+
+> Sinds 27 december 2026 is dit een los spel dat eindigt met "Einde". Het vroegere level 2 is een eigen spel: Family Life: Happy Home, in de repository bpmeppelink/family-life. De Pages-workflow hier bouwt dat spel mee en zet het op /Game/family-life/.
 
 Een mobiele webgame voor vrienden en familie. Draait in de browser van een Android-telefoon (landscape), zonder server, accounts of betaalde onderdelen. Online via GitHub Pages.
 
@@ -28,7 +30,6 @@ game/
       ui.js             tekst op het scherm, trillen
     levels/
       level1/           de flat (horror)
-      level2/           later: levenssimulatie
   public/textures/      CC0-texturen van Poly Haven
 ```
 
@@ -77,7 +78,7 @@ De engine weet niets van horror. Een level levert alleen een scène, botsvormen,
 - Bij de mand verschijnt "Schuif het dekentje opzij"; vegen/tikken schuift het dekentje weg
 - Onthulling: geen baby, maar het hoofd van de man uit de aangeleverde afbeelding, duivels lachend (sterke trilling)
 - Het beeld knippert als oogleden die dichtvallen, tot alles zwart is: je valt flauw
-- Overgang naar level 2 (je wordt wakker); inhoud van level 2 volgt later
+- Daarna "Einde"; tikken begint het spel opnieuw
 - Let op: de repo en de site zijn openbaar, dus de afbeelding is voor iedereen te zien
 
 ## Testen
