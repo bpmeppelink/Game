@@ -22,6 +22,7 @@ const PhotoShader = {
     uGrain: { value: 0.035 },
     uVignette: { value: 0.42 },
     uGlitch: { value: 0 },
+    uCold: { value: 0 }, // kil blauwgrijs beeld van het startmenu (alleen fel warm licht houdt zijn kleur)
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -34,6 +35,7 @@ const PhotoShader = {
     uniform float uGrain;
     uniform float uVignette;
     uniform float uGlitch;
+    uniform float uCold;
     varying vec2 vUv;
     float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
     void main() {
@@ -56,6 +58,11 @@ const PhotoShader = {
       c = mix(vec3(l), c, 0.84);
       c = mix(c, c * c * (3.0 - 2.0 * c), 0.45);
       c += vec3(-0.004, 0.0, 0.008) * (1.0 - smoothstep(0.0, 0.35, l));
+      if (uCold > 0.0) {
+        float warm = smoothstep(0.16, 0.5, c.r - c.b);
+        vec3 cold = l * vec3(0.8, 0.98, 1.2) + vec3(0.012, 0.019, 0.03);
+        c = mix(c, mix(cold, c, 0.12 + 0.8 * warm), uCold);
+      }
       c *= 1.0 - uVignette * smoothstep(0.12, 0.62, r2);
       // korrel, sterker in het donker; verbergt ook kleurbandjes
       vec2 gp = floor(vUv * uRes);

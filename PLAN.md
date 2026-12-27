@@ -28,6 +28,10 @@ game/
       audio.js          ruimtelijk geluid, synthetische geluiden
       textures.js       laden van Poly Haven-materialen
       ui.js             tekst op het scherm, trillen
+      settings.js       opties van de speler, bewaard op het toestel
+    menu/
+      menu.js           startmenu: titel, Nieuw spel, Opties
+      backdrop.js       decor van het menu (kinderwagen, kraai, natte sneeuw)
     levels/
       level1/           de flat (horror)
   public/textures/      CC0-texturen van Poly Haven
