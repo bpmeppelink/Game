@@ -51,7 +51,7 @@ function litWindowTex() {
 export function buildSurroundings(level, b, scene, colliders) {
   const { M, env } = level;
   const L = LAYOUT;
-  const XL = -160, XR = 110;
+  const XL = -190, XR = 110;
   const BX = L.bridgeX, BW = L.bridgeW / 2;
 
   // ---- extra materialen ----
@@ -159,6 +159,7 @@ export function buildSurroundings(level, b, scene, colliders) {
     if (Math.abs(x - BX) < BW + 3) continue;
     trees.push([x, (L.grass[0] + L.grass[1]) / 2, i]);
   }
+  trees.push([-138.5, 9.4, 40], [-129.6, 9.4, 43]); // langs de route, tot aan het viaduct
   level.nearTrees = trees.filter(([x]) => Math.abs(x) < 30).map(([x, z]) => [x, z]);
   // vier boomvormen, telkens anders gedraaid en geschaald (instanties: goedkoop voor de telefoon)
   const forest = [];
@@ -170,12 +171,12 @@ export function buildSurroundings(level, b, scene, colliders) {
   // ---- hoge straatlantaarns langs de weg (grijze paal met klein lampkopje) ----
   for (let x = -120, n = 0; x < 100; x += 22, n++) {
     if (Math.abs(x - BX) < BW + 2) continue;
-    const works = n % 3 !== 1; // een deel van de lampen is stuk
+    const works = n % 3 !== 1 || x === -32; // een deel van de lampen is stuk
     const z = L.road[1] + 0.25;
     add('metal', new THREE.CylinderGeometry(0.06, 0.09, 8, 8).translate(x, 4, z));
     add('metal', new THREE.BoxGeometry(0.12, 0.08, 1.2).translate(x, 7.95, z - 0.55));
     add(works ? 'poleLamp' : 'hull', new THREE.BoxGeometry(0.22, 0.04, 0.45).translate(x, 7.89, z - 1.0));
-    if (works && Math.abs(x) < 75) level.bakeLights.push({ p: [x, 7.8, z - 1.0], d: [0, -1, -0.12], c: [105, 78, 50], angle: 1.25, pen: 0.8, g: 0, direct: true });
+    if (works && x < 75) level.bakeLights.push({ p: [x, 7.8, z - 1.0], d: [0, -1, -0.12], c: [105, 78, 50], angle: 1.25, pen: 0.8, g: 0, direct: true });
     colliders.push({ type: 'circle', x, z, r: 0.12 });
   }
 
@@ -265,10 +266,10 @@ export function buildSurroundings(level, b, scene, colliders) {
   box('grass', XL, -0.2, L.far, XR, 0.3, L.far + 4);
   box('asphalt', XL, 0.1, L.far + 4, XR, 0.2, L.far + 10);
   box('sidewalk', XL, 0.1, L.far + 10, XR, 0.3, L.far + 14);
-  for (let x = -58; x < 100; x += 11) { if (Math.abs(x - BX) < BW + 3) continue; forest.push([x, 0.3, L.far + 2.2, x, 1.15, x + 60]); }
+  for (let x = -146; x < 100; x += 11) { if (Math.abs(x - BX) < BW + 3) continue; forest.push([x, 0.3, L.far + 2.2, x, 1.15, x + 60]); }
 
   // ---- woonboten aan de overkant ----
-  const boats = [[-44, 16, 0], [-24, 20, 1], [16, 14, 2], [34, 18, 0], [58, 16, 1]];
+  const boats = [[-126, 17, 1], [-98, 15, 0], [-73, 18, 2], [-44, 16, 0], [-24, 20, 1], [16, 14, 2], [34, 18, 0], [58, 16, 1]];
   for (const [bx, len, kind] of boats) {
     const z = L.far - 2.6, w = 4.0, y0 = L.waterY - 0.3, y1 = L.waterY + 0.9;
     const s = new THREE.Shape();
@@ -319,6 +320,25 @@ export function buildSurroundings(level, b, scene, colliders) {
   for (const [x, w, h, d] of [[66, 14, 14, 12], [-76, 18, 22, 14], [85, 10, 30, 10]]) box('facDark', x, 0, Z + 10, x + w, h, Z + 10 + d);
 
 
+  // Hoogbouw met galerijen, liftschacht, balkonschotten en troep op het dak: geen kale doos in de verte
+  function highrise(x, w, h, z, d, seed) {
+    const R = rng(seed), front = z > 20 ? z : z + d, s = z > 20 ? -1 : 1; // galerijen aan de kant van het water
+    box('facTower', x, 0, z, x + w, h, z + d);
+    for (let y = 3; y < h - 1; y += 3) {
+      box('concrete', x, y - 0.18, front, x + w, y, front + s * 1.35);
+      for (let q = x; q < x + w - 0.5; q += 3.4) if (R() > 0.12) box(R() < 0.8 ? 'concrete' : 'cabinWhite', q + 0.06, y, front + s * 1.27, Math.min(x + w, q + 3.34), y + 0.95 + (R() < 0.1 ? 0.7 : 0), front + s * 1.35);
+      for (let q = x + 3.4; q < x + w - 1; q += 6.8) box('concrete', q - 0.07, y, front, q + 0.07, y + 2.82, front + s * 1.3);
+      for (const e of [x - 0.06, x + w - 0.02]) box('concrete', e, y - 0.14, z, e + 0.08, y + 0.1, z + d); // vloerranden in de kopgevel
+    }
+    for (const e of [x - 0.12, x + w - 0.2]) for (const q of [z, z + d - 0.4]) box('concrete', e, 0, q, e + 0.32, h, q + 0.4);
+    // trappenhuis en lift steken boven het dak uit
+    const lx = x + w * (0.25 + R() * 0.4);
+    box('facDark', lx, 0, front + s * 0.02, lx + 3.2, h + 3.2, front + s * 1.9); box('roofDark', lx - 0.1, h + 3.2, front - s * 0.2, lx + 3.3, h + 3.45, front + s * 2);
+    box('concrete', x - 0.25, h, z - 0.25, x + w + 0.25, h + 0.55, z + d + 0.25); box('roofDark', x, h + 0.5, z, x + w, h + 0.6, z + d);
+    for (let i = 0; i < 5; i++) { const q = x + 1 + R() * (w - 4), y = 0.6 + R() * 1.5; box(i % 2 ? 'concrete' : 'roofDark', q, h + 0.5, z + 2 + R() * (d - 6), q + 0.8 + R() * 2, h + 0.5 + y, z + d - 2); }
+    for (let i = 0; i < 3; i++) add('metal', new THREE.CylinderGeometry(0.04, 0.06, 5 + R() * 4, 5).translate(lx + 0.5 + i, h + 5.4, front - s));
+  }
+
   // ================= Links: nieuwbouwrij met rode uitkragende balkons =================
   {
     const x0 = -80, x1 = -9.6, zf = -0.3, h = 12.4;
@@ -350,15 +370,27 @@ export function buildSurroundings(level, b, scene, colliders) {
     box('metal', x0, 0.9, 0.54, x1, 0.95, 0.59);
     box('grass', x0, 0.08, zf, x1, 0.14, 0.55);
     // geparkeerde auto's op de klinkerstraat
-    [[-15, 1, 0x23262b, 1, true], [-31, 0, 0x4a1512, -1], [-43, 1, 0x8d9092, 1, true], [-55, 0, 0x1c2a38, 1]].forEach(([cx, kind, col, dir, wreck]) => car(cx, L.street[0] + 1.0, kind, col, dir, { wreck }));
+    [[-15, 1, 0x23262b, 1, true], [-31, 0, 0x4a1512, -1], [-43, 1, 0x8d9092, 1, true], [-55, 0, 0x1c2a38, 1], [-68.5, 1, 0x3b1d1a, -1, true], [-104.5, 0, 0x2a3136, 1, true], [-135.5, 1, 0x5c6468, 1]].forEach(([cx, kind, col, dir, wreck]) => car(cx, L.street[0] + 1.0, kind, col, dir, { wreck }));
     // dwars over de weg blijven staan
     car(5.5, 13.2, 0, 0, 1, { wreck: true, ry: 0.7 });
     car(-16.5, 14.4, 1, 0x59646a, 1, { ry: 2.6 });
+    car(-74.5, 13.6, 0, 0, 1, { wreck: true, ry: 2.2 });
+    car(-133, 13.9, 0, 0x20313f, 1, { ry: 0.35 });
+    car(-49, 12.8, 1, 0, 1, { wreck: true, ry: 1.1 });
     solid(-25.7, L.street[0] + 0.1, -21.3, L.street[0] + 1.95); // auto onder een hoes (model in buildStreetProps)
     // fietsenrek bij de bomenstrook
     for (let k = 0; k < 6; k++) add('metal', new THREE.TorusGeometry(0.35, 0.02, 4, 10, Math.PI).translate(-19 + k * 0.5, 0.12, L.grass[0] - 0.05));
-    // hoge torens in de verte, aan het eind van de straat
-    for (const [x, w, hh, z, d] of [[-125, 16, 38, -18, 16], [-112, 12, 26, 48, 12], [-140, 20, 22, 44, 18]]) box('facTower', x, 0, z, x + w, hh, z + d);
+    // hoge torens in de verte: achter het viaduct en aan de overkant
+    for (const t of [[-178, 18, 44, -34, 16, 1], [-116, 14, 35, 74, 14, 2], [-146, 22, 29, 60, 16, 3], [-198, 14, 24, 1, 17, 5]]) highrise(...t);
+    // overkant langs de route: oud blok met schilddak, galerijflat, rijtje
+    const zf2 = L.far + 14.5;
+    for (const [a, c, h, k] of [[-137, -117, 9.5, 'facOld'], [-81, -62, 9, 'facRow']]) {
+      box(k, a, 0, zf2, c, h, zf2 + 10);
+      const roof = new THREE.BufferGeometry(), p = [a - 0.3, h, zf2 - 0.4, c + 0.3, h, zf2 - 0.4, c - 4, h + 4.2, zf2 + 5, a + 4, h + 4.2, zf2 + 5, a - 0.3, h, zf2 + 10.4, c + 0.3, h, zf2 + 10.4];
+      roof.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); roof.setIndex([0, 2, 1, 0, 3, 2, 0, 4, 3, 1, 2, 5, 3, 4, 5, 3, 5, 2]); roof.computeVertexNormals(); add('roofDark', roof);
+      for (let x = a + 3; x < c - 2; x += 5.5) { box('facOld', x, h + 2, zf2 + 4.4, x + 0.7, h + 5.3, zf2 + 5.2); box('concrete', x - 0.05, h + 5.3, zf2 + 4.35, x + 0.75, h + 5.4, zf2 + 5.25); }
+    }
+    highrise(-112, 27, 15, zf2 + 1, 11, 4);
   }
 
 
@@ -502,11 +534,11 @@ export function buildSurroundings(level, b, scene, colliders) {
 
   {
     const near = [1, 2, 3].map((k) => treeGeometry(k * 7919 + 13, 1)), far = [4, 5].map((k) => treeGeometry(k * 7919 + 13, 0.35));
-    const sets = [...near, ...far].map((g) => ({ g, m: [] }));
+    const sets = [...near, ...far, ...near, ...far].map((g) => ({ g, m: [] })); // tweede helft: de route naar de flat, apart te verbergen
     const Y = new THREE.Vector3(0, 1, 0);
     for (const [x, y, z, ry, sc, i] of forest) {
-      const close = Math.abs(x) < 26 && z > 0 && z < 20, k = Math.abs(Math.round(i));
-      sets[close ? k % 3 : 3 + (k % 2)].m.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(Y, ry), new THREE.Vector3(sc, sc * (1 + (k % 4) * 0.03), sc)));
+      const close = x < 26 && z > 0 && z < 20, k = Math.abs(Math.round(i)), west = x < -45 ? 5 : 0;
+      sets[west + (close ? k % 3 : 3 + (k % 2))].m.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(Y, ry), new THREE.Vector3(sc, sc * (1 + (k % 4) * 0.03), sc)));
     }
     // omgewaaide boom, half over de weg
     sets[1].m.push(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(1.46, 0.35, 0, 'YXZ')).scale(new THREE.Vector3(1.1, 1.15, 1.1)).setPosition(9.4, 0.32, 9.2));
@@ -515,7 +547,7 @@ export function buildSurroundings(level, b, scene, colliders) {
       if (!m.length) continue;
       const im = new THREE.InstancedMesh(g, M.bark, m.length);
       m.forEach((q, i) => im.setMatrixAt(i, q));
-      im.castShadow = im.receiveShadow = true;
+      im.castShadow = im.receiveShadow = true; im.computeBoundingSphere();
       scene.add(im);
     }
   }

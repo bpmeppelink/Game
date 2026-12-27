@@ -193,6 +193,19 @@ export function rubble(b, x, z, y, r, h, n, seed) {
 
 const FIRE = new THREE.Vector3(4.7, 0, 3.75);
 
+export function sprayMaterial(lines) {
+  return Object.assign(new THREE.MeshStandardMaterial({ map: sprayTex(lines), transparent: true, depthWrite: false, roughness: 0.8 }), { polygonOffset: true, polygonOffsetFactor: -2 });
+}
+
+// Ton met brandend hout erin (de vlammen zelf: makeFire)
+export function fireBarrel(level, b, colliders, at) {
+  const R = rng(15), y = 0.88, r = 0.29, prof = [[r - 0.015, 0], [r, 0.01]]; for (let i = 1; i < 30; i++) { const t = i / 30; prof.push([r + (Math.abs(t - 0.34) < 0.02 || Math.abs(t - 0.67) < 0.02 ? 0.013 : 0) + 0.003 * Math.sin(t * 50), t * y]); } prof.push([r + 0.012, y], [r - 0.012, y], [r - 0.014, 0.45], [0.001, 0.45]);
+  b.add('metal', new THREE.LatheGeometry(prof.map(([p, q]) => new THREE.Vector2(p, q)), 28).translate(at.x, 0, at.z));
+  for (let i = 0; i < 6; i++) { const g = new THREE.BoxGeometry(0.05, 0.75, 0.035); g.rotateZ((R() - 0.5) * 0.7); g.rotateY(i * 1.1); g.translate(at.x + Math.cos(i * 2) * 0.1, 0.78, at.z + Math.sin(i * 2) * 0.1); b.add('cabinWood', g); }
+  colliders.push({ type: 'circle', x: at.x, z: at.z, r: 0.42 });
+  level.bakeLights.push({ p: [at.x, 1.3, at.z], c: [16, 6.6, 1.7], g: 0 });
+}
+
 // Dingen die in de grote bundel van de straat meegaan (moet vóór b.build)
 export function decayStreet(level, b, colliders) {
   const M = level.M;
@@ -233,13 +246,9 @@ export function decayStreet(level, b, colliders) {
 
   // brandende ton: iemand is hier nog niet lang weg
   {
-    const y = 0.88, r = 0.29, prof = [[r - 0.015, 0], [r, 0.01]]; for (let i = 1; i < 30; i++) { const t = i / 30; prof.push([r + (Math.abs(t - 0.34) < 0.02 || Math.abs(t - 0.67) < 0.02 ? 0.013 : 0) + 0.003 * Math.sin(t * 50), t * y]); } prof.push([r + 0.012, y], [r - 0.012, y], [r - 0.014, 0.45], [0.001, 0.45]);
-    b.add('metal', new THREE.LatheGeometry(prof.map(([p, q]) => new THREE.Vector2(p, q)), 28).translate(FIRE.x, 0, FIRE.z));
-    for (let i = 0; i < 6; i++) { const g = new THREE.BoxGeometry(0.05, 0.75, 0.035); g.rotateZ((R() - 0.5) * 0.7); g.rotateY(i * 1.1); g.translate(FIRE.x + Math.cos(i * 2) * 0.1, 0.78, FIRE.z + Math.sin(i * 2) * 0.1); b.add('cabinWood', g); }
-    colliders.push({ type: 'circle', x: FIRE.x, z: FIRE.z, r: 0.42 });
+    fireBarrel(level, b, colliders, FIRE);
     // omgekeerde kratten om op te zitten
     for (let i = 0; i < 4; i++) { const y0 = 0.02 + i * 0.09; for (const [x0, z0, x1, z1] of [[5.55, 3.7, 6.0, 3.715], [5.55, 4.085, 6.0, 4.1], [5.55, 3.7, 5.565, 4.1], [5.985, 3.7, 6.0, 4.1]]) b.box('cabinWood', x0, y0, z0, x1, y0 + 0.075, z1); b.box('cabinWood', 5.55, 0.375, 3.7 + i * 0.103, 6.0, 0.39, 3.79 + i * 0.103); } colliders.push({ type: 'circle', x: 5.78, z: 3.9, r: 0.28 });
-    level.bakeLights.push({ p: [FIRE.x, 1.3, FIRE.z], c: [16, 6.6, 1.7], g: 0 });
   }
 }
 
@@ -360,8 +369,12 @@ export function growStreet(level, parent) {
   grass(parent, G, 9);
   level.ivy = f.build(parent);
 
-  // ---- vuur ----
-  const fire = new THREE.Group(); fire.position.set(FIRE.x, 0.7, FIRE.z);
+  return makeFire(parent, FIRE);
+}
+
+// Vlammen en vonken boven een ton
+export function makeFire(parent, at) {
+  const fire = new THREE.Group(); fire.position.set(at.x, 0.7, at.z);
   const flame = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, side: THREE.DoubleSide,
     uniforms: { uNoise: giUniforms.uNoise, uT: giUniforms.uGiTime },
@@ -388,5 +401,5 @@ export function growStreet(level, parent) {
   }));
   sparks.frustumCulled = false; fire.add(sparks);
   parent.add(fire);
-  return { pos: FIRE.clone().setY(1.45) };
+  return { pos: at.clone().setY(1.45) };
 }
