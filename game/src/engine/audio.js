@@ -1,3 +1,4 @@
+import { fresh } from './fresh.js';
 import * as THREE from 'three';
 
 // Alle geluiden worden in de browser zelf opgewekt (Web Audio). Geen downloads, geen licenties.
@@ -237,7 +238,7 @@ export class AudioSystem {
   }
 
   async loadBuffer(url) {
-    const res = await fetch(url);
+    const res = await fetch(fresh(url));
     return this.ctx.decodeAudioData(await res.arrayBuffer());
   }
 

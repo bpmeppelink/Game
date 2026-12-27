@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fresh } from './fresh.js';
 
 // Vooraf doorgerekend licht. tools/bake.mjs volgt lichtstralen door de hele scène en bewaart per
 // blokje lucht hoeveel licht er uit welke richting komt, inclusief weerkaatsing en schaduw onder
@@ -37,12 +38,12 @@ const volumes = [];
 export async function loadGI() {
   let meta;
   try {
-    const r = await fetch(BASE + 'gi.json');
+    const r = await fetch(fresh(BASE + 'gi.json'));
     if (!r.ok) return false;
     meta = await r.json();
   } catch { return false; }
   await Promise.all(meta.volumes.map(async (v, i) => {
-    const res = await fetch(BASE + v.file);
+    const res = await fetch(fresh(BASE + v.file));
     const buf = new Uint8Array(await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
     const n = v.dim[0] * v.dim[1] * v.dim[2] * 4;
     const mk = (data) => {

@@ -3,6 +3,22 @@
 <head>
   <meta charset="utf-8" />
   <script>
+    // Staat er een nieuwere versie online dan deze (bewaarde) pagina? Dan die openen, maar nooit midden in het spel.
+    (function () {
+      var mine = '__VERSION__', busy = false;
+      function check() {
+        if (busy || document.hidden || (window.__game && window.__game.playing)) return;
+        busy = true;
+        fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : mine; }).then(function (v) {
+          busy = false; v = v.trim();
+          var q = new URLSearchParams(location.search);
+          if (!/^[0-9a-f]{6,12}$/.test(v) || v === mine || q.get('v') === v || (window.__game && window.__game.playing)) return;
+          q.set('v', v); location.replace(location.pathname + '?' + q + location.hash);
+        }).catch(function () { busy = false; });
+      }
+      check();
+      document.addEventListener('visibilitychange', check);
+    })();
     // level 2 is nu een eigen spel (Family Life); oude links verwijzen door
     if (new URLSearchParams(location.search).get('level') === '2') location.replace('family-life/');
   </script>
