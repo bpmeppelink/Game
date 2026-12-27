@@ -40,14 +40,9 @@
     #start.leaving { opacity: 0; pointer-events: none; }
     #start button, #start input { font-family: inherit; }
     #start button { color: inherit; background: none; border: 0; padding: 0; cursor: pointer; outline: none; -webkit-tap-highlight-color: transparent; }
-    #title { position: absolute; left: 0; right: 0; top: 17vh; margin: 0; display: flex; align-items: center; justify-content: center; gap: 0.28em; text-align: center; font: 600 clamp(38px, 17vh, 120px)/1 'Barlow Condensed', 'Arial Narrow', sans-serif;
-      letter-spacing: 0.07em; text-transform: uppercase; white-space: nowrap; color: #e3e6e6; filter: drop-shadow(0 2px 10px rgba(0,0,0,0.8)); transition: opacity 0.5s; }
-    #title .word { -webkit-mask-size: 900px 200px; mask-size: 900px 200px; }
-    /* huisnummerbordje van emaille, scheef aan één schroef */
-    #title .plate { position: relative; box-sizing: border-box; width: 0.86em; height: 1.02em; display: flex; align-items: center; justify-content: center; letter-spacing: 0; color: #14161a; border-radius: 0.07em; transform: rotate(7deg); transform-origin: 50% 8%;
-      background: radial-gradient(circle at 90% 88%, #6b3a1e 0, rgba(107,58,30,0.55) 9%, transparent 24%), radial-gradient(circle at 12% 96%, rgba(96,52,28,0.8) 0, transparent 16%), linear-gradient(160deg, #f0efe8, #c9cac6); box-shadow: inset 0 0 0 0.035em #e9e8e1, inset 0 0 0 0.06em #14161a, 0 0.04em 0.12em rgba(0,0,0,0.8); }
-    #title .plate b { font-weight: 600; font-size: 0.84em; line-height: 1; padding-top: 0.08em; }
-    #title .plate::before { content: ''; position: absolute; left: 50%; top: 0.09em; width: 0.07em; height: 0.07em; margin-left: -0.035em; border-radius: 50%; background: #4a3a30; box-shadow: 0 0.06em 0.05em rgba(110,60,30,0.6); }
+    #title { position: absolute; left: 0; right: 0; top: 1vh; margin: 0; text-align: center; font-size: 10vh; line-height: 1; opacity: 0; transition: opacity 0.9s; pointer-events: none; }
+    #title.drawn { opacity: 1; }
+    #title canvas { display: block; margin: 0 auto; height: min(51vh, 21vw); width: auto; filter: drop-shadow(0 3px 9px rgba(0,0,0,0.75)); }
     #start-text { position: absolute; left: 0; right: 0; top: 62vh; margin: 0; text-align: center; font-size: clamp(17px, 5.4vh, 30px); letter-spacing: 0.06em; text-shadow: 0 1px 6px #000; opacity: 0.8; transition: opacity 0.4s; }
     #start.ready #start-text { animation: pulse 2.8s ease-in-out infinite; }
     #menu-list { position: absolute; left: 50%; top: 45vh; width: min(46vw, 420px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; }

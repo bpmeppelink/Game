@@ -1,34 +1,12 @@
 import '@fontsource/barlow-condensed/latin-400.css';
 import '@fontsource/barlow-condensed/latin-600.css';
+import { drawTitle } from './title.js';
 import { settings, setSetting, RANGES } from '../engine/settings.js';
 
 // Startmenu: titelscherm ("Tik om te beginnen"), daarna de keuzelijst en de opties.
 // Werkt met aanraken, muis en toetsenbord.
 
 const $ = (id) => document.getElementById(id);
-
-// Verweerde verf voor de titel: een masker met afgesprongen schilfers en krassen
-function wornPaint() {
-  const c = document.createElement('canvas'); c.width = 900; c.height = 200;
-  const g = c.getContext('2d'), R = Math.random;
-  g.fillStyle = '#fff'; g.fillRect(0, 0, 900, 200);
-  g.globalCompositeOperation = 'destination-out';
-  for (let i = 0; i < 1500; i++) { g.fillStyle = `rgba(0,0,0,${0.25 + R() * 0.7})`; const s = R() ** 4 * 7 + 0.5; g.beginPath(); g.ellipse(R() * 900, R() * 200, s, s * (0.4 + R() * 0.6), R() * 3, 0, 7); g.fill(); }
-  for (let i = 0; i < 60; i++) { g.strokeStyle = `rgba(0,0,0,${0.3 + R() * 0.6})`; g.lineWidth = 0.6 + R() * 1.4; const x = R() * 900, y = R() * 200; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (R() - 0.3) * 80, y + (R() - 0.5) * 30); g.stroke(); }
-  return `url(${c.toDataURL('image/png')})`;
-}
-
-// Naam van het spel als geschilderde letters; een cijfer aan het eind komt op een huisnummerbordje
-function drawTitle(el) {
-  const name = el.textContent.trim(), [, words, number] = name.match(/^(.*?)(?:\s+(\d+))?$/);
-  const word = document.createElement('span'); word.className = 'word'; word.textContent = words;
-  word.style.maskImage = word.style.webkitMaskImage = wornPaint();
-  el.replaceChildren(word);
-  el.setAttribute('aria-label', name);
-  if (!number) return;
-  const plate = document.createElement('span'), b = document.createElement('b');
-  plate.className = 'plate'; b.textContent = number; plate.append(b); el.append(plate);
-}
 
 export class Menu {
   // hooks: wake() bij de eerste tik, play() bij Nieuw spel, sound(kind), changed(key)
