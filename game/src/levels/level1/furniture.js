@@ -113,7 +113,7 @@ export function furnish({ level, batches, rooms, colliders, M }) {
   }
   // draaifauteuils: cognac bij de deur, oker bij het raam
   { const m = at(-6.0, -3.0, facing(-0.75, 0.65)); ps.add('mid_century_lounge_chair', m); round(-6.0, -3.0, 0.25); geo('pillowRust', mv(m, 0, 0.5, 0.02, 0, -1.25), cushion(0.42, 0.13, 0.42, { r: 0.05, puff: 0.05, seed: 4 })); }
-  { const m = at(-5.98, -0.78, facing(-0.7, -0.7)); ps.add('mid_century_lounge_chair', m, { tint: 0xffd080 }); round(-5.98, -0.78, 0.25); }
+  { const m = at(-5.98, -0.78, facing(-0.15, -1)); ps.add('mid_century_lounge_chair', m, { tint: 0xffd080 }); round(-5.98, -0.78, 0.25); }
 
   // witte inbouwkast naast de suitewand, klimop erop, koffers en rode trommels bovenop
   {

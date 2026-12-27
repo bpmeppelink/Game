@@ -16,6 +16,7 @@ import { vibrate } from './ui.js';
 
 const BASE = import.meta.env.BASE_URL;
 const looks = new Map();
+const OUT = 0.56; // zo ver komt een hangende zombie naar voren als hij uit zijn stoel opstaat
 
 export async function loadZombie(look, renderer) {
   if (looks.has(look)) return;
@@ -197,7 +198,9 @@ export class Zombie {
   get active() { return this.root.visible && this.state !== 'idle' && this.state !== 'sit' && this.state !== 'roam' && this.state !== 'dead'; }
 
   // nog in zijn stoel, of er net uit
-  get seated() { return this.slump && Math.hypot(this.x - this.home.x, this.z - this.home.z) < 0.42; }
+  get seated() { return this.slump && Math.hypot(this.x - this.home.x, this.z - this.home.z) < OUT + 0.06; }
+  // opstaan: de voeten blijven staan en het lijf komt naar voren, zodat hij vóór de stoel staat en niet erin
+  _outOfSeat(k) { const d = OUT * (1 - this.sit); this.x += (this.home.x + Math.sin(this.home.yaw) * d - this.x) * k; this.z += (this.home.z + Math.cos(this.home.yaw) * d - this.z) * k; }
 
   // path: punten die hij eerst afloopt, bijvoorbeeld om een hoek
   // pause: zolang blijft hij aan het eind van dat pad staan kijken
@@ -458,7 +461,7 @@ export class Zombie {
     if (this.knock > 0.02 && !this.seated) { this._move(this.knockDir.x * this.knock * dt, this.knockDir.z * this.knock * dt); this.knock *= Math.exp(-dt * 5); }
     const near = Math.abs(player._y - this.y) < 0.9;
     if (this.limp > 0 && this.state !== 'sit' && !this.sink) this.limp = Math.max(this.limp - dt * 3, this.state === 'rise' ? Math.min(this.limp, 1 - ease((this.t + 1.5) / 2.1)) : 0); // eerst komt het hoofd overeind, dan de rest
-    if (this.state === 'rise') { this.sit = 1 - ease((this.t - 0.3) / 1.7); if (this.t > 2.1) { this.state = 'walk'; this.sit = 0; } }
+    if (this.state === 'rise') { this.sit = 1 - ease((this.t - 0.3) / 1.7); if (this.slump) this._outOfSeat(1); if (this.t > 2.1) { this.state = 'walk'; this.sit = 0; } }
     if (this.state === 'walk' && this.t > 0) {
       const g = this._goal(p) || this, [gx, gz] = g === this ? [Math.sin(this.yaw), Math.cos(this.yaw)] : g === p && dist < 1.2 ? [dx, dz] : this._avoid(g.x - this.x, g.z - this.z), turn = wrapA(Math.atan2(gx, gz) - this.yaw);
       this.yaw += clamp(turn, -1, 1) * Math.min(1, dt * 2.6);
@@ -523,7 +526,7 @@ export class Zombie {
   // Neergeschoten in of vlak voor zijn stoel: hij zakt erin terug en blijft hangen zoals hij zat
   _sinking(dt) {
     const k = Math.min(1, dt * 5);
-    this.x += (this.home.x - this.x) * k; this.z += (this.home.z - this.z) * k; this.yaw += wrapA(this.home.yaw - this.yaw) * k;
+    this._outOfSeat(k); this.yaw += wrapA(this.home.yaw - this.yaw) * k;
     this.sit = Math.min(1, this.sit + dt * 2.2); this.limp = Math.min(1, this.limp + dt * 1.6);
     if (this.sit === 1 && !this._thud) { this._thud = true; this._say('thud', 1.6); }
     if (this.sit === 1 && this.limp === 1 && this.t > 1.4) { this.state = 'dead'; this._thud = false; this.kick.vp = 0; }
@@ -591,9 +594,9 @@ export class Zombie {
     const drop = 0.028 + 0.018 * Math.cos(ph * w * 2) * go + this.buckle * 0.34 * (1 - lie * 0.95) + this.dip * 0.16 * (1 - lie) + sit * (this.hipH - this.seat - 0.1);
     const hx = sway * 0.035 + slow * 0.012 * (1 - go), hz = -0.02 * go + this.buckle * (1 - lie) * 0.05 * -side;
     B.hips.position.set(hx, this.hipH - drop, hz);
-    const hp = 0.05 * go - limp_ * 0.34 + sit * -0.12 + lie * 0.04 * side, hy = Math.cos(ph * w) * 0.13 * go, hr = sway * 0.055 + (this.twist || 0) * lie * 0.25;
+    const hp = 0.05 * go - limp_ * 0.48 + sit * -0.12 + lie * 0.04 * side, hy = Math.cos(ph * w) * 0.13 * go, hr = sway * 0.055 + (this.twist || 0) * lie * 0.25;
     this._rot('hips', hp, hy, hr);
-    const lean = 0.10 + 0.07 * go + 0.06 * this.reach + sit * 0.22 * live - limp_ * 0.12, lk = 1 - lie;
+    const lean = 0.10 + 0.07 * go + 0.06 * this.reach + sit * 0.22 * live - limp_ * 0.12 + (this.slump ? 0.5 * Math.sin(Math.PI * sit) : 0), lk = 1 - lie;
     const limp = dead * (1 - lie) * this.buckle;
     this._rot('spine', (lean * 0.6) * lk + K.p * 0.35 - limp * 0.3 * side + sit * 0.05, -hy * 0.7 + K.y * 0.3, -hr * 1.1 + 0.03 * slow + K.r * 0.3);
     this._rot('chest', (lean * 0.5 + breathe * 0.012) * lk + K.p * 0.6 - limp * 0.35 * side + lie * 0.03, -hy * 0.6 + 0.10 * this.reach + K.y * 0.6 + this.look.yaw * 0.2 * lk, 0.05 * lk + slow * 0.02 + K.r * 0.4);
@@ -610,8 +613,8 @@ export class Zombie {
     const Hq = _q2.copy(B.hips.quaternion), Hi = this._hi ||= new THREE.Quaternion(); Hi.copy(Hq).invert();
     for (const [S, f, sg] of [['L', fL, 1], ['R', fR, -1]]) {
       const hip = _a.copy(this.rest['thigh' + S]).applyQuaternion(Hq).add(B.hips.position);
-      const spread = 0.105 + lie * 0.09 + sit * 0.05 + limp_ * 0.09;
-      const fx = sg * spread, fz = f.z + sit * 0.40 + limp_ * (sg > 0 ? 0.20 : 0.10) + this.buckle * (1 - lie) * 0.02 + lie * (sg > 0 ? 0.03 : 0.10) * side, fy = this.ankle + f.y + lie * (sg > 0 ? 0.0 : 0.06);
+      const spread = 0.105 + lie * 0.09 + sit * 0.05 + limp_ * 0.03;
+      const fx = sg * spread, fz = f.z + sit * (this.slump ? OUT : 0.40) + limp_ * (sg > 0 ? 0.12 : 0.04) + this.buckle * (1 - lie) * 0.02 + lie * (sg > 0 ? 0.03 : 0.10) * side, fy = this.ankle + f.y + lie * (sg > 0 ? 0.0 : 0.06);
       const d = _b.set(fx - hip.x, fy - hip.y, fz - hip.z), a = this.len.thigh, b = this.len.shin, D = clamp(d.length(), 0.25, a + b - 0.004); d.normalize();
       const ca = clamp((a * a + D * D - b * b) / (2 * a * D), -1, 1), sa = Math.sqrt(1 - ca * ca);
       const pole = _c.set(sg * (0.16 + 0.12 * this.buckle), 0, 1).applyQuaternion(_q.setFromEuler(_e.set(0, hy * 0.4, 0))); pole.addScaledVector(d, -pole.dot(d)).normalize();
@@ -630,8 +633,8 @@ export class Zombie {
       const u = this._u ||= V(), l = this._l ||= V();
       mixV(u, [sg * 0.30, -1, 0.10 + sw * 0.16], [sg * (0.24 - 0.1 * gr), -0.42 + 0.35 * gr + tr, 0.95], k);
       mixV(l, [sg * 0.10, -1, 0.42 + sw * 0.18], [-sg * (0.06 + 0.1 * gr), 0.10 + 0.16 * gr + tr, 1], k);
-      if (sit > 0) { u.lerp(_d.set(sg * 0.25, -0.9, 0.45), sit); l.lerp(_d.set(-sg * 0.1, -0.25, 1), sit); }
-      if (limp_ > 0) { u.lerp(_d.set(sg * 0.62, -0.72, 0.30), limp_); l.lerp(_d.set(sg * 0.42, S === 'R' ? -0.95 : -0.42, 0.62), limp_); } // armen slap over de leuningen
+      if (sit > 0) { u.lerp(_d.set(sg * (this.slump ? 0.12 : 0.25), -0.9, 0.45), sit); l.lerp(_d.set(-sg * (this.slump ? 0.3 : 0.1), this.slump ? -0.1 : -0.25, 1), sit); }
+      if (limp_ > 0) { u.lerp(_d.set(sg * 0.42, -0.95, 0.12), limp_); l.lerp(_d.set(sg * 0.30, S === 'R' ? -0.52 : -0.58, 0.78), limp_); } // armen slap over de leuningen
       if (dead) { const sp = S === 'L' ? 1 : 0.62; u.lerp(_d.set(sg * (0.9 * sp + 0.3), -0.55 + 0.4 * flail, side * (0.10 + 0.6 * flail)), this.buckle); l.lerp(_d.set(sg * (0.75 * sp), -0.35 + (S === 'R' ? 0.9 : 0) * lie, side * 0.02 + 0.35 * (1 - lie)), this.buckle); }
       this._rot('clav' + S, 0, -sg * 0.10 * k, sg * (0.03 + 0.05 * k));
       const held = this.hold && this.hold.k > 0.001 && !dead && this._holdArm(S, sg, u, l);
