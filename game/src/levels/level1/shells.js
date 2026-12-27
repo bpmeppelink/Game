@@ -3,8 +3,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // Pakketjes met patronen op straat: opengescheurde doosjes met drie patronen. Je raapt ze op door erlangs te lopen.
 // Samen met de 3 in het wapen zijn dat 33 patronen: vijf zombies kosten er minstens 20, de rest is voor missers.
-// Vóór elke zombie liggen er twee, ook voor die in huis.
-const PACKS = [[-137, 6.9, 1.9], [-124.5, 7.3, 0.5], [-91, 6.8, -0.4], [-81, 3.6, 2.2], [-58, 7.2, 0.9], [-47, 4, -0.7], [-28, 7, 2.6], [-20.9, 5.1, 1.2], [-5.5, 6.6, 0.2], [2.6, 4.6, -1.1]]; // [x, z, draai]
+// Vóór elke zombie liggen er twee, ver genoeg weg om ze te pakken voordat hij je ziet; ook voor die in huis.
+const PACKS = [[-137, 6.9, 1.9], [-130, 5.4, 0.5], [-98, 6.8, -0.4], [-90, 4, 2.2], [-64, 7.2, 0.9], [-57.8, 4.5, -0.7], [-42, 7, 2.6], [-36, 4.2, 1.2], [-5.5, 6.6, 0.2], [2.6, 4.6, -1.1]]; // [x, z, draai]
 const COUNT = 3, REACH = 1.05, SEE = 26;
 
 function packGeometry() {
@@ -47,7 +47,7 @@ export class Shells {
       // een klein lichtje dat af en toe opglimt, zodat je het in het donker kunt vinden
       const glint = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
       glint.position.set(0, 0.11, 0); g.add(m, glint); g.position.set(x, player.groundAt(x, z), z); g.rotation.y = yaw;
-      for (const o of [m, glint]) o.userData.noHit = o.userData.noBake = true;
+      for (const o of [m, glint]) o.userData.noHit = o.userData.noBake = o.userData.live = true;
       scene.add(g); return { g, glint, x, z, taken: false };
     });
   }
