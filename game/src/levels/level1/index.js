@@ -377,7 +377,7 @@ export class Level1 {
     this.fires.push(growRoute(this, this.routeProps, colliders));
 
     // Maanlicht met scherpe schaduwen van bomen en kozijnen (de schaduw wordt één keer getekend)
-    const moon = new THREE.DirectionalLight(0x9db2e0, 0.55);
+    const moon = new THREE.DirectionalLight(0x9db2e0, 1.0);
     moon.target.position.set(-2, 0, 4);
     moon.position.copy(MOON_DIR).multiplyScalar(60).add(moon.target.position);
     this._still(moon, 2048);
@@ -984,10 +984,13 @@ export class Level1 {
     if (!Number.isFinite(this._hit)) this._hit = hit;
     // dichterbij: snel terugregelen, verder weg: rustig weer open
     this._hit += (hit - this._hit) * Math.min(1, dt * (hit < this._hit ? 12 : 5));
-    this._cap = this._cap === undefined ? 2 : this._cap + ((home ? 1 : 2) - this._cap) * Math.min(1, dt * 3);
+    this._cap = this._cap === undefined ? 2 : this._cap + ((home ? 1 : 3) - this._cap) * Math.min(1, dt * 3);
     const expo = Math.min(this._cap, Math.max(0.08, (this._hit / 3.4) ** 1.5));
     this.setZone(player.pos.x < -0.75 && player.pos.z < 0.6 && flat, false, home);
     if (this._zone === 'out') this._outdoor();
+    // op straat is het nergens helemaal donker, anders zie je op een telefoon niets; op de overloop en binnen wel
+    this._dusk = (this._dusk ?? 1) + ((this._zone === 'out' ? 1 : 0) - (this._dusk ?? 1)) * Math.min(1, dt * 2.5);
+    giUniforms.uGiFloor.value.setRGB(0.17, 0.2, 0.27).multiplyScalar(this._dusk);
     if (!window.__noEnv) for (const f of [this.trees, this.grassStreet, this.grassRoute]) f.update(cam, this._moonNew !== false);
     this._moonNew = false;
     // klinken en scharnieren zijn klein maar rijk aan details: alleen van dichtbij
