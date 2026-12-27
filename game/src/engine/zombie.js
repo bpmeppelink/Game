@@ -142,8 +142,9 @@ export class Zombie {
   // nav: raster om de weg te vinden (engine/nav.js); roam: punten waar hij langs dwaalt tot hij wakker wordt
   // pose: 'stand' of 'sit' (seat = hoogte van de zitting in meters); hidden: pas zichtbaar na wake()
   // slump: hangt als een dode achterover in zijn stoel tot hij wakker wordt
-  constructor(level, { look = 'dreads', x = 0, z = 0, yaw = 0, groundAt = () => 0, walkable = () => true, pose = 'stand', seat = 0.46, hidden = false, speed = 0.62, health = 100, scale = 1, indoor = false, nav = null, roam = null, slump = false, onCatch = null, onDeath = null } = {}) {
-    Object.assign(this, { level, lookName: look, groundAt, walkable, speed, maxHealth: health, onCatch, onDeath, hidden, startPose: pose, seat, indoor, nav, roam, slump });
+  // exit: punten die hij afloopt om uit zijn stoel weg te komen
+  constructor(level, { look = 'dreads', x = 0, z = 0, yaw = 0, groundAt = () => 0, walkable = () => true, pose = 'stand', seat = 0.46, hidden = false, speed = 0.62, health = 100, scale = 1, indoor = false, nav = null, roam = null, slump = false, exit = null, onCatch = null, onDeath = null } = {}) {
+    Object.assign(this, { level, lookName: look, groundAt, walkable, speed, maxHealth: health, onCatch, onDeath, hidden, startPose: pose, seat, indoor, nav, roam, slump, exit });
     this.home = { x, z, yaw }; this.pitch = PITCH[look] || 0.85;
     const src = looks.get(look);
     if (!src) throw new Error('zombie niet geladen: ' + look);
@@ -185,7 +186,7 @@ export class Zombie {
     this.kick = { p: 0, y: 0, r: 0, vp: 0, vy: 0, vr: 0 };
     this.pause = 0; this.detour = this.via = null; this.sees = false; this.seeT = 0; this.groanT = 1.5; this.blockedT = 0; this.path = null;
     this.tip.rotation.set(0, 0, 0); this.tip.position.set(0, 0, 0);
-    this.pool.visible = false; this.poolT = 0; this.dip = 0;
+    this.pool.visible = false; this.poolT = 0; this.dip = 0; this.sink = false;
     this.wounds.length = 0; this.stain.uWounds.value = 0;
     this.root.visible = !this.hidden;
     if (this.drops) for (const d of this.drops) d.life = 0;
@@ -195,11 +196,14 @@ export class Zombie {
   get alive() { return this.state !== 'dying' && this.state !== 'dead'; }
   get active() { return this.root.visible && this.state !== 'idle' && this.state !== 'sit' && this.state !== 'roam' && this.state !== 'dead'; }
 
+  // nog in zijn stoel, of er net uit
+  get seated() { return this.slump && Math.hypot(this.x - this.home.x, this.z - this.home.z) < 0.42; }
+
   // path: punten die hij eerst afloopt, bijvoorbeeld om een hoek
   // pause: zolang blijft hij aan het eind van dat pad staan kijken
   wake({ path = null, delay = 0, pause = 0 } = {}) {
     if (this.state !== 'idle' && this.state !== 'sit' && this.state !== 'roam') return;
-    this.root.visible = true; this.path = path ? path.map((p) => ({ x: p[0], z: p[1] })) : null;
+    this.root.visible = true; path ||= this.exit; this.path = path ? path.map((p) => ({ x: p[0], z: p[1] })) : null;
     this.pause = pause; this.t = -delay; this.state = this.sit > 0 ? 'rise' : 'walk';
     this._say('groan', 1.3);
   }
@@ -265,7 +269,7 @@ export class Zombie {
     this._release();
     this.state = 'dying'; this.t = 0; this.fall = 0; this.fallV = 0.4;
     this.fallBack = lz < 0.2; // van voren geraakt: achterover
-    this.headshot = part === 'head';
+    this.headshot = part === 'head'; this.sink = this.seated;
     // waar is er plek om te liggen? anders de andere kant op, of schuin
     const free = (yaw, back) => { let n = 0; for (let d = 0.35; d <= 1.75; d += 0.2) { const s = back ? -1 : 1; if (!this.walkable(this.x + Math.sin(yaw) * d * s, this.z + Math.cos(yaw) * d * s)) break; n++; } return n; };
     let best = -1;
@@ -451,9 +455,9 @@ export class Zombie {
     this.dip *= Math.exp(-dt * 3.2);
     let moved = 0, want = 0;
     if (this.state === 'dead') return this._pose(dt);
-    if (this.knock > 0.02) { this._move(this.knockDir.x * this.knock * dt, this.knockDir.z * this.knock * dt); this.knock *= Math.exp(-dt * 5); }
+    if (this.knock > 0.02 && !this.seated) { this._move(this.knockDir.x * this.knock * dt, this.knockDir.z * this.knock * dt); this.knock *= Math.exp(-dt * 5); }
     const near = Math.abs(player._y - this.y) < 0.9;
-    if (this.limp > 0 && this.state !== 'sit') this.limp = this.state === 'rise' ? Math.min(this.limp, 1 - ease((this.t + 1.5) / 2.1)) : Math.max(0, this.limp - dt * 3); // eerst komt het hoofd overeind, dan de rest
+    if (this.limp > 0 && this.state !== 'sit' && !this.sink) this.limp = Math.max(this.limp - dt * 3, this.state === 'rise' ? Math.min(this.limp, 1 - ease((this.t + 1.5) / 2.1)) : 0); // eerst komt het hoofd overeind, dan de rest
     if (this.state === 'rise') { this.sit = 1 - ease((this.t - 0.3) / 1.7); if (this.t > 2.1) { this.state = 'walk'; this.sit = 0; } }
     if (this.state === 'walk' && this.t > 0) {
       const g = this._goal(p) || this, [gx, gz] = g === this ? [Math.sin(this.yaw), Math.cos(this.yaw)] : g === p && dist < 1.2 ? [dx, dz] : this._avoid(g.x - this.x, g.z - this.z), turn = wrapA(Math.atan2(gx, gz) - this.yaw);
@@ -486,9 +490,10 @@ export class Zombie {
       if (was < 0.5 && this.phase >= 0.5) this._step(true); if (this.phase < was) this._step(false);
     }
     if (this.state === 'grab') this._grabbing(dt);
-    if (!this.alive) this.sit *= Math.exp(-dt * 5); // zittend geraakt: hij glijdt van zijn stoel
+    if (this.sink) this._sinking(dt);
+    else if (!this.alive) this.sit *= Math.exp(-dt * 5); // zittend geraakt: hij glijdt van zijn stoel
     this.y += (this.groundAt(this.x, this.z) - this.y) * Math.min(1, dt * 8);
-    if (this.state === 'dying') this._falling(dt);
+    if (this.state === 'dying' && !this.sink) this._falling(dt);
     // armen komen omhoog als hij dichterbij komt
     const reach = this.state === 'grab' ? 1 : this.state === 'walk' ? clamp(1 - (dist - 1.2) / 2.6, 0.12, 1) : this.state === 'stagger' ? 0.15 : 0;
     this.reach += (reach - this.reach) * Math.min(1, dt * 2.5);
@@ -513,6 +518,15 @@ export class Zombie {
     if (this.t > 0.32) { player.pitch = 0.03 + Math.sin(this.time * 37) * 0.02; player.yaw += Math.sin(this.time * 31) * 0.012; }
     if (this._glitch) this._glitch.uniforms.uGlitch.value = Math.random() < 0.4 ? 0.55 * Math.min(1, this.t) : 0.06;
     if (this.t > 1.15 && !this._caught) { this._caught = true; if (this._glitch) this._glitch.uniforms.uGlitch.value = 0; if (this.onCatch) this.onCatch(this); this._caught = false; }
+  }
+
+  // Neergeschoten in of vlak voor zijn stoel: hij zakt erin terug en blijft hangen zoals hij zat
+  _sinking(dt) {
+    const k = Math.min(1, dt * 5);
+    this.x += (this.home.x - this.x) * k; this.z += (this.home.z - this.z) * k; this.yaw += wrapA(this.home.yaw - this.yaw) * k;
+    this.sit = Math.min(1, this.sit + dt * 2.2); this.limp = Math.min(1, this.limp + dt * 1.6);
+    if (this.sit === 1 && !this._thud) { this._thud = true; this._say('thud', 1.6); }
+    if (this.sit === 1 && this.limp === 1 && this.t > 1.4) { this.state = 'dead'; this._thud = false; this.kick.vp = 0; }
   }
 
   _falling(dt) {

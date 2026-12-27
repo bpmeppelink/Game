@@ -518,7 +518,7 @@ export class Level1 {
 
     // In de fauteuil bij het raam hangt nog iemand. Hij lijkt dood, tot je de woonkamer in komt.
     const yaw = Math.atan2(-0.7, -0.7), c = new Zombie(this, {
-      nav: this.navInside, look: 'stoel', x: -5.98, z: -0.78, yaw, pose: 'sit', seat: 0.4, slump: true, indoor: true, speed: 0.5, scale: 1.03,
+      nav: this.navInside, look: 'stoel', x: -5.98, z: -0.78, yaw, pose: 'sit', seat: 0.4, slump: true, exit: [[-6.02, -1.45]], indoor: true, speed: 0.5, scale: 1.03,
       groundAt: (x, z) => this.engine.player.groundAt(x, z), walkable: this.walkableInside,
       onCatch: () => this._caught(),
     });
@@ -530,8 +530,8 @@ export class Level1 {
   // De zombies in huis: lopen, de weg zoeken en wakker worden
   _updateIndoors(dt) {
     const { player } = this.engine, p = player.pos, c = this.chairZombie;
-    c.root.visible = this._zone !== 'out';
-    if (c.state === 'sit' && this.state === 'inside' && p.x < -5.02 && p.z > -4.06) c.wake({ delay: 1.6, path: [[-6.02, -1.45]] });
+    c.root.visible = this._zone !== 'out' && (c.state !== 'sit' || p.x < -3.2); // vanaf de voordeur is de woonkamer niet te zien
+    if (c.state === 'sit' && this.state === 'inside' && p.x < -5.02 && p.z > -4.06) c.wake({ delay: 3 });
     if (this._zone !== 'out' && this.indoors.some((z) => z.state === 'walk')) this.navInside.update(p.x, p.z);
     for (const z of this.indoors) z.update(dt);
   }
