@@ -5,10 +5,12 @@ import { Player } from './engine/player.js';
 import { AudioSystem } from './engine/audio.js';
 import { goFullscreenLandscape, showMessage } from './engine/ui.js';
 import { Level1 } from './levels/level1/index.js';
+import { settings } from './engine/settings.js';
+import { Menu } from './menu/menu.js';
+import { Backdrop } from './menu/backdrop.js';
 
 const container = document.getElementById('game');
-const startEl = document.getElementById('start');
-const startText = document.getElementById('start-text');
+const curtain = document.getElementById('curtain');
 
 const renderer = new Renderer(container);
 const scene = new THREE.Scene();
@@ -16,7 +18,7 @@ const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerH
 scene.add(camera);
 const player = new Player(camera);
 const input = new Input(container);
-const engine = { renderer, scene, camera, player, input, audio: null };
+const engine = { renderer, scene, camera, player, input, audio: null, playing: false };
 
 const level = new Level1(engine);
 renderer.setScene(scene, camera);
@@ -27,40 +29,72 @@ engine.onLevelComplete = () => {
   window.addEventListener('pointerup', () => location.reload(), { once: true });
 };
 
-let ready = false;
+// ---- opties uit het menu toepassen ----
+const EXPOSURE = renderer.renderer.toneMappingExposure;
+function applySettings() {
+  renderer.renderer.toneMappingExposure = EXPOSURE * settings.bright;
+  if (engine.audio) engine.audio.listener.setMasterVolume(settings.volume);
+  document.getElementById('cam').classList.toggle('on', engine.playing && settings.camcorder);
+}
+applySettings();
+
+const wait = (s) => new Promise((r) => setTimeout(r, s * 1000));
+let audioReady = null;
+const menu = new Menu({
+  // eerste tik: nu mag de browser geluid en volledig scherm geven
+  wake() {
+    goFullscreenLandscape();
+    engine.audio = new AudioSystem(camera, scene);
+    applySettings();
+    audioReady = engine.audio.init().catch((e) => console.warn('geluid start niet', e));
+    engine.audio.startDrone();
+  },
+  play: begin,
+  sound: (kind) => engine.audio && engine.audio.ui(kind),
+  changed: applySettings,
+});
+
+let ready = false, backdrop = null;
 async function prepare() {
   try {
-    await Level1.preload(renderer.renderer, (k) => { startText.textContent = `Laden… ${Math.round(k * 100)}%`; });
+    await Level1.preload(renderer.renderer, (k) => menu.loading(`Laden… ${Math.round(k * 100)}%`));
   } catch (e) {
     console.error(e);
-    startText.textContent = 'Laden mislukt. Controleer je internet en ververs de pagina.';
+    menu.loading('Laden mislukt. Controleer je internet en ververs de pagina.');
     return;
   }
-  startText.textContent = 'Bijna klaar…';
-  await new Promise((r) => setTimeout(r, 30));
+  menu.loading('Bijna klaar…');
+  await wait(0.03);
   level.build();
+  backdrop = new Backdrop(engine, level);
   // één keer alle shaders klaarzetten achter het startscherm
   await renderer.renderer.compileAsync(scene, camera);
   ready = true;
-  startText.textContent = 'Tik om te beginnen';
+  menu.ready();
+  curtain.classList.add('open');
 }
 prepare();
 
-let running = false, starting = false;
+let running = false;
 async function begin() {
-  if (starting || !ready) return;
-  starting = true;
-  startText.textContent = '…';
-  await goFullscreenLandscape();
-  engine.audio = new AudioSystem(camera, scene);
-  await engine.audio.init();
+  goFullscreenLandscape(); // als de speler intussen uit volledig scherm is gegaan
+  await wait(0.7);
+  menu.el.classList.add('leaving');
+  curtain.classList.remove('open');
+  engine.audio.stopDrone();
+  await Promise.all([wait(1.7), audioReady]);
+  // achter het zwarte scherm van het menudecor naar het spel
+  backdrop.dispose(); backdrop = null;
+  menu.remove();
+  document.body.classList.remove('menu');
+  input.read(); // veegbewegingen van voor de start vergeten
+  engine.playing = true;
+  applySettings();
   level.start();
   input.onTap = (x, y) => level.onTap(x, y);
-  startEl.classList.add('hidden');
-  document.getElementById('cam').classList.add('on');
   running = true;
+  curtain.classList.add('open');
 }
-startEl.addEventListener('click', begin);
 
 const clock = { t: 0 };
 let last = performance.now();
@@ -82,9 +116,10 @@ function frame(now) {
     const s = Math.floor(recT), tc = `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
     if (tc !== lastTc) { tcEl.textContent = tc; lastTc = tc; }
   } else {
-    // achter het startscherm al het tafereel tonen
+    // decor van het startmenu; na dispose staat de speler al op zijn plek
     player.update(dt, { mx: 0, my: 0, dx: 0, dy: 0 });
     level.flicker && level.update(dt);
+    if (backdrop) backdrop.update(dt);
   }
   renderer.render(dt, clock.t);
 }
