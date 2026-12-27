@@ -182,7 +182,7 @@ export class Shotgun {
 
   // Patronen opgeraapt
   give(n) {
-    this.reserve += n; this.hud.ammo(this.ammo, this.reserve); this._play('insert', 0.5, 0.9);
+    this.reserve += n; this.hud.ammo(this.ammo, this.reserve); this._play('pick', 0.9);
     vibrate(25); showMessage(`${n} patronen gevonden`, 2.5);
   }
 

@@ -1,5 +1,5 @@
 // Geluiden van het hagelgeweer: schot, patroon en doorladen komen uit een opname van Bas;
-// de lege klik en de vallende huls zijn in de browser opgewekt.
+// de lege klik, de vallende huls en het oprapen zijn in de browser opgewekt.
 
 function render(seconds, sr, build, channels = 2) {
   const ctx = new OfflineAudioContext(channels, Math.ceil(seconds * sr), sr);
@@ -28,10 +28,12 @@ function clicks(sr, seconds, list, slides = []) {
 
 export async function shotgunSounds(audio) {
   const load = (f) => audio.loadBuffer(`sounds/${f}.ogg`).catch((e) => { console.warn('opname niet geladen', f, e); return null; });
-  const [shot, insert, rack, dry, hull] = await Promise.all([
+  const [shot, insert, rack, dry, hull, pick] = await Promise.all([
     load('hagelschot'), load('patroon'), load('doorladen'),
     clicks(audio.sr, 0.2, [[0.0, 0.7, 2600, 0.04]]),
     clicks(audio.sr, 0.6, [[0.0, 0.3, 1900, 0.03], [0.11, 0.2, 2200, 0.03], [0.18, 0.14, 2050, 0.03], [0.22, 0.08, 2300, 0.02]]),
+    // oprapen: geritsel van karton en drie patronen die tegen elkaar tikken
+    clicks(audio.sr, 0.8, [[0.06, 0.45, 1500, 0.05], [0.17, 0.9, 3100, 0.22], [0.25, 0.75, 3650, 0.24], [0.36, 0.95, 4150, 0.34]], [[0, 0.16, 0.5, 3400], [0.12, 0.2, 0.3, 5200]]),
   ]);
-  return { shot, insert, rack, dry, hull };
+  return { shot, insert, rack, dry, hull, pick };
 }
