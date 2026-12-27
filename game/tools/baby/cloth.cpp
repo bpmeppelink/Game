@@ -23,7 +23,7 @@ extern "C" void cloth(float*x,const float*im,int n,const int*e,const float*L,con
    for(int i=0;i<n;i++){if(im[i]<=0)continue;float*q=&p[3*i];float d=G.at(q)-thick;bool hit=false;
     if(d<0){float h=gc*.7f,gr[3],l=0;for(int k=0;k<3;k++){float a[3]={q[0],q[1],q[2]},b[3]={q[0],q[1],q[2]};a[k]+=h;b[k]-=h;gr[k]=G.at(a)-G.at(b);l+=gr[k]*gr[k];}l=sqrtf(l)+1e-9f;for(int k=0;k<3;k++)q[k]-=gr[k]/l*d;hit=true;}
     if(q[2]<floorz){q[2]=floorz;hit=true;}
-    if(fabsf(q[0])>2.36f){q[0]=q[0]>0?2.36f:-2.36f;hit=true;}   // spijlen
+    if(fabsf(q[0])>2.04f){q[0]=q[0]>0?2.04f:-2.04f;hit=true;}   // spijlen
     if(hit)for(int k=0;k<2;k++)q[k]-=(q[k]-x[3*i+k])*fric;}
   }
   for(int i=0;i<n;i++)for(int k=0;k<3;k++){if(im[i]>0){v[3*i+k]=std::min(.08f,std::max(-.08f,p[3*i+k]-x[3*i+k]));x[3*i+k]=p[3*i+k];}}

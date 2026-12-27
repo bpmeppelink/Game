@@ -208,7 +208,7 @@ export class Ending {
     player.frozen = true;
     // je leunt over de rand en ziet het hele bedje; meteen klinkt de lach
     this.stand = { x: CRIB.x - 0.1, z: CRIB.z + SIZE.W / 2 + 0.33 };
-    this.view = this._aim(-0.06, 0.6, -0.06); // midden van het bedje
+    this.view = this._aim(-0.04, 0.62, 0.0); // midden van het bedje
     player.turnTo(this.view.yaw, this.view.pitch, 0.9, this.stand.x, this.stand.z);
     this.fov0 = this.level.engine.camera.fov;
     if (this.cry) { this.cry.stop(); this.cry = null; }
@@ -241,7 +241,7 @@ export class Ending {
     if (this.fov0 && this.phase !== 'black') {
       // eerst het hele bedje in beeld, daarna steeds dichter naar het gezicht
       const cam = this.level.engine.camera, wide = ease((this.phase === 'reveal' ? this.t : 9) / 0.9), near = this.phase === 'reveal' ? 0 : ease(((this.phase === 'laugh' ? this.t : 9) - 0.9) / 3.4);
-      cam.fov = lerp(lerp(this.fov0, 60, wide), 30, near);
+      cam.fov = lerp(lerp(this.fov0, 50, wide), 30, near);
       cam.updateProjectionMatrix();
       if (this.phase === 'laugh') {
         const a = this._aim(this.headWorld.x - CRIB.x + 0.02, this.headWorld.y - F + 0.05, this.headWorld.z - CRIB.z);

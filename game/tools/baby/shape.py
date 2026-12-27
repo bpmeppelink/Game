@@ -28,7 +28,7 @@ def pose(v, detail=True):
                 v = turn(v, weights(b), rot(np.cross(t - a, n), cur[j - 1] * (1.15 if sg > 0 else .8) * CS), a)
     # beentjes iets opgetrokken en uit elkaar
     for s, sg in SIDE:
-        for b, e, tgt in (('upperleg01', 'lowerleg01', (.16 * sg, -.95, .24)), ('lowerleg01', 'foot', (.10 * sg, -.95, -.25))):
+        for b, e, tgt in (('upperleg01', 'lowerleg01', (.10 * sg, -.95, .30)), ('lowerleg01', 'foot', (-.02 * sg, -.95, -.35))):
             c = bone(f'{b}.{s}', v)[0]; v = turn(v, weights(f'{b}.{s}'), between(bone(f'{e}.{s}', v)[0] - c, tgt), c)
     return v
 TW = dict(L=1.0, R=-1.0); CS = -1
@@ -148,13 +148,16 @@ def gown():
     return part('gown', Y, (F2, FT2), T2, W)
 gown()
 def blanket():
-    nx, ny = 92, 104; w, h = 5.6, 5.4; u, t = np.meshgrid(np.linspace(0, 1, nx), np.linspace(0, 1, ny)); u, t = u.ravel(), t.ravel(); a = -.16
+    global sdf
+    from scipy.ndimage import gaussian_filter
+    sdf = gaussian_filter(sdf.reshape(gn), (3.2, 2.2, 1.6)).ravel().copy()                 # jute is stijf: overspant de kuil tussen de beentjes
+    nx, ny = 92, 104; w, h = 5.2, 5.0; u, t = np.meshgrid(np.linspace(0, 1, nx), np.linspace(0, 1, ny)); u, t = u.ravel(), t.ravel(); a = -.16
     X = (u - .5) * w; Y = -t * h; k = .74                                              # iets ineengeschoven: hij valt in plooien
     n = lambda f1, f2, ph: np.sin(X * f1 + ph + 1.3 * np.sin(Y * f2 + ph)); g_ = X * .75 + Y * .66; Z = 1.05 + .26 * np.sin(g_ * 3.1 + 1.6 * np.sin(Y * .9 + X * .5)) + .13 * np.sin(g_ * 6.3 - X * 1.2 + 2 * np.sin(Y * 1.3)) + .10 * n(3.3, 1.1, 1); rest = np.stack([X, Y], 1)
     x_ = (X * np.cos(a) - Y * np.sin(a)) * k - .12; y_ = (X * np.sin(a) + Y * np.cos(a)) * k - 4.72; top = np.exp(-t * 9); y_ -= top * .15 * np.sin(X * 5); P = np.stack([x_, y_, Z + top * .15 * (1 + np.sin(X * 7))], 1)
     i = np.arange(nx * ny).reshape(ny, nx); q = np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 4); F = np.vstack([q[:, [0, 2, 1]], q[:, [0, 3, 2]]])
     pr = lambda a, b: np.stack([a.ravel(), b.ravel()], 1); E = np.vstack([pr(i[:, :-1], i[:, 1:]), pr(i[:-1], i[1:])]); D = np.vstack([pr(i[:-1, :-1], i[1:, 1:]), pr(i[:-1, 1:], i[1:, :-1])]); Q = np.vstack([pr(i[:, :-3], i[:, 3:]), pr(i[:-3], i[3:])]); A = np.vstack([E, D, Q]); L = np.linalg.norm(rest[A[:, 0]] - rest[A[:, 1]], axis=1)
-    Y_ = sim(P, np.ones(len(P)), A, L, np.r_[np.full(len(E), .95), np.full(len(D), .3), np.full(len(Q), .22)], .16, MAT + .045, 150, 12, .006, .75, .06)
+    Y_ = sim(P, np.ones(len(P)), A, L, np.r_[np.full(len(E), .95), np.full(len(D), .3), np.full(len(Q), .22)], .13, MAT + .045, 150, 12, .006, .75, .06)
     part('blanket', Y_, (F, F), np.stack([u, t], 1) * 1016 + 4, np.tile(np.eye(len(BN))[0], (len(P), 1)))
 blanket()
 def slab(name, nx, ny, w, l, cy, fn):
@@ -163,7 +166,7 @@ def slab(name, nx, ny, w, l, cy, fn):
     i = np.arange(nx * ny).reshape(ny, nx); q = np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 4); F = np.vstack([q[:, [0, 1, 2]], q[:, [0, 2, 3]]])
     x, y, W_, H_ = BED[name]; T = np.stack([(a + 1) / 2 * W_ + x, (1 - b) / 2 * H_ + y], 1) if name == 'pillow' else np.stack([(1 - b) / 2 * W_ + x, (a + 1) / 2 * H_ + y], 1)
     part(name, P, (F, F), T, np.tile(np.eye(len(BN))[0], (len(P), 1)))
-Lm, Wm, CY = 9.75, 4.75, -6.43
+Lm, Wm, CY = 8.52, 4.15, -5.82
 wv = lambda x, y: np.sin(x * 2.3 + 1.7 * np.sin(y * 1.1)) * np.sin(y * 1.9 + x * .7)
 bt = np.sort(V[np.unique(f)][:, 2]); tree = cKDTree(V[np.unique(f)][:, :2])
 def under(P, top, soft):
@@ -180,7 +183,7 @@ def pillow(a, b, w, l):
     P = np.stack([x, y, MAT - .02 + (.62 + cr) * k], 1); c, s_ = np.cos(.07), np.sin(.07); P[:, :2] = P[:, :2] @ np.array([[c, s_], [-s_, c]]); Q = P + [0, PC, 0]; z = under(Q, P[:, 2], .03); g = z.reshape(-1, NX)
     import cv2; g2 = cv2.GaussianBlur(g, (0, 0), 2.6); P[:, 2] = np.where(k > 0, g2.ravel(), P[:, 2]); return P
 NX = 80
-slab('pillow', NX, 64, 3.6, 2.3, PC, pillow)
+slab('pillow', NX, 64, 3.3, 2.2, PC, pillow)
 if __name__ == '__main__':
     import cv2, sys
     print({p['name']: (len(p['V']), len(p['F'])) for p in parts}); print({k: x.round(2).tolist() for k, x in JP.items()}); print('achterkant hoofd', V[np.unique(f)][V[np.unique(f)][:, 1] > -3][:, 2].min(), 'rug', V[np.unique(f)][V[np.unique(f)][:, 1] < -3.5][:, 2].min())

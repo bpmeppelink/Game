@@ -10,7 +10,7 @@ import { bikeGeometry, lanternGeometry } from './props.js';
 import { buildApartment, ROOMS } from './apartment.js';
 import { buildSurroundings, buildStreetProps } from './surroundings.js';
 import { decayStreet, growStreet } from './overgrowth.js';
-import { buildRoute, growRoute, START } from './route.js';
+import { buildRoute, growRoute, START, ROW } from './route.js';
 import { Ending, loadBaby } from './ending.js';
 import { Shotgun } from '../../weapon/shotgun.js';
 import { loadHand } from '../../weapon/hands.js';
@@ -62,7 +62,7 @@ function skyMaterial() {
 const MATS = ['brick', 'plinth', 'concrete', 'klinker', 'asphalt', 'grass', 'roof', 'bark', 'plaster', 'flaking', 'ruined', 'laminate', 'oak', 'darkwood', 'wornwood', 'peel', 'marble',
   'leather', 'linen', 'corduroy', 'carpet', 'terry', 'steelrust', 'greensteel', 'granito', 'planks', 'mud', 'stoep', 'tilewhite', 'tilebeige', 'tiledark', 'vinyl', 'checker'];
 const FACS = ['facTower', 'facDark', 'facRow', 'facOld', 'facNew', 'facRust', 'facRed', 'fac60', 'facBack'];
-const TEXTURES = [...MATS.flatMap((m) => [m + '_d', m + '_n', m + '_a']), ...FACS.flatMap((m) => [m + '_d', m + '_e', m + '_a']), 'noise_x', 'water_n', 'sky', 'art_d', 'flora_d', 'flora_n', 'verf_d', 'verf_n', 'gelakt_d', 'gelakt_n', 'gelakt_a'];
+const TEXTURES = [...MATS.flatMap((m) => [m + '_d', m + '_n', m + '_a']), ...FACS.flatMap((m) => [m + '_d', m + '_e', m + '_a']), 'noise_x', 'water_n', 'sky', 'art_d', 'flora_d', 'flora_n', 'verf_d', 'verf_n', 'gelakt_d', 'gelakt_n', 'gelakt_a', 'wieg_d', 'wieg_n', 'wieg_a'];
 
 function curtainTexture() {
   // vitrage: lichte stof met verticale plooien en wat vlekken, gezien door donker glas
@@ -390,6 +390,7 @@ export class Level1 {
       { type: 'box', minX: -0.8, maxX: 0.8, minZ: -12, maxZ: H.landingZ }, // achterwand overloop
     );
     for (const ox of BLOCKS) {
+      if (ox) colliders.push({ type: 'box', minX: ox - 1.05, maxX: ox + 1.05, minZ: 0, maxZ: H.stairZ0 }); // trappen van de buren
       colliders.push({ type: 'box', minX: ox + 4.4, maxX: ox + 7.4, minZ: 0, maxZ: 0.55 });
       colliders.push({ type: 'box', minX: ox - 9.25, maxX: ox - 5.75, minZ: 0, maxZ: 0.66 }); // uitstekende woonkamer
     }
@@ -577,7 +578,7 @@ export class Level1 {
     if (this._zone === key) return;
     this._zone = key;
     for (const g of this.apt.rooms) g.visible = all || inside || hall || g.userData.street;
-    this._outdoor(all, inside, hall);
+    this._outdoor(all, inside);
     // spiegelvlak: de natte straat, of de vloer van de woning
     const mir = this.engine.renderer.mirror;
     if (all) mir.set(false); else if (inside || hall) mir.set(true, H.F1, 2, 2.6); else mir.set(true, 0, 1, 14);
@@ -590,7 +591,7 @@ export class Level1 {
     const { x } = this.engine.player.pos;
     this.streetProps.visible = all || (!inside && x > -78);
     this.routeProps.visible = all || (!inside && x < -14);
-    if (!all && !inside && !hall) for (const g of this.apt.rooms) g.visible = !!g.userData.street && x > -45; // van ver zie je niet wat er achter de ramen staat
+    if (this._zone === 'out') for (const g of this.apt.rooms) g.visible = !!g.userData.street && x > -45; // van ver zie je niet wat er achter de ramen staat
     if (all || inside) return;
     const cx = x > -14 ? -2 : -2 + Math.round((x + 2) / 18) * 18, m = this.moon;
     if (m.target.position.x === cx) return;
@@ -792,6 +793,11 @@ export class Level1 {
     const p = player.pos;
     switch (this.state) {
       case 'street':
+        // de portieken onderweg lijken op dat van de flat, maar zijn dichtgetimmerd
+        if (p.z < H.stairZ0 + 0.8 && this.time > (this._blockedT || 0) && ROW.blocks.some((x) => Math.abs(p.x - x) < 1.5)) {
+          this._blockedT = this.time + 12;
+          showMessage('Dichtgetimmerd\nDe flat is verderop, met het flikkerende raam', 5);
+        }
         // aankomst bij de trap: automatisch stoppen
         if (p.x > -1.3 && p.x < 1.3 && p.z < H.stairZ0 + 1.2) {
           this.state = 'atStairs';

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { worldUV } from '../../engine/textures.js';
-import { paint } from '../../engine/assets.js';
+import { scan } from '../../engine/assets.js';
 import { tube, slab, outline } from './shapes.js';
 
 // Oud wit ledikant met gebogen kopeinden, ronde spijlen en een houten mobile. Lengte langs x, oorsprong op de vloer.
@@ -28,8 +28,8 @@ function bar(pts, w, h, seg = 26) {
 const merge = (list) => mergeGeometries(list.map((g) => { const q = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(q.attributes)) if (!['position', 'normal', 'uv'].includes(k)) q.deleteAttribute(k); return q; }));
 
 export function buildCrib(env) {
-  const { L, W, rail } = CRIB, g = new THREE.Group(), parts = [], add = (geo) => parts.push(worldUV(geo, 0.55, true));
-  const wood = paint(0xb9b19c, { peel: -0.16, dirt: 1, low: 0.25, floor: 4.0, roughness: 0.6, envMap: env });
+  const { L, W, rail } = CRIB, g = new THREE.Group(), parts = [], add = (geo) => parts.push(worldUV(geo, 0.42, true));
+  const wood = scan('wieg', { envMap: env, surf: { dirt: 0.9, floor: 4.0 } });
   const arc = (z) => 0.985 + 0.13 * Math.cos(Math.PI * z / (W * 0.98)); // bovenkant van een kopeinde
   for (const sx of [-1, 1]) {
     const x = sx * (L / 2 - 0.025);

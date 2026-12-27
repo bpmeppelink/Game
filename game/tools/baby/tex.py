@@ -52,7 +52,7 @@ def head():
     Q = P.copy()
     for e in eyes:
         dx, dy = x - e[0], (y - e[1]) * 1.12; q = np.hypot(dx, dy) + .02 * f3(P, 3., 151); fr = sm(-.1, .15, z - e[2] + .2)
-        c = mix(c, c * rgb(150, 112, 124), sm(.40, .20, q) * .8 * fr); c = mix(c, c * rgb(130, 72, 72), sm(.215, .165, q) * .8 * fr)          # donkere kringen, rode rand
+        c = mix(c, c * rgb(146, 122, 140), sm(.40, .20, q) * .8 * fr); c = mix(c, c * rgb(140, 92, 100), sm(.215, .165, q) * .75 * fr)          # donkere kringen, rode rand
         an = np.arctan2(dy, dx); h = h - .30 * np.maximum(0, np.sin(q * 62 + 1.5 * np.sin(an * 3))) * sm(.17, .24, q) * sm(.42, .28, q) * (dy < .02) * fr; r = r - .15 * sm(.21, .17, q) * fr
         h = h - .35 * np.exp(-((q - .30 - .03 * np.sin(an * 2)) / .012) ** 2) * (dy < 0) * fr
     dm = np.hypot((x - mo[0]) * .72, (y - mo[1]) * 1.1); fr = sm(-.35, 0, z - mo[2]); lip = sm(.215, .16, dm + .012 * f3(P, 6., 161)) * fr
@@ -90,9 +90,9 @@ def gown():
 gown()
 # ---- ogen, tanden, mond ----
 x, y, w, h = [q * K for q in RECT['eye']]; Y, X = np.mgrid[0:h, 0:w].astype(f32); q = np.hypot(X - w / 2, Y - h / 2) / 108; an = np.arctan2(Y - h / 2, X - w / 2)
-c = np.ones((h, w, 3), f32) * rgb(186, 182, 172); c = mix(c, np.broadcast_to(rgb(150, 96, 84), c.shape), sm(.55, 1.0, q + .06 * N(h, w, 14)) * .8); ve = sm(.75, 1.9, np.cos(an * 17 + 2.5 * N(h, w, 18)) + N(h, w, 7) * .55) * sm(.42, .8, q); c = mix(c, np.broadcast_to(rgb(120, 34, 28), c.shape), ve * .7)
+c = np.ones((h, w, 3), f32) * rgb(160, 158, 150); c = mix(c, np.broadcast_to(rgb(150, 96, 84), c.shape), sm(.55, 1.0, q + .06 * N(h, w, 14)) * .8); ve = sm(.75, 1.9, np.cos(an * 17 + 2.5 * N(h, w, 18)) + N(h, w, 7) * .55) * sm(.42, .8, q); c = mix(c, np.broadcast_to(rgb(120, 34, 28), c.shape), ve * .7)
 iris = sm(.47, .40, q); c = mix(c, np.broadcast_to(rgb(166, 176, 182), c.shape) * (1 + .06 * np.sin(an * 60 + N(h, w, 6) * 2))[..., None], iris * .9); c = mix(c, c * .72, np.exp(-((q - .44) / .035) ** 2) * .8); c = mix(c, np.broadcast_to(rgb(128, 138, 146), c.shape), sm(.21, .13, q) * .55)
-c = mix(c, np.broadcast_to(rgb(206, 208, 204), c.shape), sm(.3, 1.4, N(h, w, 16)) * .35 * sm(.6, .3, q)); put(A1, RECT['eye'], K, c, np.zeros((h, w)), np.full((h, w), .1), 1.)
+c = mix(c, np.broadcast_to(rgb(184, 188, 186), c.shape), sm(.3, 1.4, N(h, w, 16)) * .35 * sm(.6, .3, q)); put(A1, RECT['eye'], K, c, np.zeros((h, w)), np.full((h, w), .1), 1.)
 x, y, w, h = [q * K for q in RECT['teeth']]; Y, X = np.mgrid[0:h, 0:w].astype(f32); t = Y / h; n = fbm(h, w, 9); c = mix(np.broadcast_to(rgb(70, 40, 24), (h, w, 3)), np.broadcast_to(rgb(196, 172, 122), (h, w, 3)), sm(.0, .55, t + .13 * n)); c = mix(c, np.broadcast_to(rgb(66, 34, 20), c.shape), sm(.6, 1.5, N(h, w, 5)) * .75); c = mix(c, np.broadcast_to(rgb(80, 14, 10), c.shape), sm(.3, .0, t + .1 * n) * .8); put(A1, RECT['teeth'], K, c, n * .2, np.full((h, w), .28), .3)
 x, y, w, h = [q * K for q in RECT['flesh']]; put(A1, RECT['flesh'], K, np.ones((h, w, 3), f32) * rgb(66, 18, 18), np.zeros((h, w)), np.full((h, w), .35), 1.)
 # ---- jutelap: grof geweven draden, gaten en rafels ----
@@ -127,7 +127,7 @@ tick(BED['mattress'], 1, rgb(176, 164, 136), [(.60, .84, 44, 16, .1), (.80, .25,
 # ---- schaduw in plooien en onder het lijf ----
 o = 0; FF = []
 for p in parts: FF.append(p['F'] + o); p['o'] = o; o += len(p['V'])
-VV = np.vstack([p['V'] for p in parts]); NN = np.vstack([p['N'] for p in parts]); FF = np.vstack(FF); n = 110; i = np.arange(n) + .5; zz = 1 - 1.7 * i / n; a = np.pi * (1 + 5 ** .5) * i; D = np.stack([np.cos(a) * np.sqrt(1 - zz ** 2), np.sin(a) * np.sqrt(1 - zz ** 2), zz], 1); ao = np.zeros(len(VV)); ws = ao.copy(); W_ = 800; c0 = np.array([0, CY + .4, .2]); sc = 62.
+VV = np.vstack([p['V'] for p in parts]); NN = np.vstack([p['N'] for p in parts]); FF = np.vstack(FF); n = 110; i = np.arange(n) + .5; zz = 1 - 1.7 * i / n; a = np.pi * (1 + 5 ** .5) * i; D = np.stack([np.cos(a) * np.sqrt(1 - zz ** 2), np.sin(a) * np.sqrt(1 - zz ** 2), zz], 1); ao = np.zeros(len(VV)); ws = ao.copy(); W_ = 800; c0 = np.array([0, CY + .4, .2]); sc = 70.
 for d in D:
     e = np.cross(d, [0, 1., 0] if abs(d[1]) < .9 else [1., 0, 0]); e /= np.linalg.norm(e); g = np.cross(d, e); q = VV - c0; p = np.stack([q @ e * sc + W_ / 2, q @ g * sc + W_ / 2, q @ d], 1); z, _, _ = mh.rast(p, FF, W_, W_); nd = np.clip(NN @ d, 0, 1); pp = p + np.c_[NN @ e, NN @ g, NN @ d] * [.05 * sc, .05 * sc, .05]; ix = np.clip(pp[:, :2].astype(int), 0, W_ - 1); ao += nd * (z[ix[:, 1], ix[:, 0]] < pp[:, 2] + .06); ws += nd
 ao = np.clip(ao / np.maximum(ws, 1e-3), 0, 1); ao = .08 + .92 * ao ** .85
@@ -144,7 +144,7 @@ for A, nm in ((A1, 'a'), (A2, 'b')):
     im = (np.clip(A['col'], 0, 1) * 255 + .5).astype(np.uint8)[:, :, ::-1]; cv2.imwrite(f'{OUT}_{nm}col.png', im if nm == 'a' else np.dstack([im, (A['a'] * 255).astype(np.uint8)])); cv2.imwrite(f'{OUT}_{nm}nrm.png', ((nr * .5 + .5) * 255 + .5).astype(np.uint8)[:, :, ::-1])
     orm = np.stack([A['ao'], np.clip(A['r'], .05, 1), np.zeros_like(A['ao'])], -1); cv2.imwrite(f'{OUT}_{nm}orm.png', cv2.resize((orm * 255 + .5).astype(np.uint8), None, fx=.5, fy=.5, interpolation=cv2.INTER_AREA)[:, :, ::-1])
 # ---- GLB: hoofd (met vormverandering 'open'), lijf en bed ----
-SC = .118; tr = lambda p: (np.asarray(p) - [0, CY, MAT]) * SC; bufs, acc, views = [], [], []
+SC = .135; tr = lambda p: (np.asarray(p) - [0, CY, MAT]) * SC; bufs, acc, views = [], [], []
 def add(a, ct, ty, tg=None, mm=False):
     b = a.tobytes(); off = sum(map(len, bufs)); bufs.append(b + b'\0' * (-len(b) % 4)); v = dict(buffer=0, byteOffset=off, byteLength=a.nbytes)
     if tg: v['target'] = tg

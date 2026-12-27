@@ -183,7 +183,7 @@ export function buildRoute(level, main, scene, colliders) {
     colliders.push({ type: 'box', minX: ox - 1.2, maxX: ox + 1.2, minZ: 0, maxZ: H.stairZ0 + 0.05 });
     solid(ox - 9.25, 0, ox - 5.4, 0.66); solid(ox + 4.4, 0, ox + 7.4, 0.55);
     // trap versperd met planken
-    boards(b, 'cabinWood', ox - 0.95, ox + 0.95, 0.9, 2.6, 0.3, ox + 7);
+    boards(b, 'cabinWood', ox - 0.95, ox + 0.95, 0.35, 2.7, 0.62, ox + 7);
     boards(b, 'cabinWood', ox + 1.4, ox + 3, 0.8, 2.35, 0, ox + 2); boards(b, 'cabinWood', ox - 8.25, ox - 6.1, 0.8, 2.35, 0.64, ox + 3);
     if (ox < -100) boards(b, 'cabinWood', ox - 3.3, ox - 1.9, 3.55, 5.25, 0, ox + 1);
     const q = (k, x, y, w, h, z, r = 0) => b.add(k, new THREE.PlaneGeometry(w, h).rotateZ(r).translate(x, y, z));
