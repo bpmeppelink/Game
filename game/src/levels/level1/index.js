@@ -452,7 +452,6 @@ export class Level1 {
     this.outside = new Outside(this);
     this.shells = new Shells(this);
     this.weapon = new Shotgun(this);
-    this.ending.addArm(this.weapon.M);
     this.finish();
     this.weapon.ready();
     this.outside.ready();
@@ -832,9 +831,8 @@ export class Level1 {
       }
       this.apt.update(dt);
       this.ending.update(dt);
-      // bij het ledikant stopt hij: dat moment is van het einde
-      const quiet = ['reveal', 'laugh', 'blink', 'black'].includes(this.ending.phase);
-      if (quiet && this.hallZombie.alive) this.hallZombie.root.visible = false; else { if (this.hallZombie.state === 'walk' && this._zone !== 'out') this.navInside.update(player.pos.x, player.pos.z); this.hallZombie.update(dt); }
+      if (this.hallZombie.state === 'walk' && this._zone !== 'out') this.navInside.update(player.pos.x, player.pos.z);
+      this.hallZombie.update(dt);
       this.outside.update(dt);
       if (moved) this.roomLight.shadow.needsUpdate = true;
     }
@@ -896,7 +894,6 @@ export class Level1 {
   }
 
   onTap(x, y) {
-    if (this.ending && this.state === 'inside' && this.ending.onTap()) return;
     const { camera, audio } = this.engine;
     const ray = new THREE.Raycaster();
     ray.setFromCamera(new THREE.Vector2((x / window.innerWidth) * 2 - 1, -(y / window.innerHeight) * 2 + 1), camera);
@@ -979,7 +976,7 @@ export class Level1 {
     for (const d of this.apt.doors) for (const m of d.meshes) if (m.name === 'knob') m.visible = Math.hypot(d.pivot.position.x - player.pos.x, d.pivot.position.z - player.pos.z) < 5;
     this.sky.position.copy(cam.position); // de lucht reist mee, anders loop je hem uit
     this._probe(player.pos);
-    player.flashlight.intensity = player.flashBase * k * expo * (this.ending && ['reveal', 'laugh', 'blink'].includes(this.ending.phase) ? 0.42 : 1);
+    player.flashlight.intensity = player.flashBase * k * expo;
     if (this.bounce) {
       this.bounce.position.copy(cam.position).addScaledVector(dir, Math.max(0.1, this._hit * 0.65));
       this.bounce.intensity = player.flashlight.intensity * 0.036 * (this._hit < 9 ? 1 : 0);
