@@ -191,7 +191,7 @@ export class Zombie {
     // richting van de klap ten opzichte van waar hij naar kijkt
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw), lz = dir.x * s + dir.z * c, lx = dir.x * c - dir.z * s, f = pellets / 9, K = this.kick;
     if (!this.alive) { K.vp += lz * 1.5 * f; return; }
-    this.health -= pellets * (part === 'head' ? 26 : part === 'torso' ? 8 : 5);
+    this.health -= pellets * (part === 'head' ? 26 : part === 'torso' ? 12 : 7);
     K.vp += (part === 'leg' ? 1 : -1) * -lz * 7 * f; K.vy += lx * 5 * f + (part === 'arm' ? 4 * f : 0); K.vr -= lx * 4 * f;
     this.knock = 1.1 * f * (part === 'leg' ? 0.5 : 1); this.knockDir = { x: dir.x, z: dir.z };
     if (this.state === 'idle' || this.state === 'sit') this.wake();

@@ -480,7 +480,31 @@ export function buildApartment(level, scene) {
     for (let i = 0; i < 14; i++) { const g = new THREE.CircleGeometry(0.03 + R3() * 0.05, 3); g.rotateX(-Math.PI / 2); g.rotateY(R3() * 6); g.translate(-2.6 + (R3() - 0.5) * 1.2, F + 0.005, -0.6 - R3() * 0.6); b.add('glassClear', g); }
   }
 
-  growInside({ F, C, rooms, b });
+  // ================= Deuren (tik om te openen of te sluiten) =================
+  const knob = M.blackMetal;
+  const doors = [];
+  const mk = (hinge, end, swing, angle, style = 'panel', mat = M.doorPaint, height = DOOR_H, openAngle = 1.55) => {
+    const t = [end[0] - hinge[0], end[1] - hinge[1]];
+    const sign = Math.sign(swing[0] * -t[1] + swing[1] * t[0]) || 1;
+    const d = new Door({ hinge, end, y: F, height, wood: mat, glass: M.glassFrost, knob, style, openSign: sign, openAngle, angle });
+    scene.add(d.pivot);
+    doors.push(d);
+    return d;
+  };
+  mk([-4.96, -3.86], [-4.96, -3.19], [-1, 0], 0.55); // woonkamer (half open)
+  mk([-4.78, -2.755], [-4.03, -2.755], [0, 1], 0); // slaapkamer voor
+  mk([-3.795, -3.73], [-3.795, -3.22], [-1, 0], 0, 'panel', M.doorPaint, 2.025); // kast (net onder de bovendorpel)
+  mk([-3.5, -4.83], [-2.9, -4.83], [0, -1], 0, 'glassTop', M.doorPaint, 2.025); // toilet
+  mk([-5.32, -5.7], [-5.32, -5.03], [-1, 0], 1.3); // eetkamer (open: het huilen komt hierachter vandaan)
+  mk([-4.7, -5.915], [-4.15, -5.915], [0, -1], 1.5); // keuken (open)
+  mk([-2.32, -5.975], [-2.99, -5.975], [0, -1], 0, 'panel', M.doorPaint, DOOR_H, 2.7); // slaapkamer achter: draait helemaal weg tegen de muur, anders kun je niet langs de kast
+  mk([-2.07, -8.715], [-2.83, -8.715], [0, 1], 0, 'glassTop', M.doorPaint, 2.05, 1.57); // badkamer
+  mk([-8.37, -8.715], [-7.53, -8.715], [0, 1], 0, 'glass', M.doorPaint, DOOR_H, 1.2); // balkondeur (tot de eetkamerstoel)
+  mk([-4.82, -8.715], [-4.11, -8.715], [0, 1], 0, 'glassTop', M.doorPaint, DOOR_H, 1.3); // achterdeur keuken (tot de vuilniszak)
+  mk([-7.72, -4.565], [-7.02, -4.565], [0, 1], 0.9, 'glass', M.doorPaint, DOOR_H, 1.32); // suitedeur links (tot de schouw)
+  mk([-6.31, -4.565], [-7.01, -4.565], [0, 1], 0.15, 'glass'); // suitedeur rechts
+
+  growInside({ F, C, rooms, b, doors });
 
   const meshes = b.build(scene);
   for (const k of ['woon', 'rest']) { batches[k].build(rooms[k].group); }
@@ -498,30 +522,6 @@ export function buildApartment(level, scene) {
     rooms.woon.group.add(fan);
   }
   for (const k of ['woon', 'rest']) rooms[k].props.build(rooms[k].group, { env });
-
-  // ================= Deuren (tik om te openen of te sluiten) =================
-  const knob = M.blackMetal;
-  const doors = [];
-  const mk = (hinge, end, swing, angle, style = 'panel', mat = M.doorPaint, height = DOOR_H) => {
-    const t = [end[0] - hinge[0], end[1] - hinge[1]];
-    const sign = Math.sign(swing[0] * -t[1] + swing[1] * t[0]) || 1;
-    const d = new Door({ hinge, end, y: F, height, wood: mat, glass: M.glassFrost, knob, style, openSign: sign, openAngle: 1.55, angle });
-    scene.add(d.pivot);
-    doors.push(d);
-    return d;
-  };
-  mk([-4.96, -3.86], [-4.96, -3.19], [-1, 0], 0.55); // woonkamer (half open)
-  mk([-4.78, -2.755], [-4.03, -2.755], [0, 1], 0); // slaapkamer voor
-  mk([-3.795, -3.73], [-3.795, -3.22], [-1, 0], 0); // kast
-  mk([-3.5, -4.83], [-2.9, -4.83], [0, -1], 0, 'glassTop'); // toilet
-  mk([-5.32, -5.7], [-5.32, -5.03], [-1, 0], 1.3); // eetkamer (open: het huilen komt hierachter vandaan)
-  mk([-4.7, -5.915], [-4.15, -5.915], [0, -1], 1.3); // keuken (open)
-  mk([-2.32, -5.91], [-2.99, -5.91], [0, -1], 0); // slaapkamer achter
-  mk([-2.07, -8.715], [-2.83, -8.715], [0, 1], 0, 'glassTop', M.doorPaint, 2.05); // badkamer
-  mk([-8.37, -8.715], [-7.53, -8.715], [0, 1], 0, 'glass', M.doorPaint); // balkondeur
-  mk([-4.82, -8.715], [-4.11, -8.715], [0, 1], 0, 'glassTop', M.doorPaint); // achterdeur keuken
-  mk([-7.72, -4.565], [-7.02, -4.565], [0, 1], 0.9, 'glass'); // suitedeur links
-  mk([-6.31, -4.565], [-7.01, -4.565], [0, 1], 0.15, 'glass'); // suitedeur rechts
 
   const update = (dt) => {
     blades.rotation.y += dt * 0.9;

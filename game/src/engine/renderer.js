@@ -7,6 +7,10 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { Mirror } from './mirror.js';
 import { giUniforms } from './gi.js';
 
+// Een lamp vlak bij een muur of deur: echt licht komt uit een spiegeltje van een paar centimeter, niet uit
+// één punt. Zonder deze afvlakking brandt alles binnen een halve meter helemaal wit uit.
+THREE.ShaderChunk.lights_pars_begin = THREE.ShaderChunk.lights_pars_begin.replace('max( pow( lightDistance, decayExponent ), 0.01 )', '( pow( lightDistance, decayExponent ) + 0.4 )');
+
 // Camerabeeld: een scherpe nachtopname zoals van een moderne camera. Lichte lensvervorming van kleur
 // aan de randen, verscherping, contrast, fijne korrel en vignet. Alleen bij een schrikmoment
 // (uGlitch) hapert het beeld nog even als een oude band.
