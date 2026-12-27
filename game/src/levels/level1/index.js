@@ -13,6 +13,8 @@ import { decayStreet, growStreet } from './overgrowth.js';
 import { buildRoute, growRoute, START, ROW } from './route.js';
 import { Ending, loadBaby } from './ending.js';
 import { Shells } from './shells.js';
+import { Burn } from './burn.js';
+import { loadFire } from '../../engine/fire.js';
 import { Shotgun } from '../../weapon/shotgun.js';
 import { loadHand } from '../../weapon/hands.js';
 import { Zombie, loadZombie, loadVoices } from '../../engine/zombie.js';
@@ -224,7 +226,7 @@ export class Level1 {
     let done = 0; const all = [];
     const track = (p) => { all.push(p); return p.then((v) => { done++; onProgress(done / all.length); return v; }); };
     const jobs = TEXTURES.map((t) => track(loadTextures([t])));
-    jobs.push(track(loadProps(['binnen'])), track(loadProps(['buiten'])), track(loadGI()), track(loadHand()), ...['dreads', 'stoel', ...OUTSIDE_LOOKS].map((l) => track(loadZombie(l, renderer))), track(loadBaby(renderer)));
+    jobs.push(track(loadProps(['binnen'])), track(loadProps(['buiten'])), track(loadGI()), track(loadHand()), ...['dreads', 'stoel', ...OUTSIDE_LOOKS].map((l) => track(loadZombie(l, renderer))), track(loadBaby(renderer)), track(loadFire()));
     await Promise.all(jobs);
   }
 
@@ -452,6 +454,7 @@ export class Level1 {
     this.outside = new Outside(this);
     this.shells = new Shells(this);
     this.weapon = new Shotgun(this);
+    this.burn = new Burn(this, scene);
     this.finish();
     this.weapon.ready();
     this.outside.ready();
@@ -857,7 +860,7 @@ export class Level1 {
     this._battery(dt);
     this.weapon.update(dt);
     this.shells.update(dt);
-
+    this.burn.update(dt);
   }
 
   _story(dt) {

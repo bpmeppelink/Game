@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { hand } from './hands.js';
 import { watchModel } from './watch.js';
 import { worldMaterials } from './model.js';
+import { CAN } from '../levels/level1/jerrycan.js';
 
 // De drie grepen, vastgezet ten opzichte van het wapen (zie model.js voor de assen).
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -63,4 +64,16 @@ export function barArm(M, r = 0.022) {
   const W = worldMaterials(M), m = frame(-1, [0.12, -0.12, -1], [0, -1, 0.1], [-0.0135, -0.03, 0.004], [0, r + 0.001, 0]);
   const g = make(W, -1, m, (p) => Math.hypot(p.y, p.z) - r, { curl: [[0.6, 0.9, 0.4], [0.6, 0.9, 0.4], [0.6, 0.9, 0.4], [0.6, 0.9, 0.4]], thumb: [0.25, 0.2, 0.3, 0.2] }, watchModel(W, -0.4));
   const o = new THREE.Group(); o.add(g); o.aim = g.aim; return o;
+}
+
+// Rechterhand om de beugel van de jerrycan (levels/level1/jerrycan.js); de tuit wijst naar links.
+export function canHand(M) {
+  const [bx, by] = CAN.bar, r = 0.0085, m = frame(1, [0.12, -0.05, 1], [0, -1, -0.05], [0.0135, -0.03, 0.004], [bx, by + r + 0.001, 0]);
+  return make(M, 1, m, (p) => Math.hypot(p.y - by, p.z) - r, { curl: [[0.6, 0.9, 0.4], [0.6, 0.9, 0.4], [0.6, 0.9, 0.4], [0.6, 0.9, 0.4]], thumb: [0.25, 0.2, 0.3, 0.2] });
+}
+
+// Rechterhand om een brandende aansteker; de aansteker staat rechtop in de oorsprong, x = opzij
+export function lighterHand(M) {
+  const m = frame(1, [-0.86, 0.36, -0.36], [-0.36, 0, 0.93], [0.0095, -0.06, 0.006], [0, -0.004, -0.0065]);
+  return make(M, 1, m, null, { curl: [[0.1, 1.25, 0.8], [0.15, 1.35, 0.9], [0.3, 1.4, 0.9], [0.45, 1.4, 0.9]], thumb: [0.5, -0.1, 0.3, -0.1] });
 }

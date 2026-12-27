@@ -93,7 +93,7 @@ export class Shotgun {
     s.connect(g).connect(a.listener.getInput()); s.start(a.ctx.currentTime + delay); return s;
   }
 
-  get allowed() { return this.active; }
+  get allowed() { return this.active && !this.stowed; } // stowed: je hebt iets anders in je handen
 
   reload() {
     if (this.allowed && this.state === 'idle' && !this.reserve && this.ammo < MAX) showMessage('Geen losse patronen meer\nZoek een pakketje', 2.5);
@@ -349,7 +349,7 @@ export class Shotgun {
     const inside = l._zone === 'in', pr = inside ? l._probeNow : l.streetProbe;
     if (pr && pr !== this._probe) {
       this._probe = pr;
-      for (const m of [...Object.values(this.M), ...Object.values(this.M.world || {})]) { m.envMap = pr.t; (m.userData.envLum ||= { value: 0 }).value = pr.l; }
+      for (const m of [...Object.values(this.M), ...Object.values(this.M.world || {}), ...(this.extraMats || [])]) { m.envMap = pr.t; (m.userData.envLum ||= { value: 0 }).value = pr.l; }
       gunBox.pos.value.copy(inside ? pr.pos : new THREE.Vector4(0, 0, 0, 0)); if (inside) { gunBox.min.value.copy(pr.min); gunBox.max.value.copy(pr.max); }
     }
   }
