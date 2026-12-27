@@ -64,7 +64,7 @@ async function recordedVoices(audio) {
     const a = Math.round(t * sr), b = audio.ctx.createBuffer(1, Math.round(d * sr), sr);
     b.copyToChannel(all.getChannelData(0).subarray(a, a + b.length), 0); c[k] = b;
   }
-  return { groans: [c.growl, c.roar, c.snarl, c.breath], scream: c.roar, pain: c.grunt, rattle: c.breath, gain: 1.6 };
+  return { groan: [c.growl, c.roar, c.snarl, c.breath], scream: c.roar, pain: [c.grunt, c.growl, c.snarl], rattle: c.breath, gain: 1.6 };
 }
 
 let voices = null;
@@ -99,7 +99,7 @@ export function loadVoices(audio) {
   voices ||= (async () => {
     const sr = audio.sr, v = (...a) => voiceBuffer(sr, ...a);
     const [g1, g2, g3, scream, pain, rattle, thud] = await Promise.all([v(2.2, 78, { rise: 0.25 }), v(1.6, 92, { rise: -0.15, rough: 0.8 }), v(2.8, 66, { rise: 0.4, breath: 0.8 }), v(1.5, 165, { rise: 0.75, rough: 0.9, breath: 0.9, open: 1.55 }), v(0.55, 130, { rise: 0.5, open: 1.3 }), v(2.6, 52, { rise: -0.3, rough: 1, breath: 1 }), thudBuffer(sr)]);
-    const own = { groans: [g1, g2, g3], scream, pain, rattle, thud };
+    const own = { groan: [g1, g2, g3], scream, pain, rattle, thud };
     try { return { ...own, ...await recordedVoices(audio) }; } catch (e) { console.warn('zombiestemmen niet geladen', e); return own; }
   })();
   return voices;
@@ -288,9 +288,9 @@ export class Zombie {
     const { audio } = this.level.engine; if (!audio) return;
     loadVoices(audio).then((v) => {
       let b = v[kind], rate = 0.94 + Math.random() * 0.12;
-      if (kind === 'groan') { const l = v.groans.filter((q) => q !== this.lastGroan); b = this.lastGroan = l[Math.floor(Math.random() * l.length)]; }
+      if (Array.isArray(b)) { const l = b.filter((q) => q !== this.lastVoice); b = this.lastVoice = l[Math.floor(Math.random() * l.length)]; } // nooit twee keer hetzelfde achter elkaar
       if (kind !== 'thud') vol *= v.gain || 1; // de opname is zachter dan de zelfgemaakte stem
-      if (kind !== 'thud') rate *= this.pitch * (kind === 'scream' ? 1.18 : kind === 'rattle' ? 0.85 : 1);
+      if (kind !== 'thud') rate *= this.pitch * (kind === 'scream' ? 1.18 : kind === 'pain' ? 1.1 : kind === 'rattle' ? 0.85 : 1);
       audio.oneShot(b, V(this.x, this.y + 1.6, this.z), vol, 1.6, rate);
       if (kind !== 'thud') this.jawKick = kind === 'scream' ? 1 : 0.6;
     });
