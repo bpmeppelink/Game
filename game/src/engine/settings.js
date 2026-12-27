@@ -1,6 +1,6 @@
 // Instellingen van de speler (startmenu > Opties), bewaard op het toestel.
 const KEY = 'flat-opties';
-const DEFAULTS = { volume: 1, look: 1, bright: 1, vibrate: true, camcorder: true };
+const DEFAULTS = { volume: 1, look: 1, bright: 1, vibrate: true, camcorder: true, tape: true, fps: false };
 // grenzen van de schuiven
 export const RANGES = { volume: [0, 1], look: [0.4, 2], bright: [0.6, 1.6] };
 
