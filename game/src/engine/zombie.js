@@ -81,7 +81,7 @@ function rayCapsule(o, d, a, b, r) {
 // Opname van Bas, in stukjes [begin, duur] in seconden. Lukt laden niet, dan klinkt de zelfgemaakte stem hieronder.
 const CLIPS = { growl: [0, 1.02], roar: [1.22, 1.57], snarl: [2.99, 1.22], grunt: [4.41, 0.5], breath: [5.11, 1.67] };
 // Eigen toonhoogte per zombie, zodat ze niet hetzelfde klinken
-const PITCH = { dreads: 0.86, terras1: 1, terras2: 0.78, terras3: 0.93, trompet: 0.71 };
+const PITCH = { dreads: 0.86, terras1: 1, terras2: 0.78, terras3: 0.93, trompet: 0.71, stoel: 0.66 };
 async function recordedVoices(audio) {
   const all = await audio.loadBuffer('sounds/zombie.ogg'), sr = all.sampleRate, c = {};
   for (const [k, [t, d]] of Object.entries(CLIPS)) {
@@ -141,8 +141,9 @@ export class Zombie {
   // walkable(x, z, r?): kan hij hier staan? groundAt(x, z): hoogte van de vloer
   // nav: raster om de weg te vinden (engine/nav.js); roam: punten waar hij langs dwaalt tot hij wakker wordt
   // pose: 'stand' of 'sit' (seat = hoogte van de zitting in meters); hidden: pas zichtbaar na wake()
-  constructor(level, { look = 'dreads', x = 0, z = 0, yaw = 0, groundAt = () => 0, walkable = () => true, pose = 'stand', seat = 0.46, hidden = false, speed = 0.62, health = 100, scale = 1, indoor = false, nav = null, roam = null, onCatch = null, onDeath = null } = {}) {
-    Object.assign(this, { level, lookName: look, groundAt, walkable, speed, maxHealth: health, onCatch, onDeath, hidden, startPose: pose, seat, indoor, nav, roam });
+  // slump: hangt als een dode achterover in zijn stoel tot hij wakker wordt
+  constructor(level, { look = 'dreads', x = 0, z = 0, yaw = 0, groundAt = () => 0, walkable = () => true, pose = 'stand', seat = 0.46, hidden = false, speed = 0.62, health = 100, scale = 1, indoor = false, nav = null, roam = null, slump = false, onCatch = null, onDeath = null } = {}) {
+    Object.assign(this, { level, lookName: look, groundAt, walkable, speed, maxHealth: health, onCatch, onDeath, hidden, startPose: pose, seat, indoor, nav, roam, slump });
     this.home = { x, z, yaw }; this.pitch = PITCH[look] || 0.85;
     const src = looks.get(look);
     if (!src) throw new Error('zombie niet geladen: ' + look);
@@ -179,7 +180,7 @@ export class Zombie {
     this.x = x; this.z = z; this.yaw = yaw; this.y = this.groundAt(x, z);
     this.state = this.startPose === 'sit' ? 'sit' : this.roam ? 'roam' : 'idle'; this.roamAt = 0;
     this.health = this.maxHealth; this.t = 0; this.time = Math.random() * 50; this.phase = Math.random(); this.v = 0;
-    this.sit = this.startPose === 'sit' ? 1 : 0;
+    this.sit = this.startPose === 'sit' ? 1 : 0; this.limp = this.slump ? 1 : 0;
     this.reach = 0; this.alert = 0; this.jaw = 0; this.look = { yaw: 0, pitch: 0 }; this.fall = 0; this.fallV = 0; this.buckle = 0;
     this.kick = { p: 0, y: 0, r: 0, vp: 0, vy: 0, vr: 0 };
     this.pause = 0; this.detour = this.via = null; this.sees = false; this.seeT = 0; this.groanT = 1.5; this.blockedT = 0; this.path = null;
@@ -452,6 +453,7 @@ export class Zombie {
     if (this.state === 'dead') return this._pose(dt);
     if (this.knock > 0.02) { this._move(this.knockDir.x * this.knock * dt, this.knockDir.z * this.knock * dt); this.knock *= Math.exp(-dt * 5); }
     const near = Math.abs(player._y - this.y) < 0.9;
+    if (this.limp > 0 && this.state !== 'sit') this.limp = this.state === 'rise' ? Math.min(this.limp, 1 - ease((this.t + 1.5) / 2.1)) : Math.max(0, this.limp - dt * 3); // eerst komt het hoofd overeind, dan de rest
     if (this.state === 'rise') { this.sit = 1 - ease((this.t - 0.3) / 1.7); if (this.t > 2.1) { this.state = 'walk'; this.sit = 0; } }
     if (this.state === 'walk' && this.t > 0) {
       const g = this._goal(p) || this, [gx, gz] = g === this ? [Math.sin(this.yaw), Math.cos(this.yaw)] : g === p && dist < 1.2 ? [dx, dz] : this._avoid(g.x - this.x, g.z - this.z), turn = wrapA(Math.atan2(gx, gz) - this.yaw);
@@ -570,32 +572,32 @@ export class Zombie {
       return { z: z * go + (S === 'L' ? -0.05 : 0.05) * (1 - go), y: y * go, pitch: pitch * go };
     };
     const fL = foot('L'), fR = foot('R');
-    const sway = Math.sin(ph * w) * go, breathe = Math.sin(T * 1.7), slow = Math.sin(T * 0.63);
+    const sway = Math.sin(ph * w) * go, limp_ = this.limp, live = 1 - limp_, breathe = Math.sin(T * 1.7) * live, slow = Math.sin(T * 0.63) * live;
     // bekken: zakt door bij stappen, helt naar het standbeen
     const drop = 0.028 + 0.018 * Math.cos(ph * w * 2) * go + this.buckle * 0.34 * (1 - lie * 0.95) + this.dip * 0.16 * (1 - lie) + sit * (this.hipH - this.seat - 0.1);
     const hx = sway * 0.035 + slow * 0.012 * (1 - go), hz = -0.02 * go + this.buckle * (1 - lie) * 0.05 * -side;
     B.hips.position.set(hx, this.hipH - drop, hz);
-    const hp = 0.05 * go + sit * -0.12 + lie * 0.04 * side, hy = Math.cos(ph * w) * 0.13 * go, hr = sway * 0.055 + (this.twist || 0) * lie * 0.25;
+    const hp = 0.05 * go - limp_ * 0.34 + sit * -0.12 + lie * 0.04 * side, hy = Math.cos(ph * w) * 0.13 * go, hr = sway * 0.055 + (this.twist || 0) * lie * 0.25;
     this._rot('hips', hp, hy, hr);
-    const lean = 0.10 + 0.07 * go + 0.06 * this.reach + sit * 0.22, lk = 1 - lie;
+    const lean = 0.10 + 0.07 * go + 0.06 * this.reach + sit * 0.22 * live - limp_ * 0.12, lk = 1 - lie;
     const limp = dead * (1 - lie) * this.buckle;
     this._rot('spine', (lean * 0.6) * lk + K.p * 0.35 - limp * 0.3 * side + sit * 0.05, -hy * 0.7 + K.y * 0.3, -hr * 1.1 + 0.03 * slow + K.r * 0.3);
     this._rot('chest', (lean * 0.5 + breathe * 0.012) * lk + K.p * 0.6 - limp * 0.35 * side + lie * 0.03, -hy * 0.6 + 0.10 * this.reach + K.y * 0.6 + this.look.yaw * 0.2 * lk, 0.05 * lk + slow * 0.02 + K.r * 0.4);
     // hoofd: scheef, kijkt naar de speler, schokt af en toe
-    const tw = Math.max(0, Math.sin(T * 0.9) * Math.sin(T * 2.3) - 0.72) * 3.2;
-    const flop = dead * this.buckle, ny = this.look.yaw * 0.75 * (1 - flop), np = -this.look.pitch - (lean + hp) * 0.72;
-    this._rot('neck', np * 0.45 * (1 - flop) - K.p * 0.35 - flop * 0.35 * side * (1 - lie * 0.6), ny * 0.45, (0.05 + 0.03 * slow) * (1 - flop) - K.r * 0.3);
-    this._rot('head', np * 0.55 * (1 - flop) - K.p * 0.5 - flop * 0.25 * side * (1 - lie * 0.5) + tw * 0.05, ny * 0.55 + tw * 0.12 + flop * lie * (0.75 + (this.twist || 0)) * (this.fallBack ? 1 : 1.6), (0.12 + 0.05 * Math.sin(T * 0.8) + tw * 0.1) * (1 - flop) - K.r * 0.4 + flop * 0.15);
+    const tw = Math.max(0, Math.sin(T * 0.9) * Math.sin(T * 2.3) - 0.72) * 3.2 * live;
+    const flop = dead * this.buckle, ny = this.look.yaw * 0.75 * (1 - flop), np = (-this.look.pitch - (lean + hp) * 0.72) * live - limp_ * 0.30;
+    this._rot('neck', np * 0.45 * (1 - flop) - K.p * 0.35 - flop * 0.35 * side * (1 - lie * 0.6), ny * 0.45, (0.05 + 0.03 * slow + limp_ * 0.16) * (1 - flop) - K.r * 0.3);
+    this._rot('head', np * 0.55 * (1 - flop) - K.p * 0.5 - flop * 0.25 * side * (1 - lie * 0.5) + tw * 0.05, ny * 0.55 + tw * 0.12 + flop * lie * (0.75 + (this.twist || 0)) * (this.fallBack ? 1 : 1.6), (0.12 + 0.05 * Math.sin(T * 0.8) * live + tw * 0.1 + limp_ * 0.16) * (1 - flop) - K.r * 0.4 + flop * 0.15);
     // kaak: het model staat met open mond; hij klapt dicht en open
-    const open = clamp(0.25 + 0.2 * Math.sin(T * 2.1) * Math.sin(T * 1.3) + 1.1 * (this.jawKick || 0) + (this.state === 'grab' ? 0.35 + 0.35 * Math.sin(T * 19) : 0) + dead * 0.35, 0, 1.5);
+    const open = clamp(0.25 + limp_ * 0.75 + 0.2 * live * Math.sin(T * 2.1) * Math.sin(T * 1.3) + 1.1 * (this.jawKick || 0) + (this.state === 'grab' ? 0.35 + 0.35 * Math.sin(T * 19) : 0) + dead * 0.35, 0, 1.5);
     this._rot('jaw', lerp(-0.16, 0.10, open), 0, 0);
 
     // benen: bekend waar heup en voet zijn, knie volgt daaruit
     const Hq = _q2.copy(B.hips.quaternion), Hi = this._hi ||= new THREE.Quaternion(); Hi.copy(Hq).invert();
     for (const [S, f, sg] of [['L', fL, 1], ['R', fR, -1]]) {
       const hip = _a.copy(this.rest['thigh' + S]).applyQuaternion(Hq).add(B.hips.position);
-      const spread = 0.105 + lie * 0.09 + sit * 0.05;
-      const fx = sg * spread, fz = f.z + sit * 0.40 + this.buckle * (1 - lie) * 0.02 + lie * (sg > 0 ? 0.03 : 0.10) * side, fy = this.ankle + f.y + lie * (sg > 0 ? 0.0 : 0.06);
+      const spread = 0.105 + lie * 0.09 + sit * 0.05 + limp_ * 0.09;
+      const fx = sg * spread, fz = f.z + sit * 0.40 + limp_ * (sg > 0 ? 0.20 : 0.10) + this.buckle * (1 - lie) * 0.02 + lie * (sg > 0 ? 0.03 : 0.10) * side, fy = this.ankle + f.y + lie * (sg > 0 ? 0.0 : 0.06);
       const d = _b.set(fx - hip.x, fy - hip.y, fz - hip.z), a = this.len.thigh, b = this.len.shin, D = clamp(d.length(), 0.25, a + b - 0.004); d.normalize();
       const ca = clamp((a * a + D * D - b * b) / (2 * a * D), -1, 1), sa = Math.sqrt(1 - ca * ca);
       const pole = _c.set(sg * (0.16 + 0.12 * this.buckle), 0, 1).applyQuaternion(_q.setFromEuler(_e.set(0, hy * 0.4, 0))); pole.addScaledVector(d, -pole.dot(d)).normalize();
@@ -615,13 +617,14 @@ export class Zombie {
       mixV(u, [sg * 0.30, -1, 0.10 + sw * 0.16], [sg * (0.24 - 0.1 * gr), -0.42 + 0.35 * gr + tr, 0.95], k);
       mixV(l, [sg * 0.10, -1, 0.42 + sw * 0.18], [-sg * (0.06 + 0.1 * gr), 0.10 + 0.16 * gr + tr, 1], k);
       if (sit > 0) { u.lerp(_d.set(sg * 0.25, -0.9, 0.45), sit); l.lerp(_d.set(-sg * 0.1, -0.25, 1), sit); }
+      if (limp_ > 0) { u.lerp(_d.set(sg * 0.62, -0.72, 0.30), limp_); l.lerp(_d.set(sg * 0.42, S === 'R' ? -0.95 : -0.42, 0.62), limp_); } // armen slap over de leuningen
       if (dead) { const sp = S === 'L' ? 1 : 0.62; u.lerp(_d.set(sg * (0.9 * sp + 0.3), -0.55 + 0.4 * flail, side * (0.10 + 0.6 * flail)), this.buckle); l.lerp(_d.set(sg * (0.75 * sp), -0.35 + (S === 'R' ? 0.9 : 0) * lie, side * 0.02 + 0.35 * (1 - lie)), this.buckle); }
       this._rot('clav' + S, 0, -sg * 0.10 * k, sg * (0.03 + 0.05 * k));
       const held = this.hold && this.hold.k > 0.001 && !dead && this._holdArm(S, sg, u, l);
       this._limb('arm' + S, 'fore' + S, u, l);
       // hand: hangt slap, of de vingers gestrekt naar de speler
-      this._rot('hand' + S, lerp(0.10, -0.25, k) + dead * lie * 0.2, 0, sg * lerp(-0.25, 0.30, k) + Math.sin(T * 1.1 + sg) * 0.05);
-      const cl = (0.10 + 0.10 * Math.sin(T * 2.7 + sg * 2)) * (1 - k * 0.5) - 0.30 * k + 0.5 * gr * Math.max(0, Math.sin(this.t * 5 - 1));
+      this._rot('hand' + S, lerp(0.10, -0.25, k) + dead * lie * 0.2, 0, sg * lerp(-0.25, 0.30, k) + Math.sin(T * 1.1 + sg) * 0.05 * live + limp_ * 0.1);
+      const cl = (0.10 + 0.10 * Math.sin(T * 2.7 + sg * 2) * live) * (1 - k * 0.5) - 0.30 * k + 0.5 * gr * Math.max(0, Math.sin(this.t * 5 - 1));
       this.bones['fing' + S].quaternion.setFromAxisAngle(_d.set(sg * 0.3, 0, -sg).normalize(), cl * 0.9);
       if (held) this._holdHand(S, sg);
     };

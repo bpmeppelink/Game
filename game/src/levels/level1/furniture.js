@@ -17,6 +17,7 @@ export function furnish({ level, batches, rooms, colliders, M }) {
 
   // ---------- hulpjes ----------
   const solid = (x0, z0, x1, z1) => colliders.push({ type: 'box', minX: Math.min(x0, x1), maxX: Math.max(x0, x1), minZ: Math.min(z0, z1), maxZ: Math.max(z0, z1) });
+  const round = (x, z, r) => colliders.push({ type: 'circle', x, z, r }); // draaistoelen: rond, zodat je er schuin langs kunt
   const at = (x, z, ry = 0, y = F) => new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z);
   const facing = (nx, nz) => Math.atan2(nx, nz);
   const mv = (m, x, y, z, ry = 0, rx = 0, rz = 0, s = 1) => m.clone().multiply(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(s, s, s)));
@@ -111,8 +112,8 @@ export function furnish({ level, batches, rooms, colliders, M }) {
     lbox('whitePlastic', m, -1.28, 1.05, 0, -1.2, 1.13, 0.012);
   }
   // draaifauteuils: cognac bij de deur, oker bij het raam
-  { const m = at(-6.0, -3.0, facing(-0.75, 0.65)); ps.add('mid_century_lounge_chair', m); lsolid(m, -0.24, -0.24, 0.24, 0.24); geo('pillowRust', mv(m, 0, 0.5, 0.02, 0, -1.25), cushion(0.42, 0.13, 0.42, { r: 0.05, puff: 0.05, seed: 4 })); }
-  { const m = at(-5.98, -0.78, facing(-0.7, -0.7)); ps.add('mid_century_lounge_chair', m, { tint: 0xffd080 }); lsolid(m, -0.24, -0.24, 0.24, 0.24); }
+  { const m = at(-6.0, -3.0, facing(-0.75, 0.65)); ps.add('mid_century_lounge_chair', m); round(-6.0, -3.0, 0.25); geo('pillowRust', mv(m, 0, 0.5, 0.02, 0, -1.25), cushion(0.42, 0.13, 0.42, { r: 0.05, puff: 0.05, seed: 4 })); }
+  { const m = at(-5.98, -0.78, facing(-0.7, -0.7)); ps.add('mid_century_lounge_chair', m, { tint: 0xffd080 }); round(-5.98, -0.78, 0.25); }
 
   // witte inbouwkast naast de suitewand, klimop erop, koffers en rode trommels bovenop
   {

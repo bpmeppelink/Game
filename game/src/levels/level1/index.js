@@ -223,7 +223,7 @@ export class Level1 {
     let done = 0; const all = [];
     const track = (p) => { all.push(p); return p.then((v) => { done++; onProgress(done / all.length); return v; }); };
     const jobs = TEXTURES.map((t) => track(loadTextures([t])));
-    jobs.push(track(loadProps(['binnen'])), track(loadProps(['buiten'])), track(loadGI()), track(loadHand()), ...['dreads', ...OUTSIDE_LOOKS].map((l) => track(loadZombie(l, renderer))), track(loadBaby(renderer)));
+    jobs.push(track(loadProps(['binnen'])), track(loadProps(['buiten'])), track(loadGI()), track(loadHand()), ...['dreads', 'stoel', ...OUTSIDE_LOOKS].map((l) => track(loadZombie(l, renderer))), track(loadBaby(renderer)));
     await Promise.all(jobs);
   }
 
@@ -516,6 +516,26 @@ export class Level1 {
     };
     for (const m of z.materials) this.apt.materials.add ? this.apt.materials.add(m) : this.apt.materials.push(m);
     this.hallZombie = z;
+
+    // In de fauteuil bij het raam hangt nog iemand. Hij lijkt dood, tot je de woonkamer in komt.
+    const yaw = Math.atan2(-0.7, -0.7), c = new Zombie(this, {
+      nav: this.navInside, look: 'stoel', x: -5.98, z: -0.78, yaw, pose: 'sit', seat: 0.4, slump: true, indoor: true, speed: 0.5, scale: 1.03,
+      groundAt: (x, z) => this.engine.player.groundAt(x, z), walkable: this.walkableInside,
+      onCatch: () => this._caught(),
+    });
+    c.onBlocked = z.onBlocked;
+    for (const m of c.materials) this.apt.materials.add ? this.apt.materials.add(m) : this.apt.materials.push(m);
+    this.chairZombie = c; this.indoors = [z, c];
+  }
+
+  // De zombies in huis: lopen, de weg zoeken en wakker worden
+  _updateIndoors(dt, quiet) {
+    const { player } = this.engine, p = player.pos, c = this.chairZombie;
+    if (quiet) { for (const z of this.indoors) if (z.alive) z.root.visible = false; return; }
+    c.root.visible = this._zone !== 'out';
+    if (c.state === 'sit' && this.state === 'inside' && p.x < -5.02 && p.z > -4.06) c.wake({ delay: 1.6, path: [[-6.02, -1.45]] });
+    if (this._zone !== 'out' && this.indoors.some((z) => z.state === 'walk')) this.navInside.update(p.x, p.z);
+    for (const z of this.indoors) z.update(dt);
   }
 
   // Eén keer alles tekenen, ook wat nu verborgen is (zombies, baby, kruitdamp, elke kamer). Alles wat de telefoon
@@ -537,7 +557,7 @@ export class Level1 {
     close(); vibrate([500]);
     setTimeout(() => {
       this.state = 'landing'; this.door.rotation.y = -0.38; this.setColliders('stairs');
-      for (const z of this.zombies) if (z === this.hallZombie) z.reset();
+      for (const z of this.indoors) if (z.alive) z.reset(); // wie dood is blijft dood
       player._turn = null; player.place(0.4, -4.95, Math.PI / 2 - 0.12); player.pitch = -0.08; player.frozen = false;
       showMessage('Hij kreeg je te pakken…\nTik op de deur om het opnieuw te proberen', 6);
       let o = 1; const open = () => { o -= 0.03; lids(Math.max(0, o)); if (o > 0) setTimeout(open, 16); }; open();
@@ -830,7 +850,7 @@ export class Level1 {
       this.ending.update(dt);
       // bij het ledikant stopt hij: dat moment is van het einde
       const quiet = ['reveal', 'laugh', 'blink', 'black'].includes(this.ending.phase);
-      if (quiet && this.hallZombie.alive) this.hallZombie.root.visible = false; else { if (this.hallZombie.state === 'walk' && this._zone !== 'out') this.navInside.update(player.pos.x, player.pos.z); this.hallZombie.update(dt); }
+      this._updateIndoors(dt, quiet);
       this.outside.update(dt);
       if (moved) this.roomLight.shadow.needsUpdate = true;
     }
