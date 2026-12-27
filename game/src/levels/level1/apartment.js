@@ -519,6 +519,7 @@ export function buildApartment(level, scene) {
     fan.add(blades);
     fan.position.set(-6.85, C, -2.0);
     fan.traverse((o) => { o.userData.noBake = true; });
+    blades.userData.live = true; // draait
     rooms.woon.group.add(fan);
   }
   for (const k of ['woon', 'rest']) rooms[k].props.build(rooms[k].group, { env });

@@ -96,7 +96,7 @@ export class Ending {
     const g = new THREE.Group();
     g.position.copy(CRIB);
     const crib = buildCrib(level.env);
-    g.add(crib.group);
+    g.add(crib.group); this.crib = crib.group;
     this.spin = crib.spin; this.hang = crib.hang;
     this._buildBaby(level, g);
     for (const m of [...crib.materials, ...this.babyMats]) level.apt.materials.add(m);
@@ -236,8 +236,11 @@ export class Ending {
   update(dt) {
     const { player, audio } = this.level.engine;
     this.t += dt;
-    this._animate(dt);
     const state = this.level.state;
+    // 40.000 driehoekjes: alleen tekenen (en bewegen) als je in huis bent en hem kunt zien
+    const near = Math.hypot(player.pos.x - CRIB.x, player.pos.z - CRIB.z);
+    this.baby.visible = !!window.__noEnv || (this.level._zone === 'in' && near < 7);
+    if (this.baby.visible) this._animate(dt); else this.time += dt;
     if (this.phase === 'idle' && state === 'inside') {
       this.phase = 'crying';
       this._ensureAudio().then((a) => {

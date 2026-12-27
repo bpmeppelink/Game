@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tex, scan } from '../../engine/assets.js';
 import { giUniforms } from '../../engine/gi.js';
+import { LeanField } from '../../engine/lean.js';
 import { rng, tube } from './shapes.js';
 
 // Alles wat de natuur en het verval hebben overgenomen: klimop, bladeren, planken voor ramen,
@@ -97,10 +98,10 @@ export class Flora {
 }
 
 // Pol lang gras: gebogen sprieten, onderaan donker, de punten verdord
-function tuftGeometry(seed, blades) {
+function tuftGeometry(seed, blades, wide = 1) {
   const R = rng(seed), pos = [], nor = [], col = [], c0 = new THREE.Color(0x2c3414), c1 = new THREE.Color(), dead = new THREE.Color(0x8a7a42), green = new THREE.Color(0x4a5c22);
   for (let i = 0; i < blades; i++) {
-    const a = R() * 6.283, r = Math.sqrt(R()) * 0.12, h = 0.12 + R() * R() * 0.42, lean = 0.05 + R() * 0.26, w = 0.0028 + R() * 0.003, dx = Math.cos(a), dz = Math.sin(a), tw = a + 1.57 + (R() - 0.5), sx = Math.cos(tw) * w, sz = Math.sin(tw) * w;
+    const a = R() * 6.283, r = Math.sqrt(R()) * 0.12, h = 0.12 + R() * R() * 0.42, lean = 0.05 + R() * 0.26, w = (0.0028 + R() * 0.003) * wide, dx = Math.cos(a), dz = Math.sin(a), tw = a + 1.57 + (R() - 0.5), sx = Math.cos(tw) * w, sz = Math.sin(tw) * w;
     c1.copy(green).lerp(dead, R() * R() * 1.2 > 0.35 ? 0.9 : R() * 0.35);
     const P = (t) => [dx * (r + lean * t * t), h * t * (1 - 0.25 * t * lean * 4), dz * (r + lean * t * t)], S = [0, 0.4, 0.75, 1].map(P), W = [1, 0.9, 0.6, 0], K = [0, 0.45, 0.8, 1];
     const v = (k, s) => { pos.push(S[k][0] + sx * W[k] * s, S[k][1], S[k][2] + sz * W[k] * s); nor.push(dx * 0.45, 0.85, dz * 0.45); const c = c0.clone().lerp(c1, K[k]); col.push(c.r, c.g, c.b); };
@@ -114,12 +115,18 @@ function tuftGeometry(seed, blades) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   return g;
 }
-let grassMat = null, tufts = null;
-// spots: [x, y, z, grootte]
-export function grass(parent, spots, seed = 1) {
+let grassMat = null, tufts = null, thin = null;
+// spots: [x, y, z, grootte]; veld buiten: ver weg minder sprieten (zie LeanField)
+export function grass(parent, spots, seed = 1, outside = false) {
   grassMat ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
   tufts ||= [[11, 34], [12, 22], [13, 46]].map(([s, n]) => tuftGeometry(s, n));
   const R = rng(seed), m = new THREE.Matrix4(), c = new THREE.Color();
+  if (outside) {
+    thin ||= [[11, 9], [12, 6], [13, 12]].map(([s, n]) => tuftGeometry(s, n, 2.2));
+    const items = [];
+    tufts.forEach((g, k) => spots.filter((_, i) => i % 3 === k).forEach(([x, y, z, s]) => items.push({ k, m: new THREE.Matrix4().makeRotationY(R() * 6.28).scale(new THREE.Vector3(s, s * (0.8 + R() * 0.5), s)).setPosition(x, y, z), c: new THREE.Color().setHSL(0.17 + R() * 0.06, 0.2, 0.62 + R() * 0.3), r: 0.6 * s, h: 0.2 })));
+    return new LeanField(parent, { kinds: tufts.map((g, k) => [g, thin[k]]), dist: [6, 24], items, material: grassMat, name: 'gras', noMirror: true, noBake: true, fade: true });
+  }
   tufts.forEach((g, k) => {
     const mine = spots.filter((_, i) => i % 3 === k); if (!mine.length) return;
     const im = new THREE.InstancedMesh(g, grassMat, mine.length);
@@ -366,7 +373,7 @@ export function growStreet(level, parent) {
   for (let i = 0; i < 330; i++) G.push([-22 + g() * 46, 0.09, 8.5 + g() * 1.8, 0.7 + g() * 1.1]);
   for (let i = 0; i < 60; i++) { const k = Math.floor(g() * 5), c = [[-1.5, 7.3], [-6.5, 4.2], [7.5, 7.2], [2.5, 4.6], [-11, 6.8]][k]; G.push([c[0] + (g() - 0.5) * 1.8, -0.006, c[1] + (g() - 0.5) * 1.1, 0.25 + g() * 0.45]); }
   for (let i = 0; i < 26; i++) G.push([-12 + g() * 26, -0.004, 10.62 + g() * 0.1, 0.4 + g() * 0.6]);
-  grass(parent, G, 9);
+  level.grassStreet = grass(parent, G, 9, true);
   level.ivy = f.build(parent);
 
   return makeFire(parent, FIRE);

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { treeGeometry, carGeometry } from './props.js';
+import { LeanField } from '../../engine/lean.js';
 import { scan, paint, tex, PropSet } from '../../engine/assets.js';
 
 // De omgeving voor de flat: klinkerstraat, bomenstrook, weg langs het kanaal, vangrail,
@@ -533,23 +534,17 @@ export function buildSurroundings(level, b, scene, colliders) {
   }
 
   {
-    const near = [1, 2, 3].map((k) => treeGeometry(k * 7919 + 13, 1)), far = [4, 5].map((k) => treeGeometry(k * 7919 + 13, 0.35));
-    const sets = [...near, ...far, ...near, ...far].map((g) => ({ g, m: [] })); // tweede helft: de route naar de flat, apart te verbergen
-    const Y = new THREE.Vector3(0, 1, 0);
+    // vijf soorten bomen; verder weg vallen de dunste takjes weg
+    const kinds = [1, 2, 3].map((k) => [0, 1, 2].map((d) => treeGeometry(k * 7919 + 13, 1, d))).concat([4, 5].map((k) => [0, 1, 2].map((d) => treeGeometry(k * 7919 + 13, 0.35, Math.min(d, 1)))));
+    const items = [], Y = new THREE.Vector3(0, 1, 0);
     for (const [x, y, z, ry, sc, i] of forest) {
-      const close = x < 26 && z > 0 && z < 20, k = Math.abs(Math.round(i)), west = x < -45 ? 5 : 0;
-      sets[west + (close ? k % 3 : 3 + (k % 2))].m.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(Y, ry), new THREE.Vector3(sc, sc * (1 + (k % 4) * 0.03), sc)));
+      const close = x < 26 && z > 0 && z < 20, k = Math.abs(Math.round(i));
+      items.push({ k: close ? k % 3 : 3 + (k % 2), m: new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(Y, ry), new THREE.Vector3(sc, sc * (1 + (k % 4) * 0.03), sc)), r: 7, h: 4.5 });
     }
     // omgewaaide boom, half over de weg
-    sets[1].m.push(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(1.46, 0.35, 0, 'YXZ')).scale(new THREE.Vector3(1.1, 1.15, 1.1)).setPosition(9.4, 0.32, 9.2));
+    items.push({ k: 1, m: new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(1.46, 0.35, 0, 'YXZ')).scale(new THREE.Vector3(1.1, 1.15, 1.1)).setPosition(9.4, 0.32, 9.2), r: 11, h: 0.5 });
     for (let t = 0; t < 7; t += 0.5) colliders.push({ type: 'circle', x: 9.4 + Math.sin(0.35) * t, z: 9.2 + Math.cos(0.35) * t, r: 0.3 });
-    for (const { g, m } of sets) {
-      if (!m.length) continue;
-      const im = new THREE.InstancedMesh(g, M.bark, m.length);
-      m.forEach((q, i) => im.setMatrixAt(i, q));
-      im.castShadow = im.receiveShadow = true; im.computeBoundingSphere();
-      scene.add(im);
-    }
+    level.trees = new LeanField(scene, { kinds, dist: [11, 26, 95], items, material: M.bark, cast: true });
   }
 
   // ---- grenzen van het speelveld ----
