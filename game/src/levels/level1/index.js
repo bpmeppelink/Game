@@ -12,6 +12,7 @@ import { buildSurroundings, buildStreetProps } from './surroundings.js';
 import { decayStreet, growStreet } from './overgrowth.js';
 import { buildRoute, growRoute, START, ROW } from './route.js';
 import { Ending, loadBaby } from './ending.js';
+import { Shells } from './shells.js';
 import { Shotgun } from '../../weapon/shotgun.js';
 import { loadHand } from '../../weapon/hands.js';
 import { Zombie, loadZombie, loadVoices } from '../../engine/zombie.js';
@@ -445,6 +446,7 @@ export class Level1 {
     this.targets = []; // wat geraakt kan worden door het hagelgeweer (zie weapon/shotgun.js)
     this._buildHallZombie();
     this.outside = new Outside(this);
+    this.shells = new Shells(this);
     this.weapon = new Shotgun(this);
     this.ending.addArm(this.weapon.M);
     this.finish();
@@ -834,6 +836,7 @@ export class Level1 {
     }
     this._battery(dt);
     this.weapon.update(dt);
+    this.shells.update(dt);
 
   }
 

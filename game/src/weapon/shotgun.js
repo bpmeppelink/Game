@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { giRaycast } from '../engine/gi.js';
-import { vibrate } from '../engine/ui.js';
+import { showMessage, vibrate } from '../engine/ui.js';
+import { loadVoices } from '../engine/zombie.js';
 import { gunMaterials, shotgunModel, shellModel, hold, MUZZLE, PORT, GATE } from './model.js';
 import { gunLights, gunBox } from './material.js';
 import { gripHand, foreHand, shellHand } from './poses.js';
@@ -54,7 +55,8 @@ export class Shotgun {
     this.hulls = Array.from({ length: 5 }, () => { const o = shellModel(M); o.visible = false; scene.add(o); return { o, v: new THREE.Vector3(), w: new THREE.Vector3(), t: 99 }; });
     this.impacts = new Impacts(scene, level.env);
     this.hud = new GunHud(input, MAX, () => this.fire(), () => this.reload());
-    this.ammo = MAX; this.hud.ammo(MAX);
+    this.ammo = MAX; this.reserve = 0; // in het wapen, en los bij je (op te rapen, zie levels/level1/shells.js)
+    this.hud.ammo(MAX, 0);
     this.heft = new Heft(DOWN); this.active = false; this.t = 0;
     this.cool = 0; this.kick = 0; this.kickV = 0; this._v = new THREE.Vector3(); this._e = new THREE.Vector3(); this._sd = 0; this._last = null; this.lit = 0; this.boltT = 1; this.near = 0;
     this.state = 'idle'; this.sT = 0; this._yaw = 0; this._pitch = 0;
@@ -88,7 +90,7 @@ export class Shotgun {
   get allowed() { const e = this.level.ending; return this.active && !(e && ['reveal', 'laugh', 'blink', 'black'].includes(e.phase)); }
 
   reload() {
-    if (!this.allowed || this.ammo >= MAX || this.state !== 'idle') return;
+    if (!this.allowed || this.ammo >= MAX || !this.reserve || this.state !== 'idle') return;
     this.empty = this.ammo === 0; this._set('lift');
   }
 
@@ -96,8 +98,9 @@ export class Shotgun {
     if (!this.allowed || this.cool > 0) return;
     if (this.state === 'lift' || this.state === 'insert') { if (this.ammo > 0) { if (!this._cue) this._load?.stop(); this._set('lower'); } return; } // herladen afbreken
     if (this.state !== 'idle') return;
+    if (this.ammo <= 0 && !this.reserve) return this._shove();
     if (this.ammo <= 0) { this._play('dry', 0.5); this.cool = 0.25; this.reload(); return; }
-    this.ammo--; this.hud.ammo(this.ammo);
+    this.ammo--; this.hud.ammo(this.ammo, this.reserve);
     this.cool = PAUSE; this.lit = 1; this.boltT = 0; this.kickV += 2.1;
     this.heft.push(rnd(0.15), 0.55, 2.6, 5.2, rnd(0.9) - 0.4, rnd(1.6)); // de kolf stoot terug, de loop slaat omhoog
     const { camera, renderer, player } = this.level.engine;
@@ -125,8 +128,10 @@ export class Shotgun {
       else { const n = e.pellets + 1; if ((head && e.part !== 'head') || (head === (e.part === 'head') && best.distance < e.distance)) Object.assign(e, best, { dir: d }); e.pellets = n; }
       return false;
     });
-    for (const [t, h] of hits) t.hit({ point: h.point, dir: h.dir, part: h.part, distance: h.distance, pellets: h.pellets });
+    for (const [t, h] of hits) t.hit({ point: h.point, dir: h.dir, part: h.part, bone: h.bone, distance: h.distance, pellets: h.pellets });
     const light = 0.05 + Math.min(0.35, player.flashlight.intensity * 0.006);
+    // rode nevel waar een lichaam geraakt is
+    for (const h of hits.values()) for (let i = 0; i < Math.min(4, h.pellets); i++) this.impacts.puff(h.point.clone(), h.dir.clone().multiplyScalar(-0.5).add(new THREE.Vector3((Math.random() - 0.5) * 1.6, Math.random() * 0.9, (Math.random() - 0.5) * 1.6)), 0.05, 0.2 + Math.random() * 0.16, 0.35 + Math.random() * 0.35, [light * 0.9, light * 0.05, light * 0.04, 0.6], -0.8);
     if (free.length) this.impacts.shoot(renderer.renderer, camera, free, this._doors(), light);
 
     // kruitdamp uit de loop
@@ -175,6 +180,25 @@ export class Shotgun {
     this.shell.visible = k < 0.6; this.left.rotation.z = (1 - a) * -0.5 + c * -0.4;
   }
 
+  // Patronen opgeraapt
+  give(n) {
+    this.reserve += n; this.hud.ammo(this.ammo, this.reserve); this._play('insert', 0.5, 0.9);
+    vibrate(25); showMessage(`${n} patronen gevonden`, 2.5);
+  }
+
+  // Helemaal geen patronen meer: een stoot met het wapen duwt een zombie weg, zodat je erlangs kunt
+  _shove() {
+    this.cool = 0.9; this.heft.push(-0.5, 0.25, -3.4, -1.2, 1.6, 1.4); this._play('hull', 0.4, 0.6);
+    if (!this._told) { this._told = true; showMessage('Geen patronen meer\nDuw een zombie weg met de schietknop', 5); }
+    const { player, audio } = this.level.engine, fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw);
+    for (const z of this.level.zombies || []) {
+      const dx = z.x - player.pos.x, dz = z.z - player.pos.z, d = Math.hypot(dx, dz);
+      if (!z.alive || !z.root.visible || d > 1.6 || Math.abs(z.y - player._y) > 0.9 || (dx * fx + dz * fz) / (d || 1) < 0.35 || !z._clear(player.pos.x, player.pos.z, 0.05)) continue;
+      z.shove(dx / d, dz / d); this.kickV += 0.9; vibrate([40, 20, 30]);
+      if (audio) loadVoices(audio).then((v) => audio.oneShot(v.thud, new THREE.Vector3(z.x, z.y + 1.2, z.z), 1.6, 2, 1.3));
+    }
+  }
+
   _reloading(dt) {
     this.sT += dt; const t = this.sT; let to = HIP, stiff = 1;
     this.left.visible = false; this.fore.visible = true; this.fore.position.copy(this._f0 ||= this.fore.position.clone());
@@ -191,8 +215,8 @@ export class Shotgun {
         to = LOAD; off(1); this.left.visible = true;
         const k = t / INSERT; this._feed(Math.min(1, k));
         if (k > 0.375 && !this._click) { this._click = true; this._load = this._play('insert', 0.65); } // de harde klik valt als de patroon erin schiet
-        if (k > 0.6 && !this._cue) { this._cue = 1; this.ammo++; this.hud.ammo(this.ammo); this.heft.push(0, 0.3, -0.16, 0.7, 0, -0.5); vibrate(12); }
-        if (k >= 1) this._set(this.ammo < MAX ? 'insert' : 'lower'); break;
+        if (k > 0.6 && !this._cue) { this._cue = 1; this.ammo++; this.reserve--; this.hud.ammo(this.ammo, this.reserve); this.heft.push(0, 0.3, -0.16, 0.7, 0, -0.5); vibrate(12); }
+        if (k >= 1) this._set(this.ammo < MAX && this.reserve ? 'insert' : 'lower'); break;
       }
       case 'lower':
         off(1 - smoothstep(t, 0, 0.35)); to = this.empty ? SHOW : HIP; stiff = 0.8;
@@ -214,20 +238,20 @@ export class Shotgun {
     const speed = Math.hypot(side, back);
     h.push(-ax * 1.1 * dt * 5, 0, -az * 0.9 * dt * 5, az * 1.6 * dt * 5, 0, ax * 2.4 * dt * 5);
     // elke voetstap: een dreun omlaag en een beetje rollen, om en om links en rechts
-    if (player._stepDist < this._sd - 0.3) { this._foot = -(this._foot || 1); h.push(this._foot * 0.08, -0.27, 0, -0.65, this._foot * 0.24, this._foot * 0.5); }
+    if (player._stepDist < this._sd - 0.3) { this._foot = -(this._foot || 1); const q = 1 + 0.6 * player.run; h.push(this._foot * 0.08 * q, -0.27 * q, 0, -0.65 * q, this._foot * 0.24 * q, this._foot * 0.5 * q); }
     this._sd = player._stepDist;
     // draaien: het zware voorstuk blijft achter en zwaait na
     const dy = Math.atan2(Math.sin(player.yaw - this._yaw), Math.cos(player.yaw - this._yaw)), dp = player.pitch - this._pitch; this._yaw = player.yaw; this._pitch = player.pitch;
     if (!jump) h.shift(clamp(dy, -0.12, 0.12) * -0.09, clamp(dp, -0.1, 0.1) * -0.07, 0, clamp(dp, -0.1, 0.1) * -0.42, clamp(dy, -0.12, 0.12) * -0.5, clamp(dy, -0.12, 0.12) * 0.42);
     // ademen, trage onrust in de handen, met één hand zakt de loop, vlak voor een muur trek je hem in
     this.near = damp(this.near, clamp((0.95 - (l._hit ?? 9)) / 0.6, 0, 1), 7, dt);
-    const t = this.t, n = this.near * (this.state === 'idle' ? 1 : 0.3), w = Math.min(1, speed / 1.4), b = player._bob;
+    const t = this.t, n = this.near * (this.state === 'idle' ? 1 : 0.3), w = Math.min(1, speed / 1.4), run = this.state === 'idle' ? player.run : 0, b = player._bob;
     const goal = this._goal ||= new Array(6);
-    goal[0] = to[0] + Math.cos(b * 0.5) * 0.006 * w + Math.sin(t * 0.7) * 0.0016;
-    goal[1] = to[1] + Math.sin(t * 1.5) * 0.0028 - n * 0.02 - 0.008 * w;
+    goal[0] = to[0] + Math.cos(b * 0.5) * 0.006 * w * (1 + run) + Math.sin(t * 0.7) * 0.0016;
+    goal[1] = to[1] + Math.sin(t * 1.5) * 0.0028 - n * 0.02 - 0.008 * w - 0.022 * run;
     goal[2] = to[2] + n * 0.1;
-    goal[3] = to[3] + Math.sin(t * 1.5 - 0.5) * 0.006 + Math.sin(t * 0.53) * 0.005 + n * 0.3 - one * 0.09 - 0.02 * w;
-    goal[4] = to[4] + Math.sin(t * 0.41 + 1) * 0.007;
+    goal[3] = to[3] + Math.sin(t * 1.5 - 0.5) * 0.006 + Math.sin(t * 0.53) * 0.005 + n * 0.3 - one * 0.09 - 0.02 * w - 0.12 * run;
+    goal[4] = to[4] + 0.16 * run + Math.sin(t * 0.41 + 1) * 0.007;
     goal[5] = to[5] + Math.sin(t * 0.6) * 0.008;
     h.step(dt, goal, stiff * (one ? 0.85 : 1));
     const x = h.x, r = this.rig; r.position.set(x[0], x[1], x[2]); r.rotation.set(x[3], x[4], x[5]);

@@ -40,6 +40,30 @@ const CAPS = [
   ['thighL', null, 'shinL', 0.095, 'leg'], ['shinL', null, 'footL', 0.075, 'leg'], ['thighR', null, 'shinR', 0.095, 'leg'], ['shinR', null, 'footR', 0.075, 'leg'],
 ];
 
+// Bloedvlekken op huid en kleding: grillige rand, donker in het midden, naar beneden uitgelopen, nat
+const WOUNDS = 12;
+function bloodShader(sh, uniforms) {
+  Object.assign(sh.uniforms, uniforms);
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uRest; varying vec3 vRest;')
+    .replace('#include <project_vertex>', '#include <project_vertex>\nvRest = ( bindMatrix * vec4( position, 1.0 ) ).xyz * uRest;');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+    uniform vec4 uWound[ ${WOUNDS} ]; uniform int uWounds; varying vec3 vRest;`)
+    .replace('#include <color_fragment>', `#include <color_fragment>
+    float blood = 0.0, bloodCore = 0.0;
+    if ( uWounds > 0 ) {
+      vec3 bn = sin( vRest.yzx * 143.0 + 2.0 * sin( vRest.zxy * 61.0 ) );
+      float edge = 1.0 + 0.2 * bn.x * bn.y + 0.16 * bn.z, run = 0.5 + 0.5 * sin( vRest.x * 210.0 + 3.0 * sin( vRest.z * 90.0 ) );
+      for ( int i = 0; i < ${WOUNDS}; i ++ ) {
+        if ( i >= uWounds ) break;
+        vec3 q = vRest - uWound[ i ].xyz; if ( q.y < 0.0 ) q.y *= mix( 0.85, 0.36, run * run );
+        float d = length( q ) / ( uWound[ i ].w * edge );
+        blood = max( blood, 1.0 - smoothstep( 0.72, 1.0, d ) ); bloodCore = max( bloodCore, 1.0 - smoothstep( 0.12, 0.42, d ) );
+      }
+      diffuseColor.rgb = mix( diffuseColor.rgb, mix( vec3( 0.17, 0.004, 0.003 ), vec3( 0.025, 0.001, 0.001 ), bloodCore ), blood * 0.94 );
+    }`)
+    .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nroughnessFactor = mix( roughnessFactor, 0.42, blood * 0.9 );');
+}
+
 // Eerste snijpunt van een straal met een capsule (afstand, of -1)
 function rayCapsule(o, d, a, b, r) {
   const ba = _a.subVectors(b, a), oa = _b.subVectors(o, a);
@@ -160,7 +184,8 @@ export class Zombie {
     this.kick = { p: 0, y: 0, r: 0, vp: 0, vy: 0, vr: 0 };
     this.pause = 0; this.detour = this.via = null; this.sees = false; this.seeT = 0; this.groanT = 1.5; this.blockedT = 0; this.path = null;
     this.tip.rotation.set(0, 0, 0); this.tip.position.set(0, 0, 0);
-    this.pool.visible = false; this.poolT = 0;
+    this.pool.visible = false; this.poolT = 0; this.dip = 0;
+    this.wounds.length = 0; this.stain.uWounds.value = 0;
     this.root.visible = !this.hidden;
     if (this.drops) for (const d of this.drops) d.life = 0;
     this._pose(0);
@@ -193,16 +218,17 @@ export class Zombie {
       if (a) A.fromArray(a).applyMatrix4(m); else A.setFromMatrixPosition(m);
       if (typeof b === 'string') B.setFromMatrixPosition(this.bones[b].matrixWorld); else B.fromArray(b).applyMatrix4(m);
       const t = rayCapsule(origin, dir, A, B, r * this.root.scale.x);
-      if (t > 0 && t < bd) { bd = t; best = { part, A: A.clone(), B: B.clone() }; }
+      if (t > 0 && t < bd) { bd = t; best = { part, bone, A: A.clone(), B: B.clone() }; }
     }
     if (!best) return null;
     const point = origin.clone().addScaledVector(dir, bd), ab = best.B.clone().sub(best.A);
     const k = clamp(point.clone().sub(best.A).dot(ab) / (ab.lengthSq() || 1), 0, 1);
-    return { distance: bd, point, normal: point.clone().sub(best.A.addScaledVector(ab, k)).normalize(), part: best.part, target: this };
+    return { distance: bd, point, normal: point.clone().sub(best.A.addScaledVector(ab, k)).normalize(), part: best.part, bone: best.bone, target: this };
   }
 
-  hit({ point, dir, part = 'torso', distance = 3, pellets = 9 }) {
+  hit({ point, dir, part = 'torso', bone = 'chest', distance = 3, pellets = 9 }) {
     if (!this.root.visible) return;
+    this._stain(point, dir, bone, distance, pellets);
     this._splash(point, dir, Math.min(26, 6 + pellets * 2));
     // richting van de klap ten opzichte van waar hij naar kijkt
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw), lz = dir.x * s + dir.z * c, lx = dir.x * c - dir.z * s, f = pellets / 9, K = this.kick;
@@ -211,11 +237,22 @@ export class Zombie {
     const before = this.health; this.health -= Math.min(26, pellets * (part === 'head' ? 6 : part === 'torso' ? 3.3 : 2.4));
     // is het meeste eraf, dan wankelt hij één keer lang: tijd om te herladen of weg te lopen
     const reel = before > 34 && this.health <= 34; this.reel = reel ? 2.2 : 0.75;
-    K.vp += (part === 'leg' ? 1 : -1) * -lz * 7 * f; K.vy += lx * 5 * f + (part === 'arm' ? 4 * f : 0); K.vr -= lx * 4 * f;
-    this.knock = (reel ? 2 : 1.1) * f * (part === 'leg' ? 0.5 : 1); this.knockDir = { x: dir.x, z: dir.z };
+    K.vp += (part === 'leg' ? 0.6 : -1) * -lz * 10 * f; K.vy += lx * 7 * f + (part === 'arm' ? 7 * f * (bone.endsWith('L') ? -1 : 1) : 0); K.vr -= lx * 6 * f;
+    this.dip = Math.max(this.dip, f * (part === 'leg' ? 1 : 0.45)); // door de knieën
+    this.knock = (reel ? 2 : 1.4) * f * (part === 'leg' ? 0.5 : 1); this.knockDir = { x: dir.x, z: dir.z };
     if (this.state === 'idle' || this.state === 'sit' || this.state === 'roam') this.wake();
     if (this.health <= 0) this._die(lz, part);
     else { this._release(); if (this.state !== 'rise') { this.state = 'stagger'; this.t = 0; } this._say('pain', 1.6); }
+  }
+
+  // Weggeduwd met de kolf: geen schade, wel even uit evenwicht. Werkt ook als hij je net vastpakt.
+  shove(dx, dz) {
+    if (!this.alive || !this.root.visible) return;
+    if (this.state === 'idle' || this.state === 'sit' || this.state === 'roam') this.wake();
+    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), lz = dx * s + dz * c;
+    this.kick.vp += lz * 9; this.kick.vy += Math.random() < 0.5 ? 4 : -4; this.dip = Math.max(this.dip, 0.5);
+    this.knock = 3; this.knockDir = { x: dx, z: dz };
+    this._release(); if (this.state !== 'rise') { this.state = 'stagger'; this.t = 0; this.reel = 1.9; } this._say('pain', 1.4);
   }
 
   _release() {
@@ -248,6 +285,49 @@ export class Zombie {
     this.pool = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), pm);
     this.pool.receiveShadow = true; this.pool.userData.noHit = this.pool.userData.noBake = true; this.pool.visible = false;
     this.materials.push(mat, pm);
+
+    // vlekken op het lichaam zelf: plekken in de ruststand van het model, dus ze bewegen vanzelf mee
+    const skin = this.meshes[0];
+    this.wounds = []; this.restScale = V().setFromMatrixColumn(skin.skeleton.boneInverses[0], 0).length();
+    this.stain = { uWound: { value: Array.from({ length: WOUNDS }, () => new THREE.Vector4()) }, uWounds: { value: 0 }, uRest: { value: this.restScale } };
+    skin.material.userData.extra = { key: 'blood', patch: (sh) => bloodShader(sh, this.stain) };
+  }
+
+  // Zoekt waar het schot de huid of kleding raakt en zet daar een vlek die uitloopt
+  _stain(point, dir, bone, distance, pellets) {
+    const skin = this.meshes[0], pos = skin.geometry.attributes.position, k = this.restScale, f = pellets / 9;
+    const M = new THREE.Matrix4().multiplyMatrices(this.bones[bone].matrixWorld, skin.skeleton.boneInverses[skin.skeleton.bones.indexOf(this.bones[bone])]).multiply(skin.bindMatrix).invert();
+    const n = pellets > 5 ? 3 : pellets > 2 ? 2 : 1, wide = clamp(distance * 0.04, 0.05, 0.13), rays = [];
+    for (let i = 0; i < n; i++) {
+      const p = point.clone(); if (i) p.add(V(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(2 * wide));
+      rays.push({ o: p.applyMatrix4(M), best: 1e9, at: null });
+    }
+    const d = dir.clone().transformDirection(M), v = V();
+    // rechtstreeks door de getallen: dit loopt langs alle hoekpunten, midden in het schieten
+    const arr = pos.isInterleavedBufferAttribute ? pos.data.array : pos.array, step = pos.isInterleavedBufferAttribute ? pos.data.stride : pos.itemSize, from = pos.offset || 0;
+    const unit = pos.normalized ? 1 / (arr.constructor.BYTES_PER_ELEMENT === 1 ? 127 : 32767) : 1;
+    for (const r of rays) {
+      const { x: ox, y: oy, z: oz } = r.o; let hit = -1;
+      for (let i = 0, j = from; i < pos.count; i++, j += step) {
+        const x = arr[j] * unit - ox, y = arr[j + 1] * unit - oy, z = arr[j + 2] * unit - oz, along = (x * d.x + y * d.y + z * d.z) * k;
+        if (along < -0.2 || along > 0.3) continue;
+        const off = (x * x + y * y + z * z) * k * k - along * along; if (off > 0.0036) continue;
+        const s = along + Math.sqrt(Math.max(0, off)) * 4; if (s < r.best) { r.best = s; hit = i; }
+      }
+      if (hit >= 0) r.at = v.fromBufferAttribute(pos, hit).clone();
+    }
+    rays.forEach((r, i) => {
+      if (!r.at) return;
+      if (this.wounds.length >= WOUNDS) this.wounds.shift(); // de oudste maakt plaats
+      this.wounds.push({ at: r.at.multiplyScalar(k), r: i ? 0.022 + Math.random() * 0.02 : 0.05 + 0.05 * f, t: 0 });
+    });
+    this._soak(0);
+  }
+
+  _soak(dt) {
+    let busy = false; const u = this.stain;
+    this.wounds.forEach((w, i) => { if (w.t < 6) busy = true; w.t += dt; u.uWound.value[i].set(w.at.x, w.at.y, w.at.z, w.r * (0.6 + 0.4 * (1 - Math.exp(-w.t * 2.5)) + 0.25 * Math.min(1, w.t / 6))); });
+    u.uWounds.value = this.wounds.length; this._soaking = busy;
   }
 
   _splash(point, dir, n) {
@@ -263,6 +343,7 @@ export class Zombie {
   }
 
   _blood(dt) {
+    if (this._soaking) this._soak(dt);
     if (this._bleeding) {
       const m = this.bloodMesh, M = this._mm ||= new THREE.Matrix4(); let any = false; m.visible = true;
       this.drops.forEach((d, i) => {
@@ -366,6 +447,7 @@ export class Zombie {
     const K = this.kick; // klap van een schot: veer in het bovenlijf
     for (const [a, v] of [['p', 'vp'], ['y', 'vy'], ['r', 'vr']]) { K[v] += (-K[a] * 70 - K[v] * 9) * dt; K[a] = clamp(K[a] + K[v] * dt, -0.9, 0.9); }
     if (this.state === 'stagger' && this.reel > 1) K.vp += Math.sin(Math.PI * clamp(this.t / this.reel, 0, 1)) * 0.5 * 70 * dt; // voorovergebogen
+    this.dip *= Math.exp(-dt * 3.2);
     let moved = 0, want = 0;
     if (this.state === 'dead') return this._pose(dt);
     if (this.knock > 0.02) { this._move(this.knockDir.x * this.knock * dt, this.knockDir.z * this.knock * dt); this.knock *= Math.exp(-dt * 5); }
@@ -489,7 +571,7 @@ export class Zombie {
     const fL = foot('L'), fR = foot('R');
     const sway = Math.sin(ph * w) * go, breathe = Math.sin(T * 1.7), slow = Math.sin(T * 0.63);
     // bekken: zakt door bij stappen, helt naar het standbeen
-    const drop = 0.028 + 0.018 * Math.cos(ph * w * 2) * go + this.buckle * 0.34 * (1 - lie * 0.95) + sit * (this.hipH - this.seat - 0.1);
+    const drop = 0.028 + 0.018 * Math.cos(ph * w * 2) * go + this.buckle * 0.34 * (1 - lie * 0.95) + this.dip * 0.16 * (1 - lie) + sit * (this.hipH - this.seat - 0.1);
     const hx = sway * 0.035 + slow * 0.012 * (1 - go), hz = -0.02 * go + this.buckle * (1 - lie) * 0.05 * -side;
     B.hips.position.set(hx, this.hipH - drop, hz);
     const hp = 0.05 * go + sit * -0.12 + lie * 0.04 * side, hy = Math.cos(ph * w) * 0.13 * go, hr = sway * 0.055 + (this.twist || 0) * lie * 0.25;

@@ -3,7 +3,8 @@ import { settings } from './settings.js';
 
 const EYE = 1.65;
 const RADIUS = 0.24; // smal genoeg voor de smalle deuren op de plattegrond
-const SPEED = 1.5; // m/s, rustig lopen
+const SPEED = 1.5, RUN = 2.1; // m/s: rustig lopen, en met de loopknop helemaal tot de rand
+const STRIDE = 0.72, RUN_STRIDE = 0.86; // meters per stap
 const LOOK_SENS = 0.0042; // rad per px
 
 // Lichtbeeld van een echte zaklamp: felle kern, ringen van de reflector en een zachte rand
@@ -35,6 +36,7 @@ export class Player {
     this.onStep = null; // (x, z) => void
     this._stepDist = 0;
     this._bob = 0;
+    this.run = 0; // 0 = lopen, 1 = hard lopen
     this._y = 0;
     this.frozen = false;
     this.kick = 0; // terugslag van het wapen: blik even omhoog
@@ -157,6 +159,9 @@ export class Player {
     }
 
     let moved = 0;
+    const fast = inp.run && !this.frozen && !this._turn && Math.hypot(inp.mx, inp.my) > 0.9;
+    this.run += ((fast ? 1 : 0) - this.run) * Math.min(1, dt * 5);
+    const stride = STRIDE + (RUN_STRIDE - STRIDE) * this.run;
     if (!this.frozen && !this._turn) {
       let mx = inp.mx, my = inp.my;
       const len = Math.hypot(mx, my);
@@ -165,7 +170,7 @@ export class Player {
         const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
         const fx = -sin, fz = -cos; // vooruit
         const rx = cos, rz = -sin; // rechts
-        const sp = SPEED * dt;
+        const sp = (SPEED + (RUN - SPEED) * this.run) * dt;
         const was = Math.max(this._inDoor(this.pos), this._inWall(this.pos));
         const p = { x: this.pos.x + (fx * my + rx * mx) * sp, z: this.pos.z + (fz * my + rz * mx) * sp };
         for (const d of this.doors) if (d.onPush && d.overlap(p) - d.overlap(this.pos) > sp * 0.5) d.onPush(d.behind(p)); // recht ertegenaan, niet erlangs
@@ -183,14 +188,14 @@ export class Player {
     // voetstappen en hoofdbeweging
     if (moved > 0) {
       this._stepDist += moved;
-      this._bob += moved * 4.2;
-      if (this._stepDist > 0.72) {
+      this._bob += moved * 4.2 * STRIDE / stride;
+      if (this._stepDist > stride) {
         this._stepDist = 0;
         if (this.onStep) this.onStep(this.pos.x, this.pos.z);
       }
     }
-    const bobY = Math.sin(this._bob * 1.0) * 0.035;
-    const bobX = Math.cos(this._bob * 0.5) * 0.02;
+    const bobY = Math.sin(this._bob * 1.0) * (0.035 + 0.017 * this.run);
+    const bobX = Math.cos(this._bob * 0.5) * (0.02 + 0.01 * this.run);
 
     this.camera.position.set(this.pos.x, this._y + EYE + bobY, this.pos.z);
     this.camera.rotation.set(this.pitch + this.kick, this.yaw, 0);

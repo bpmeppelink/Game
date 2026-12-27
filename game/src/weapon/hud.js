@@ -12,6 +12,9 @@ const CSS = `
 #gun-ammo { position: absolute; right: max(5vw, 34px); bottom: calc(17vh + clamp(72px, 23vh, 104px) + 14px); display: flex; gap: 5px; width: clamp(72px, 23vh, 104px); justify-content: center; }
 #gun-ammo i { width: 8px; height: 20px; border-radius: 2px 2px 1px 1px; background: linear-gradient(#6f8c50 0 68%, #1c1a16 68% 88%, #c49a4c 88%); transition: opacity 0.15s; box-shadow: 0 0 3px #000; }
 #gun-ammo i.out { opacity: 0.18; }
+#gun-rest { font: 600 17px/20px 'Barlow Condensed', sans-serif; color: #e8e0d4; margin-left: 5px; min-width: 20px; text-shadow: 0 0 4px #000; }
+#gun-rest.none { opacity: 0.4; }
+#gun button.off { opacity: 0.35; }
 #gun-dot { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: rgba(240,235,225,0.55); box-shadow: 0 0 3px #000; }
 `;
 
@@ -19,7 +22,7 @@ export class GunHud {
   constructor(input, max, onFire, onReload) {
     const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
     const el = this.el = document.createElement('div'); el.id = 'gun';
-    el.innerHTML = `<div id="gun-dot"></div><div id="gun-ammo">${'<i></i>'.repeat(max)}</div>
+    el.innerHTML = `<div id="gun-dot"></div><div id="gun-ammo">${'<i></i>'.repeat(max)}<span id="gun-rest"></span></div>
       <button id="gun-load" aria-label="Herladen"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6.2M20 5v6h-6"/></svg></button>
       <button id="gun-fire" aria-label="Schieten"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg></button>`;
     document.body.appendChild(el);
@@ -36,5 +39,10 @@ export class GunHud {
     window.addEventListener('keydown', (e) => { if (e.repeat || !this.on) return; if (e.code === 'Space') { e.preventDefault(); onFire(); } if (e.code === 'KeyR') onReload(); });
   }
   show(on) { if (on !== this.on) { this.on = on; this.el.classList.toggle('on', on); } }
-  ammo(n) { this.pips.forEach((p, i) => p.classList.toggle('out', i >= n)); }
+  // n: in het wapen, rest: los bij je
+  ammo(n, rest) {
+    this.pips.forEach((p, i) => p.classList.toggle('out', i >= n));
+    const r = this.el.querySelector('#gun-rest'); r.textContent = `+${rest}`; r.classList.toggle('none', !rest);
+    this.el.querySelector('#gun-load').classList.toggle('off', !rest || n >= this.pips.length);
+  }
 }

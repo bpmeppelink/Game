@@ -92,7 +92,10 @@ export class Input {
     if (k.has('KeyS') || k.has('ArrowDown')) my = -1;
     if (k.has('KeyA') || k.has('ArrowLeft')) mx = -1;
     if (k.has('KeyD') || k.has('ArrowRight')) mx = 1;
-    const out = { mx, my, dx: this.look.dx, dy: this.look.dy };
+    // loopknop helemaal tot de rand (of Shift op een computer): harder lopen
+    const run = k.has('ShiftLeft') || k.has('ShiftRight') || Math.hypot(this.move.x, this.move.y) > 0.97;
+    if (run !== this._run) { this._run = run; this.joyKnob.classList.toggle('run', run); }
+    const out = { mx, my, run, dx: this.look.dx, dy: this.look.dy };
     this.look.dx = 0; this.look.dy = 0;
     if (!this.enabled) { out.mx = 0; out.my = 0; out.dx = 0; out.dy = 0; }
     return out;

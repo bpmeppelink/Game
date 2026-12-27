@@ -369,6 +369,7 @@ const LIGHT = /* glsl */ `
 
 // Koppelt een standaardmateriaal aan het doorgerekende licht.
 // surf: { peel, low, dirt, floor, ceil, layer:{map,normalMap}, layerScale, layerRough, wet }
+// userData.extra: { key, patch(shader) } voor een eigen aanvulling op het materiaal
 export function applyGI(mat, { envLum = 0.05 } = {}) {
   if (!mat.isMeshStandardMaterial || mat.userData.gi) return mat;
   mat.userData.gi = true;
@@ -417,7 +418,8 @@ export function applyGI(mat, { envLum = 0.05 } = {}) {
       }
     }
     sh.fragmentShader = f;
+    if (mat.userData.extra) mat.userData.extra.patch(sh);
   };
-  mat.customProgramCacheKey = () => 'gi' + (s ? 's' + (s.layer ? 'l' : '') + (s.wet ? 'w' : '') + (s.leak ? 'k' : '') + (s.relief ? 'r' : '') + (s.wood ? 'h' : '') : '') + (mirror ? 'm' : '');
+  mat.customProgramCacheKey = () => 'gi' + (s ? 's' + (s.layer ? 'l' : '') + (s.wet ? 'w' : '') + (s.leak ? 'k' : '') + (s.relief ? 'r' : '') + (s.wood ? 'h' : '') : '') + (mirror ? 'm' : '') + (mat.userData.extra ? mat.userData.extra.key : '');
   return mat;
 }
