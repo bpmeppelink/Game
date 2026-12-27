@@ -3,7 +3,7 @@ import { Renderer } from './engine/renderer.js';
 import { Input } from './engine/input.js';
 import { Player } from './engine/player.js';
 import { AudioSystem } from './engine/audio.js';
-import { goFullscreenLandscape, showMessage } from './engine/ui.js';
+import { goFullscreenLandscape } from './engine/ui.js';
 import { Level1 } from './levels/level1/index.js';
 import { settings } from './engine/settings.js';
 import { Menu } from './menu/menu.js';
@@ -23,12 +23,6 @@ const engine = { renderer, scene, camera, player, input, audio: null, playing: f
 
 const level = new Level1(engine);
 renderer.setScene(scene, camera);
-
-// einde van het spel: tikken = opnieuw beginnen
-engine.onLevelComplete = () => {
-  showMessage('Einde\n\nTik om opnieuw te beginnen');
-  window.addEventListener('pointerup', () => location.reload(), { once: true });
-};
 
 // ---- opties uit het menu toepassen ----
 const EXPOSURE = renderer.renderer.toneMappingExposure;

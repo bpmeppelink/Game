@@ -448,7 +448,6 @@ export class Level1 {
     this.outside = new Outside(this);
     this.shells = new Shells(this);
     this.weapon = new Shotgun(this);
-    this.ending.addArm(this.weapon.M);
     this.finish();
     this.weapon.ready();
     this.outside.ready();
@@ -529,9 +528,8 @@ export class Level1 {
   }
 
   // De zombies in huis: lopen, de weg zoeken en wakker worden
-  _updateIndoors(dt, quiet) {
+  _updateIndoors(dt) {
     const { player } = this.engine, p = player.pos, c = this.chairZombie;
-    if (quiet) { for (const z of this.indoors) if (z.alive) z.root.visible = false; return; }
     c.root.visible = this._zone !== 'out';
     if (c.state === 'sit' && this.state === 'inside' && p.x < -5.02 && p.z > -4.06) c.wake({ delay: 1.6, path: [[-6.02, -1.45]] });
     if (this._zone !== 'out' && this.indoors.some((z) => z.state === 'walk')) this.navInside.update(p.x, p.z);
@@ -848,9 +846,7 @@ export class Level1 {
       }
       this.apt.update(dt);
       this.ending.update(dt);
-      // bij het ledikant stopt hij: dat moment is van het einde
-      const quiet = ['reveal', 'laugh', 'blink', 'black'].includes(this.ending.phase);
-      this._updateIndoors(dt, quiet);
+      this._updateIndoors(dt);
       this.outside.update(dt);
       if (moved) this.roomLight.shadow.needsUpdate = true;
     }
@@ -912,7 +908,6 @@ export class Level1 {
   }
 
   onTap(x, y) {
-    if (this.ending && this.state === 'inside' && this.ending.onTap()) return;
     const { camera, audio } = this.engine;
     const ray = new THREE.Raycaster();
     ray.setFromCamera(new THREE.Vector2((x / window.innerWidth) * 2 - 1, -(y / window.innerHeight) * 2 + 1), camera);
@@ -995,7 +990,7 @@ export class Level1 {
     for (const d of this.apt.doors) for (const m of d.meshes) if (m.name === 'knob') m.visible = Math.hypot(d.pivot.position.x - player.pos.x, d.pivot.position.z - player.pos.z) < 5;
     this.sky.position.copy(cam.position); // de lucht reist mee, anders loop je hem uit
     this._probe(player.pos);
-    player.flashlight.intensity = player.flashBase * k * expo * (this.ending && ['reveal', 'laugh', 'blink'].includes(this.ending.phase) ? 0.42 : 1);
+    player.flashlight.intensity = player.flashBase * k * expo;
     if (this.bounce) {
       this.bounce.position.copy(cam.position).addScaledVector(dir, Math.max(0.1, this._hit * 0.65));
       this.bounce.intensity = player.flashlight.intensity * 0.036 * (this._hit < 9 ? 1 : 0);
