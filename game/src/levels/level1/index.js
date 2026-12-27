@@ -10,6 +10,7 @@ import { bikeGeometry, lanternGeometry } from './props.js';
 import { buildApartment, ROOMS } from './apartment.js';
 import { buildSurroundings, buildStreetProps } from './surroundings.js';
 import { decayStreet, growStreet } from './overgrowth.js';
+import { buildRoute, growRoute, START } from './route.js';
 import { Ending } from './ending.js';
 
 // Level 1 — de flat. Fase 1: de straat bij nacht.
@@ -286,6 +287,7 @@ export class Level1 {
     const colliders = [];
     buildSurroundings(this, b, scene, colliders);
     decayStreet(this, b, colliders);
+    this.route = buildRoute(this, b, scene, colliders); // het lange stuk ernaartoe
 
     this.meshes = b.build(scene);
 
@@ -354,7 +356,10 @@ export class Level1 {
     this.streetProps = new THREE.Group();
     scene.add(this.streetProps);
     buildStreetProps(this, this.streetProps, colliders);
-    this.fire = growStreet(this, this.streetProps);
+    this.fires = [growStreet(this, this.streetProps)];
+    this.routeProps = new THREE.Group();
+    scene.add(this.routeProps);
+    this.fires.push(growRoute(this, this.routeProps, colliders));
 
     // Maanlicht met scherpe schaduwen van bomen en kozijnen (de schaduw wordt één keer getekend)
     const moon = new THREE.DirectionalLight(0x9db2e0, 0.55);
@@ -368,9 +373,7 @@ export class Level1 {
 
     // Botsingen en grens van het speelveld
     colliders.push(
-      { type: 'box', minX: -90, maxX: -9.25, minZ: -15, maxZ: 0.75 }, // nieuwbouwrij links
-
-      { type: 'box', minX: -90, maxX: -45, minZ: -20, maxZ: 30 },
+      { type: 'box', minX: -80, maxX: -9.25, minZ: -15, maxZ: 0.75 }, // nieuwbouwrij links
       { type: 'box', minX: 51.2, maxX: 120, minZ: -20, maxZ: 60 },
       { type: 'box', minX: ROW_X1 + 1, maxX: 51.2, minZ: -20, maxZ: 0 },
       { type: 'box', minX: 0.8, maxX: ROW_X1 + 1, minZ: -12, maxZ: 0 }, // gebouw rechts van de portiek
@@ -406,7 +409,7 @@ export class Level1 {
     this.apt = buildApartment(this, scene);
     this.colliderSets.inside.push(...this.apt.colliders);
     this.outdoorCasters = [];
-    for (const m of Object.values(this.meshes)) if (m.castShadow) this.outdoorCasters.push(m);
+    for (const m of [...Object.values(this.meshes), ...Object.values(this.route)]) if (m.castShadow) this.outdoorCasters.push(m);
     this.ending = new Ending(this, scene);
     this.colliderSets.inside.push(this.ending.collider);
 
@@ -417,7 +420,7 @@ export class Level1 {
         return Math.max(0.12, Math.min(H.F1, ((H.stairZ0 - z) / H.tread) * H.rise));
       }
       if (x <= -0.85 && z < 0) return H.F1; // binnen
-      return (z < 3.05 || z > 11.95) ? 0.12 : 0;
+      return z < 2.75 || z > 16.4 ? 0.12 : z > 8.3 && z < 10.5 ? 0.1 : 0;
     };
     player.place(-2.5, 6.0, 0.12);
     player.pitch = 0.16;
@@ -498,11 +501,25 @@ export class Level1 {
     if (this._zone === key) return;
     this._zone = key;
     for (const g of this.apt.rooms) g.visible = all || inside || g.userData.street;
-    this.streetProps.visible = all || !inside;
+    this._outdoor(all, inside);
     // spiegelvlak: de natte straat, of de vloer van de woning
     const mir = this.engine.renderer.mirror;
     if (all) mir.set(false); else if (inside) mir.set(true, H.F1, 2, 2.6); else mir.set(true, 0, 1, 14);
     for (const m of this.outdoorCasters) m.castShadow = all || !inside;
+  }
+
+  // Kleine spullen alleen tekenen in het stuk straat waar je bent; verder weg zijn ze toch onzichtbaar.
+  // De schaduw van de maan schuift in stappen mee.
+  _outdoor(all = false, inside = false) {
+    const { x } = this.engine.player.pos;
+    this.streetProps.visible = all || (!inside && x > -78);
+    this.routeProps.visible = all || (!inside && x < -14);
+    if (!all && !inside) for (const g of this.apt.rooms) g.visible = !!g.userData.street && x > -45; // van ver zie je niet wat er achter de ramen staat
+    if (all || inside) return;
+    const cx = x > -14 ? -2 : -2 + Math.round((x + 2) / 18) * 18, m = this.moon;
+    if (m.target.position.x === cx) return;
+    m.target.position.x = cx; m.position.copy(MOON_DIR).multiplyScalar(60).add(m.target.position);
+    m.target.updateMatrixWorld(); m.shadow.needsUpdate = true;
   }
 
   setColliders(name) {
@@ -629,9 +646,13 @@ export class Level1 {
 
   start() {
     const { audio } = this.engine;
+    // het spel begint een heel eind verderop, onder het viaduct
+    const { player } = this.engine;
+    player.place(START.x, START.z, START.yaw); player.pitch = 0.04;
     // zoemende lamp
     this.hum = audio.loop(audio.buffers.hum, LIT_WINDOW, 1.5, 0);
     showMessage('Linkerduim: lopen\nRechterduim: rondkijken', 6);
+    setTimeout(() => { if (this.state === 'street') showMessage('Loop langs het kanaal naar de flat', 5); }, 7500);
     this.engine.player.onStep = (x, z) => {
       // trap en overloop: opgenomen trapstappen; straat: opgenomen buitenstappen; in huis: zelfgemaakt
       const inFlat = (this.state === 'inside' || this.state === 'opening') && x < -1.0 && z < H.doorZ1 + 0.2;
@@ -662,7 +683,8 @@ export class Level1 {
     this.crowT -= dt;
     if (audio && this.crowT <= 0) {
       this.crowT = 6 + Math.random() * 10;
-      const spots = [new THREE.Vector3(-4 + Math.random() * 20, 12.8, -4.5), new THREE.Vector3(-3.5, 7, 13.3), new THREE.Vector3(8, 7, 13.3), new THREE.Vector3(-14, 7, 13.3)];
+      const px = player.pos.x;
+      const spots = px < -30 ? [[6, 9, -3], [18, 8, 9.4], [-9, 7, 9.4], [25, 13, -5]].map(([x, y, z]) => new THREE.Vector3(px + x, y, z)) : [new THREE.Vector3(-4 + Math.random() * 20, 12.8, -4.5), new THREE.Vector3(-3.5, 7, 13.3), new THREE.Vector3(8, 7, 13.3), new THREE.Vector3(-14, 7, 13.3)];
       audio.crow(spots[Math.floor(Math.random() * spots.length)]);
     }
 
@@ -781,6 +803,8 @@ export class Level1 {
     this._hit = this._hit === undefined ? hit : this._hit + (hit - this._hit) * Math.min(1, dt * 5);
     const expo = Math.min(this.state === 'inside' ? 1 : 2, Math.max(0.03, (this._hit / 3.4) ** 1.5));
     this.setZone(player.pos.x < -0.75 && player.pos.z < 0.6 && this.state === 'inside');
+    if (this._zone === 'out') this._outdoor();
+    this.sky.position.copy(cam.position); // de lucht reist mee, anders loop je hem uit
     this._probe(player.pos);
     player.flashlight.intensity = player.flashBase * k * expo * (this.ending && ['reveal', 'laugh', 'blink'].includes(this.ending.phase) ? 0.25 : 1);
     if (this.bounce) {
@@ -788,10 +812,10 @@ export class Level1 {
       this.bounce.intensity = player.flashlight.intensity * 0.036 * (this._hit < 9 ? 1 : 0);
       this.bounce.distance = 7;
       // op straat is dezelfde lamp het vuur in de ton (een lamp minder om door te rekenen)
-      const fd = this._zone === 'out' ? Math.hypot(cam.position.x - this.fire.pos.x, cam.position.z - this.fire.pos.z) : 99;
+      const fire = this.fires[player.pos.x < -60 ? 1 : 0], fd = this._zone === 'out' ? Math.hypot(cam.position.x - fire.pos.x, cam.position.z - fire.pos.z) : 99;
       if (fd < 40 && cam.position.z > -0.5) {
         const t = this.time, fl = 0.8 + 0.12 * Math.sin(t * 11.3) + 0.1 * Math.sin(t * 17.9 + 1.3) + 0.08 * Math.sin(t * 29.1);
-        this.bounce.position.set(this.fire.pos.x + Math.sin(t * 9) * 0.04, this.fire.pos.y + Math.sin(t * 13) * 0.05, this.fire.pos.z + Math.cos(t * 7) * 0.04);
+        this.bounce.position.set(fire.pos.x + Math.sin(t * 9) * 0.04, fire.pos.y + Math.sin(t * 13) * 0.05, fire.pos.z + Math.cos(t * 7) * 0.04);
         this.bounce.color.setRGB(1, 0.42, 0.11); this.bounce.intensity = 17 * fl; this.bounce.distance = 13;
       } else this.bounce.color.setRGB(1, 0.75, 0.48);
     }

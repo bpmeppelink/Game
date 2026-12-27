@@ -3,7 +3,9 @@
 // Vereist puppeteer-core met Chrome, en een C++-compiler voor bake.cpp.
 import fs from 'node:fs'; import zlib from 'node:zlib'; import path from 'node:path'; import { execFileSync } from 'node:child_process';
 const [,, url, work, out, spp = '160', only = 'all'] = process.argv, here = path.dirname(new URL(import.meta.url).pathname);
-const VOLS = [{ file: 'v0', min: [-9.2, -0.1, -10.5], dim: [106, 58, 130], cell: 0.1 }, { file: 'v1', min: [-70, -1.5, -30], dim: [252, 24, 148], cell: 0.5 }];
+const VOLS = [{ file: 'v0', min: [-9.2, -0.1, -10.5], dim: [106, 58, 130], cell: 0.1 }, { file: 'v1', min: [-156, -1.5, -30], dim: [424, 24, 148], cell: 0.5 }];
+// alleen één blok licht vernieuwen: BAKE_VOL=v1 (straat) of v0 (woning); het andere blijft zoals het is
+const DO = VOLS.filter((v) => !process.env.BAKE_VOL || v.file === process.env.BAKE_VOL);
 const SKY = [0.024, 0.030, 0.046];
 fs.mkdirSync(work, { recursive: true }); fs.mkdirSync(out, { recursive: true });
 
@@ -50,11 +52,13 @@ if (only === 'all' || only === 'export') {
 }
 if (only === 'all' || only === 'solve') {
   execFileSync('g++', ['-O3', '-march=native', '-ffast-math', '-pthread', here + '/bake.cpp', '-o', work + '/bake'], { stdio: 'inherit' });
-  execFileSync(work + '/bake', [work, spp, ...SKY.map(String), ...VOLS.flatMap((v) => [v.file, ...v.min, ...v.dim, v.cell].map(String))], { stdio: 'inherit' });
+  execFileSync(work + '/bake', [work, spp, ...SKY.map(String), ...DO.flatMap((v) => [v.file, ...v.min, ...v.dim, v.cell].map(String))], { stdio: 'inherit' });
 }
 if (only === 'all' || only === 'pack') {
   const meta = { volumes: [] };
+  const old = DO.length < VOLS.length ? JSON.parse(fs.readFileSync(out + '/gi.json')).volumes : [];
   for (const v of VOLS) {
+    if (!DO.includes(v)) { meta.volumes.push(old.find((o) => o.file === v.file + '.bin')); continue; }
     const raw = fs.readFileSync(`${work}/${v.file}.raw`), R = new Float32Array(raw.buffer, raw.byteOffset, raw.length / 4), [X, Y, Z] = v.dim, n = X * Y * Z, st = [1, X, X * Y];
     const ch = Array.from({ length: 8 }, (_, k) => { const a = new Float32Array(n); for (let i = 0; i < n; i++) a[i] = R[i * 9 + k]; return a; }), ok = new Uint8Array(n); for (let i = 0; i < n; i++) ok[i] = R[i * 9 + 8];
     const solid = Uint8Array.from(ok, (o) => 1 - o);
