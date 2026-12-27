@@ -4,27 +4,31 @@ import { renderTrumpet } from '../../engine/trumpet.js';
 import { showMessage, vibrate } from '../../engine/ui.js';
 import { H } from './building.js';
 import { giUniforms } from '../../engine/gi.js';
-import { BUS, TERRACE_SEATS, TRUMPET, TRUMPET_YAW } from './route.js';
+import { Nav } from '../../engine/nav.js';
+import { AROUND, BUS, TERRACE_SEATS, TRUMPET, TRUMPET_YAW } from './route.js';
 import { trumpetModel } from './trumpetmodel.js';
 
-// De zombies buiten: drie aan tafel op het terras, en verderop één die trompet speelt. Je hoort hem al
-// van ver; kom je dichtbij, dan breekt het liedje af en staat hij op.
+// De zombies buiten, verspreid over de straat zodat je ze één voor één tegenkomt: een kale die bij de
+// controlepost ronddwaalt, een in een beige jas alleen aan een tafel op het terras, een trompettist die je al
+// van ver hoort, en een met rode baard vlak voor de flat.
 export const OUTSIDE_LOOKS = ['terras1', 'terras2', 'terras3', 'trompet'];
 
 const SEE = 46; // verder weg zijn ze in het donker niet te zien
-const WAKE = { terras: -77.5, trompet: -41 }; // zodra de speler hier voorbij loopt
-// [pad om de tafel heen, seconden wachten]; de voorste ziet je het eerst
-const RISE = [[[[-68.4, 12.6]], 2.2], [[[-68.2, 14.6], [-68.7, 13.2]], 7], [[[-65.6, 12.4]], 4.4]];
-// hier begin je opnieuw als je buiten gepakt wordt
-const RETRY = [[-46, 5.4, WAKE.trompet], [-82, 5.4, WAKE.terras]];
 const SEAT = 0.46;
+// wake: zo dichtbij merkt hij je; exit: pad van zijn stoel af; retry: hier begin je opnieuw als hij je pakt
+const PLACES = [
+  { look: 'terras3', x: -104, z: 5.2, yaw: 1.6, speed: 0.64, roam: [[-97, 6.4], [-98.5, 4.2], [-105, 5.1]], wake: 11, retry: [-125, 5.4] },
+  { look: 'terras1', ...TERRACE_SEATS[0], yaw: TERRACE_SEATS[0].yaw + Math.PI, speed: 0.7, wake: 11.5, exit: [[-68.6, 12.5]], retry: [-82, 5.4] },
+  { look: 'trompet', ...TRUMPET, yaw: TRUMPET_YAW + Math.PI, speed: 0.66, wake: 12, exit: [[-34.6, 13.2]], retry: [-47, 5.4] }, // stoelen staan in de kijkrichting van de speler (0 = -z), zombies kijken bij 0 naar +z
+  { look: 'terras2', x: -13, z: 6, yaw: -1.5, speed: 0.6, roam: [[-19.5, 6.9], [-15, 5.4], [-9.5, 6.7]], wake: 10, retry: [-26, 5.4] },
+];
 
 export class Outside {
   constructor(level) {
     this.level = level;
     const { player } = level.engine;
     const solid = level.baseColliders;
-    this.walkable = (x, z, r = 0.19) => {
+    this.walkable = (x, z, r = 0.27) => {
       if (Math.abs(x) < 1.3 && z < H.stairZ0 + 0.4) return false; // de trap op kan hij niet
       for (const c of solid) {
         if (c.type === 'circle') { if (Math.hypot(x - c.x, z - c.z) < c.r + r) return false; continue; }
@@ -33,11 +37,13 @@ export class Outside {
       }
       return true;
     };
-    const make = (look, x, z, yaw, speed) => new Zombie(level, { look, x, z, yaw, speed, pose: 'sit', seat: SEAT, groundAt: (a, b) => player.groundAt(a, b), walkable: this.walkable, onCatch: (q) => this._caught(q) });
-    // stoelen staan in de kijkrichting van de speler (0 = -z), zombies kijken bij 0 naar +z
-    this.terras = TERRACE_SEATS.map((s, i) => make(OUTSIDE_LOOKS[i], s.x, s.z, s.yaw + Math.PI, [0.7, 0.58, 0.64][i]));
-    this.blazer = make('trompet', TRUMPET.x, TRUMPET.z, TRUMPET_YAW + Math.PI, 0.66);
-    this.all = [...this.terras, this.blazer];
+    // looproutes: ruim om auto's, hekken en struiken heen
+    this.nav = new Nav({ minX: -150, maxX: 6, minZ: 0, maxZ: 19 }, 0.25, (x, z) => this.walkable(x, z, 0.34) && AROUND.every(([a, b, r]) => Math.hypot(x - a, z - b) > r + 0.22));
+    this.all = PLACES.map((o) => {
+      const z = new Zombie(level, { ...o, pose: o.exit ? 'sit' : 'stand', seat: SEAT, nav: this.nav, groundAt: (a, b) => player.groundAt(a, b), walkable: this.walkable, onCatch: (q) => this._caught(q) });
+      z.place = o; return z;
+    });
+    this.blazer = this.all[2];
 
     this.horn = trumpetModel(level.env);
     this.blazer.hold = { object: this.horn, k: 1, R: { at: [-0.075, -0.05, 0.13], dir: [0.55, 0.75, 0.5], curl: 0.9, twist: 0 }, L: { at: [0.085, -0.095, 0.15], dir: [-0.75, 0.55, 0.35], curl: 1.1, twist: 0 } };
@@ -86,9 +92,14 @@ export class Outside {
       if (near !== z.near) { z.near = near; for (const q of z.meshes) { q.castShadow = near; if (near) q.layers.enable(1); else q.layers.disable(1); } }
     }
     if (level.state === 'street') {
-      if (p.x > WAKE.terras) this.terrasT = (this.terrasT || 0) + dt;
-      if (this.terrasT) this.terras.forEach((z, i) => { if (z.state === 'sit' && this.terrasT > RISE[i][1]) z.wake({ path: RISE[i][0] }); });
-      if (p.x > WAKE.trompet && this.blazer.state === 'sit') { this.hush = (this.hush || 0) + dt; if (this.hush > 1.6) this.blazer.wake({ path: [[-34.6, 13.2]] }); }
+      let chased = false;
+      for (const z of this.all) {
+        chased ||= z.state === 'walk';
+        if (!z.root.visible || (z.state !== 'sit' && z.state !== 'roam') || Math.hypot(z.x - p.x, z.z - p.z) > z.place.wake) continue;
+        if (z === this.blazer) { this.hush = (this.hush || 0) + dt; if (this.hush < 1.6) continue; } // eerst valt de muziek stil
+        z.wake({ path: z.place.exit });
+      }
+      if (chased) this.nav.update(p.x, p.z);
     }
     this._music(dt);
     if (p.x < -95) this._bus(dt);
@@ -128,18 +139,18 @@ export class Outside {
     if (h.position.y <= g) { h.position.y = g; h.rotation.set(0.03, h.rotation.y, Math.PI / 2); this.lying = true; }
   }
 
-  _caught() {
+  _caught(by) {
     const { level } = this, { player } = level.engine, lids = (k) => level.ending._setLids(k);
     let k = 0; const close = () => { k += 0.09; lids(Math.min(1, k)); if (k < 1) setTimeout(close, 16); };
     close(); vibrate([500]);
     setTimeout(() => {
-      const [x, z] = RETRY.find((r) => player.pos.x > r[2]) || RETRY[1];
+      const [x, z] = by.place.retry;
       for (const q of this.all) if (q.alive) q.reset();
-      this.terrasT = this.hush = 0;
+      this.hush = 0;
       if (this.blazer.alive) this._toMouth();
       player._turn = null; player.place(x, z, -Math.PI / 2); player.pitch = 0; player.frozen = false;
       level.state = 'street';
-      showMessage('Ze kregen je te pakken…\nHoud afstand of schiet', 5);
+      showMessage('Hij kreeg je te pakken…\nHoud afstand of schiet', 5);
       let o = 1; const open = () => { o -= 0.03; lids(Math.max(0, o)); if (o > 0) setTimeout(open, 16); }; open();
     }, 2200);
   }

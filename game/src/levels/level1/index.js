@@ -16,6 +16,7 @@ import { Shotgun } from '../../weapon/shotgun.js';
 import { loadHand } from '../../weapon/hands.js';
 import { Zombie, loadZombie, loadVoices } from '../../engine/zombie.js';
 import { Outside, OUTSIDE_LOOKS } from './outside.js';
+import { Nav } from '../../engine/nav.js';
 
 // Level 1 — de flat. Fase 1: de straat bij nacht.
 
@@ -455,28 +456,36 @@ export class Level1 {
     const F1 = H.F1;
     // vrije plek voor iemand met straal r (muren, meubels en dichte binnendeuren)
     const solid = this.baseColliders.concat(this.colliderSets.inside);
+    const leaves = [this.frontLeaf, ...this.apt.doors], open = (d) => d.angle ?? 1.5; // de voordeur staat open zodra hij rondloopt
+    const roomy = (x, z, r) => solid.every((c) => {
+      if (c.type === 'circle') return Math.hypot(x - c.x, z - c.z) >= c.r + r;
+      const dx = x - Math.max(c.minX, Math.min(x, c.maxX)), dz = z - Math.max(c.minZ, Math.min(z, c.maxZ));
+      return dx * dx + dz * dz >= r * r && !(dx === 0 && dz === 0);
+    });
     this.walkableInside = (x, z, r = 0.19) => {
-      const free = (c) => {
-        if (c.type === 'circle') return Math.hypot(x - c.x, z - c.z) >= c.r + r;
-        const dx = x - Math.max(c.minX, Math.min(x, c.maxX)), dz = z - Math.max(c.minZ, Math.min(z, c.maxZ));
-        return dx * dx + dz * dz >= r * r && !(dx === 0 && dz === 0);
-      };
-      if (!solid.every(free)) return false;
-      for (const d of [this.frontLeaf, ...this.apt.doors]) if (d.near({ x, z }).d < Math.min(r, 0.17)) return false;
+      if (!roomy(x, z, r)) return false;
+      for (const d of leaves) if (d.near({ x, z }).d < Math.min(r, 0.17)) return false;
       return true;
     };
+    // looproute door de woning: een dichte deur telt als vrij (die beukt hij open), een openstaand deurblad niet
+    this.navInside = new Nav({ minX: -8.8, maxX: 1, minZ: -10.1, maxZ: 0.5 }, 0.1, (x, z) => roomy(x, z, 0.2), {
+      moving: (x, z) => leaves.some((d) => open(d) >= 0.35 && d.near({ x, z }).d < 0.2),
+      signature: () => leaves.reduce((s, d) => s * 7 + (open(d) < 0.35 ? 0 : Math.round(open(d) * 6)), 0), budget: 1800,
+    });
     const z = new Zombie(this, {
+      nav: this.navInside,
       look: 'dreads', x: -2.85, z: -5.36, yaw: 1.4, hidden: true, indoor: true,
       groundAt: (x, z) => this.engine.player.groundAt(x, z), walkable: this.walkableInside,
       onCatch: () => this._caught(),
     });
-    z.onBlocked = (q) => { // een dichte deur houdt hem niet lang tegen
-      const d = this.apt.doors.find((e) => e.angle < 0.35 && Math.hypot(e.pivot.position.x - q.x, e.pivot.position.z - q.z) < 1.2);
+    z.onBlocked = (q) => { // een dichte deur houdt hem niet lang tegen, een open deur die in de weg staat duwt hij opzij
+      const d = this.apt.doors.map((e) => [e, e.near(q).d]).filter((e) => e[1] < 0.5).sort((a, b) => a[1] - b[1])[0]?.[0];
       if (!d) return false;
-      const { audio } = this.engine, pos = d.pivot.position.clone().setY(F1 + 1.2);
+      if (Math.abs(d.target - d.angle) > 0.01) return true; // is al in beweging
+      const { audio } = this.engine, open = d.angle >= 0.35, pos = d.pivot.position.clone().setY(F1 + 1.2);
       q.bangs = (q.bangs || 0) + 1;
       loadVoices(audio).then((v) => audio.oneShot(v.thud, pos, 2.2, 2));
-      if (q.bangs >= 3) { q.bangs = 0; d.toggle(); audio.oneShot(audio.buffers.door || audio.buffers.creak, pos, 1.3, 1.5); }
+      if (open || q.bangs >= 3) { q.bangs = 0; d.toggle(); audio.oneShot(audio.buffers.door || audio.buffers.creak, pos, 1.3, 1.5); }
       return true;
     };
     for (const m of z.materials) this.apt.materials.add ? this.apt.materials.add(m) : this.apt.materials.push(m);
@@ -785,7 +794,7 @@ export class Level1 {
       this.ending.update(dt);
       // bij het ledikant stopt hij: dat moment is van het einde
       const quiet = ['reveal', 'laugh', 'blink', 'black'].includes(this.ending.phase);
-      if (quiet && this.hallZombie.alive) this.hallZombie.root.visible = false; else this.hallZombie.update(dt);
+      if (quiet && this.hallZombie.alive) this.hallZombie.root.visible = false; else { if (this.hallZombie.state === 'walk' && this._zone !== 'out') this.navInside.update(player.pos.x, player.pos.z); this.hallZombie.update(dt); }
       this.outside.update(dt);
       if (moved) this.roomLight.shadow.needsUpdate = true;
     }
