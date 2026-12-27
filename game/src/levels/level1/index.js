@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Batch } from '../../engine/batch.js';
 import { worldUV } from '../../engine/textures.js';
 import { initAssets, loadTextures, loadProps, scan, paint, layer, tex, PropSet } from '../../engine/assets.js';
-import { moulding } from '../../engine/door.js';
+import { moulding, DoorLeaf } from '../../engine/door.js';
 import { loadGI, applyGI, giUniforms, giLuminance, giRaycast } from '../../engine/gi.js';
 import { showMessage, hideMessage, vibrate } from '../../engine/ui.js';
 import { H, buildBlock, buildRoof } from './building.js';
@@ -17,6 +17,9 @@ import { Ending } from './ending.js';
 const ROW_X0 = -8.95, ROW_X1 = 35.8 + 8.95;
 const LIT_WINDOW = new THREE.Vector3(-7.0, 4.3, 0.1);
 const BLOCKS = [0, 17.9, 35.8];
+
+// Kijkrichtingen in de zaklampbundel (opzij, omhoog) en hoe zwaar ze meetellen
+const BEAM = [[0, 0, 1], [0.25, 0, 2.6], [-0.25, 0, 2.6], [0.42, 0, 4.5], [-0.42, 0, 4.5]];
 
 const MOON_DIR = new THREE.Vector3(-0.72, 0.57, 0.45).normalize(); // links boven: strijklicht over de gevel
 
@@ -404,6 +407,11 @@ export class Level1 {
     // Voordeur van het appartement (op een kier) en een stukje donkere gang erachter
     this._buildFrontDoor(scene);
     this.apt = buildApartment(this, scene);
+    // tegen een deur aan lopen die niet in het slot zit: hij zwaait van je af, verder open of juist dicht
+    for (const d of this.apt.doors) d.onPush = (open) => {
+      const to = open ? d.openAngle : 0;
+      if (d.angle > 0.08 && Math.abs(d.target - d.angle) < 0.01 && Math.abs(to - d.angle) > 0.01) { d.target = to; this._doorSound(d); }
+    };
     this.colliderSets.inside.push(...this.apt.colliders);
     this.outdoorCasters = [];
     for (const m of Object.values(this.meshes)) if (m.castShadow) this.outdoorCasters.push(m);
@@ -482,9 +490,9 @@ export class Level1 {
 
   // Spiegelingen van de kamer waar je in staat (buiten: de woonkamer, die zie je door het raam)
   _probe(p) {
-    let best = this.probes[0];
+    // in een deuropening (tussen twee kamers) blijft de vorige kamer gelden
+    let best = this._zone === 'in' ? this._probeNow || this.probes[6] : this._zone === 'hall' ? this.probes[6] : this.probes[0];
     if (this._zone === 'in') for (const q of this.probes) if (p.x > q.min.x && p.x < q.max.x && p.z > q.min.z && p.z < q.max.z) best = q;
-    if (this._zone === 'in' && best === this.probes[0] && p.z < -4.5) best = this.probes[6];
     if (best === this._probeNow) return;
     this._probeNow = best;
     for (const m of this.roomMats) { m.envMap = best.t; m.userData.envLum.value = best.l; }
@@ -493,15 +501,16 @@ export class Level1 {
   }
 
   // Alleen tekenen wat je vanaf deze plek kunt zien
-  setZone(inside, all = false) {
-    const key = all ? 'all' : inside ? 'in' : 'out';
+  // hall: op de overloop zie je door de voordeur de woning al, en achter je nog de straat
+  setZone(inside, all = false, hall = false) {
+    const key = all ? 'all' : inside ? 'in' : hall ? 'hall' : 'out';
     if (this._zone === key) return;
     this._zone = key;
-    for (const g of this.apt.rooms) g.visible = all || inside || g.userData.street;
+    for (const g of this.apt.rooms) g.visible = all || inside || hall || g.userData.street;
     this.streetProps.visible = all || !inside;
     // spiegelvlak: de natte straat, of de vloer van de woning
     const mir = this.engine.renderer.mirror;
-    if (all) mir.set(false); else if (inside) mir.set(true, H.F1, 2, 2.6); else mir.set(true, 0, 1, 14);
+    if (all) mir.set(false); else if (inside || hall) mir.set(true, H.F1, 2, 2.6); else mir.set(true, 0, 1, 14);
     for (const m of this.outdoorCasters) m.castShadow = all || !inside;
   }
 
@@ -509,14 +518,12 @@ export class Level1 {
     this._colliderName = name;
     this._colliderBase = this.baseColliders.concat(this.colliderSets[name]);
     this.engine.player.colliders = this._colliderBase;
+    if (this.apt) this._refreshDoorColliders();
   }
 
-  // dichte binnendeuren blokkeren de doorgang
+  // alle deurbladen houden de speler tegen, dicht of open
   _refreshDoorColliders() {
-    if (this._colliderName !== 'inside') return;
-    const extra = [];
-    for (const d of this.apt.doors) { const c = d.collider(); if (c) extra.push(c); }
-    this.engine.player.colliders = this._colliderBase.concat(extra);
+    this.engine.player.doors = this._colliderName === 'inside' ? [this.frontLeaf, ...this.apt.doors] : [];
   }
 
   // Overloop: tegelvloer, kokosmatten, deur van de buren, bovenlichten en huisnummers
@@ -577,13 +584,14 @@ export class Level1 {
     // gelakte houten deur met smalle matglasstrook, zoals op de overloop in het echt
     const woodMat = scan('gelakt', { color: 0xfff4e4, normalScale: 0.6, envMap: this.env, surf: { dirt: 0.55, floor: F1, wood: [0.55, 0, 0.75] } });
     const brass = new THREE.MeshStandardMaterial({ color: 0xc8a050, metalness: 1, roughness: 0.3, envMap: this.env });
-    const frosted = new THREE.MeshStandardMaterial({ color: 0xb8b4a8, roughness: 0.35, transparent: true, opacity: 0.7, envMap: this.env, envMapIntensity: 1.2 });
+    const frosted = new THREE.MeshStandardMaterial({ color: 0xb8b4a8, roughness: 0.35, transparent: true, opacity: 0.9, envMap: this.env, envMapIntensity: 1.2 });
     const door = portiekDoor(W, doorH, woodMat, frosted, brass);
     this._landing(scene, woodMat, frosted, brass);
     pivot.add(door);
     pivot.rotation.y = -0.38; // op een kier
     scene.add(pivot);
     this.door = pivot;
+    this.frontLeaf = new DoorLeaf({ pivot, width: W, base: 0, openSign: 1 });
     this.doorMeshes = door.children.filter((c) => c.isMesh);
 
     // warm schijnsel net achter de deur: valt door de kier op de overloop
@@ -669,11 +677,16 @@ export class Level1 {
     this._story(dt);
     if (this.apt) {
       let moved = false;
-      for (const d of this.apt.doors) moved = d.update(dt) || moved;
+      for (const d of this.apt.doors) {
+        const was = d.angle;
+        if (!d.update(dt)) continue;
+        // sta je in de weg, dan schuif je opzij; kan dat niet, dan wacht de deur
+        if (this.state === 'inside' && d.overlap(player.pos) && !player.makeWay()) { d.angle = was; d._apply(); }
+        else moved = true;
+      }
       this.apt.update(dt);
       this.ending.update(dt);
       if (moved) this.roomLight.shadow.needsUpdate = true;
-      if (moved || !this._doorInit) { this._doorInit = true; this._refreshDoorColliders(); }
     }
     this._battery(dt);
 
@@ -712,7 +725,8 @@ export class Level1 {
         // haperend openzwaaien: eerst een ruk, dan langzaam verder
         const e = k < 0.15 ? (k / 0.15) * 0.25 : 0.25 + 0.75 * (1 - Math.pow(1 - (k - 0.15) / 0.85, 2.2));
         this.door.rotation.y = -0.38 - e * 1.12;
-        if (k >= 1) { this.state = 'inside'; this._refreshDoorColliders(); setTimeout(() => showMessage('Tik op een deur om hem te openen of te sluiten', 4), 2500); }
+        player.makeWay();
+        if (k >= 1) { this.state = 'inside'; setTimeout(() => showMessage('Tik op een deur om hem te openen of te sluiten', 4), 2500); }
         break;
       }
       default:
@@ -735,14 +749,19 @@ export class Level1 {
     let best = null, bestD = Infinity;
     for (const d of this.apt.doors) {
       const hit = ray.intersectObjects(d.meshes, false)[0];
-      if (hit && hit.distance < bestD) { best = d; bestD = hit.distance; }
+      if (hit && hit.distance < bestD && giRaycast(camera.position, ray.ray.direction) > hit.distance - 0.35) { best = d; bestD = hit.distance; } // niet dwars door een muur
     }
     if (best) {
       best.toggle();
-      const pos = best.pivot.position.clone().setY(H.F1 + 1.2);
-      audio.oneShot(audio.buffers.door || audio.buffers.creak, pos, audio.buffers.door ? 1.2 : 0.5, 1.5, audio.buffers.door ? 0.95 + Math.random() * 0.1 : 1.25 + Math.random() * 0.3);
+      this._doorSound(best);
       vibrate(25);
     }
+  }
+
+  _doorSound(d) {
+    const { audio } = this.engine;
+    const pos = d.pivot.position.clone().setY(H.F1 + 1.2);
+    if (audio) audio.oneShot(audio.buffers.door || audio.buffers.creak, pos, audio.buffers.door ? 1.2 : 0.5, 1.5, audio.buffers.door ? 0.95 + Math.random() * 0.1 : 1.25 + Math.random() * 0.3);
   }
 
   _openDoor() {
@@ -775,12 +794,22 @@ export class Level1 {
     const dir = this._dir || (this._dir = new THREE.Vector3());
     cam.getWorldDirection(dir);
     // afstand tot waar de bundel op valt: dichtbij regelt de camera het licht terug, zoals een echte camera
-    let hit = giRaycast(cam.position, dir);
-    if (this.state === 'inside') for (const d of this.apt.doors) hit = Math.min(hit, d.hit(cam.position, dir));
-    if (this.state === 'inside' && hit > 6) hit = 4.5; // door een raam naar buiten: reken met de kamer
-    this._hit = this._hit === undefined ? hit : this._hit + (hit - this._hit) * Math.min(1, dt * 5);
-    const expo = Math.min(this.state === 'inside' ? 1 : 2, Math.max(0.03, (this._hit / 3.4) ** 1.5));
-    this.setZone(player.pos.x < -0.75 && player.pos.z < 0.6 && this.state === 'inside');
+    const flat = this.state === 'inside' || this.state === 'opening', home = flat || this.state === 'landing';
+    const doors = home ? [this.frontLeaf, ...this.apt.doors] : [];
+    const reach = (o, d) => { let t = giRaycast(o, d); for (const q of doors) t = Math.min(t, q.hit(o, d)); return t; };
+    let hit = reach(cam.position, dir);
+    if (flat && hit > 6) hit = 4.5; // door een raam naar buiten: reken met de kamer
+    // ook wat er vlak naast de kijklijn in de bundel zit telt mee (deurblad, deurpost), anders brandt het beeld uit
+    if (home) {
+      const lamp = this._lamp || (this._lamp = new THREE.Vector3()), side = this._side || (this._side = new THREE.Vector3());
+      player.flashlight.getWorldPosition(lamp);
+      for (const [x, y, w] of BEAM) { side.set(x, y, -1).normalize().transformDirection(cam.matrixWorld); hit = Math.min(hit, reach(lamp, side) * w); }
+    }
+    // dichterbij: snel terugregelen, verder weg: rustig weer open
+    this._hit = this._hit === undefined ? hit : this._hit + (hit - this._hit) * Math.min(1, dt * (hit < this._hit ? 12 : 5));
+    this._cap = this._cap === undefined ? 2 : this._cap + ((home ? 1 : 2) - this._cap) * Math.min(1, dt * 3);
+    const expo = Math.min(this._cap, Math.max(0.03, (this._hit / 3.4) ** 1.5));
+    this.setZone(player.pos.x < -0.75 && player.pos.z < 0.6 && flat, false, home);
     this._probe(player.pos);
     player.flashlight.intensity = player.flashBase * k * expo * (this.ending && ['reveal', 'laugh', 'blink'].includes(this.ending.phase) ? 0.25 : 1);
     if (this.bounce) {

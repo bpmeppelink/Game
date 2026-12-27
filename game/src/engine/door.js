@@ -13,10 +13,53 @@ export function moulding(z0, y0, z1, y1, xo, xi, w = 0.016) {
   return g;
 }
 
+// Draaiend deurblad als botsvorm: een lijnstuk van scharnier naar slot, in elke stand.
+// Verwacht this.pivot, this.width, this.base en this.openSign.
+const LEAF = 0.17; // afstand die de speler tot het blad houdt: het camerabeeld komt er dan nooit doorheen
+export class DoorLeaf {
+  constructor(o = {}) { this.type = 'door'; Object.assign(this, o); }
+
+  // Afstand van p tot het blad, en de richting ervandaan
+  near(p) {
+    const h = this.pivot.position, a = this.pivot.rotation.y, ex = Math.sin(a), ez = Math.cos(a);
+    const s = Math.max(0, Math.min(this.width, (p.x - h.x) * ex + (p.z - h.z) * ez));
+    const x = p.x - h.x - ex * s, z = p.z - h.z - ez * s;
+    return { x, z, d: Math.hypot(x, z) };
+  }
+
+  overlap(p) { return Math.max(0, LEAF - this.near(p).d); }
+
+  // Duw p van het blad af
+  push(p) {
+    const n = this.near(p);
+    if (n.d >= LEAF || n.d < 1e-5) return false;
+    p.x += (n.x / n.d) * (LEAF - n.d); p.z += (n.z / n.d) * (LEAF - n.d);
+    return true;
+  }
+
+  // Staat p aan de kant waar de deur vandaan draait bij het opengaan?
+  behind(p) {
+    const h = this.pivot.position, a = this.pivot.rotation.y;
+    return -this.openSign * ((p.x - h.x) * Math.cos(a) - (p.z - h.z) * Math.sin(a)) < 0;
+  }
+
+  // Afstand langs een kijkstraal tot het deurblad (of Infinity); de hoogte doet er niet toe.
+  hit(o, d) {
+    const p = this.pivot.position, a = this.pivot.rotation.y;
+    const ex = Math.sin(a), ez = Math.cos(a);
+    const det = d.x * ez - d.z * ex;
+    if (Math.abs(det) < 1e-4) return Infinity;
+    const x = p.x - o.x, z = p.z - o.z;
+    const t = (x * ez - z * ex) / det, s = (x * d.z - z * d.x) / det;
+    return t > 0 && s > 0 && s < this.width ? t : Infinity;
+  }
+}
+
 // Scharnierende deur. Werkt voor elke level: geef scharnierpunt, eindpunt en materialen mee.
 // style: 'panel' (matglas bovenin, liggende panelen, jaren-30) | 'glass' (suitedeur met ruitjes) | 'glassTop' (matglas boven)
-export class Door {
+export class Door extends DoorLeaf {
   constructor({ hinge, end, y = 0, height = 2.05, thickness = 0.04, wood, glass, knob, style = 'panel', openSign = 1, openAngle = 1.6, angle = 0, creak = 0.6 }) {
+    super();
     this.openSign = openSign;
     this.openAngle = openAngle;
     this.angle = angle; // huidige stand (0 = dicht)
@@ -74,30 +117,19 @@ export class Door {
     this.pivot.rotation.y = this.base - this.openSign * this.angle;
   }
 
-  get isOpen() { return this.target > 0.3; }
+  // Ligt (x, z) in het stuk vloer waar de deur overheen draait?
+  sweeps(x, z, pad = 0.1) {
+    const h = this.pivot.position, dx = x - h.x, dz = z - h.z, r = Math.hypot(dx, dz);
+    if (r > this.width + pad) return false;
+    const a = this.openSign * (this.base - Math.atan2(dx, dz)), t = Math.atan2(Math.sin(a), Math.cos(a)), m = pad / Math.max(r, pad);
+    return t > -m && t < this.openAngle + m;
+  }
+
+  // een deur op een kier gaat bij een tik eerst verder open
+  get isOpen() { return this.target > this.openAngle - 0.4; }
 
   toggle() {
     this.target = this.isOpen ? 0 : this.openAngle;
-  }
-
-  // Botsvorm zolang de deur (bijna) dicht is.
-  collider() {
-    if (this.angle > 0.35) return null;
-    const p = this.pivot.position;
-    const ex = p.x + Math.sin(this.pivot.rotation.y) * this.width;
-    const ez = p.z + Math.cos(this.pivot.rotation.y) * this.width;
-    return { type: 'box', minX: Math.min(p.x, ex) - 0.04, maxX: Math.max(p.x, ex) + 0.04, minZ: Math.min(p.z, ez) - 0.04, maxZ: Math.max(p.z, ez) + 0.04 };
-  }
-
-  // Afstand langs een kijkstraal tot het deurblad (of Infinity); de hoogte doet er niet toe.
-  hit(o, d) {
-    const p = this.pivot.position, a = this.pivot.rotation.y;
-    const ex = Math.sin(a), ez = Math.cos(a);
-    const det = d.x * ez - d.z * ex;
-    if (Math.abs(det) < 1e-4) return Infinity;
-    const x = p.x - o.x, z = p.z - o.z;
-    const t = (x * ez - z * ex) / det, s = (x * d.z - z * d.x) / det;
-    return t > 0 && s > 0 && s < this.width ? t : Infinity;
   }
 
   update(dt) {
