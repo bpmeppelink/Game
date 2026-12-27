@@ -17,6 +17,7 @@ import { Shotgun } from '../../weapon/shotgun.js';
 import { loadHand } from '../../weapon/hands.js';
 import { Zombie, loadZombie, loadVoices } from '../../engine/zombie.js';
 import { Outside, OUTSIDE_LOOKS } from './outside.js';
+import { lampGlow } from '../../engine/lampglow.js';
 import { Nav } from '../../engine/nav.js';
 import { tidy, shadowShapes } from '../../engine/lean.js';
 
@@ -234,6 +235,7 @@ export class Level1 {
     scene.fog = new THREE.FogExp2(0x15161b, 0.011);
     scene.background = new THREE.Color(0x0b0c10);
     giUniforms.uNoise.value = tex('noise_x');
+    this.lamps = []; // buitenlampen, zie engine/lampglow.js
     this.bakeLights = []; // lampen die alleen in het doorgerekende licht zitten (zie tools/bake.mjs)
 
     const sky = new THREE.Mesh(new THREE.SphereGeometry(180, 32, 16), skyMaterial());
@@ -327,7 +329,7 @@ export class Level1 {
     const lan = new THREE.Group();
     const pole = new THREE.Mesh(lg.pole, M.metal);
     pole.castShadow = true;
-    const lampMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 5.6, 2.8) });
+    const lampMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.9, 0.56, 0.28) });
     lan.add(pole, new THREE.Mesh(lg.lamp, lampMat));
     lan.position.set(LX, 0.12, LZ);
     lan.rotation.y = -Math.PI / 2;
@@ -428,6 +430,8 @@ export class Level1 {
     };
     this.colliderSets.inside.push(...this.apt.colliders);
     this._tidy(scene);
+    this.lanternGlow.dot = lampGlow([{ p: [-6.3, 6.04, 2.8], color: [9, 5.6, 2.8], size: 0.42 }]); // apart: in het startmenu is hij uit
+    scene.add(lampGlow(this.lamps), this.lanternGlow.dot);
     this.ending = new Ending(this, scene);
     this.colliderSets.inside.push(this.ending.collider);
     this.homeOnly.push(this.ending.crib);

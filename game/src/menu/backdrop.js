@@ -211,7 +211,7 @@ export class Backdrop {
     scene.fog.color.copy(MIST); scene.fog.density = 0.026;
     L.sky.material.uniforms.uMist.value.set(MIST.r, MIST.g, MIST.b, 0.92);
     L.moon.intensity = 2.1;
-    L.lanternLight.intensity = 0; glow.lamp.color.setRGB(0.02, 0.02, 0.025); glow.halo.visible = glow.cone.visible = false;
+    L.lanternLight.intensity = 0; glow.lamp.color.setRGB(0.02, 0.02, 0.025); glow.halo.visible = glow.cone.visible = glow.dot.visible = false;
     this.win = L.meshes.facNew.material; this.saved.win = [this.win.emissiveIntensity, this.win.roughness]; this.win.emissiveIntensity = 0.04; this.win.roughness = 4; // alleen het raam van de flat brandt, en geen maan in de ruiten ernaast
     fl.autoUpdate = false; // zaklamp is uit: geen schaduw tekenen
     renderer.grainPass.uniforms.uCold.value = 1;
@@ -245,7 +245,7 @@ export class Backdrop {
       scene.fog.color.copy(s.fog); scene.fog.density = s.density;
       L.sky.material.uniforms.uMist.value.set(0, 0, 0, 0);
       L.moon.intensity = s.moon; L.lanternLight.intensity = s.lantern;
-      L.lanternGlow.lamp.color.copy(s.lamp); L.lanternGlow.halo.visible = L.lanternGlow.cone.visible = true;
+      L.lanternGlow.lamp.color.copy(s.lamp); L.lanternGlow.halo.visible = L.lanternGlow.cone.visible = L.lanternGlow.dot.visible = true;
       [this.win.emissiveIntensity, this.win.roughness] = s.win;
       player.flashlight.shadow.autoUpdate = s.flash;
       renderer.grainPass.uniforms.uCold.value = 0;
