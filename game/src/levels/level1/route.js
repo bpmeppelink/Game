@@ -262,7 +262,7 @@ export function growRoute(level, parent, colliders) {
   // terrasstoelen: rond de tafel, en verderop een omgevallen setje; één stoel voor de trompettist
   const chair = (x, z, ry, k = 1, tip = 0) => { ps.add('outdoor_table_chair_set_01', new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(tip, ry, 0, 'YXZ')).setPosition(x, tip ? 0.35 : 0, z), { center: true, only: new RegExp(`chair_0${k}`), tint: 0x6a625c }); };
   const { x: tx, z: tz } = TERRACE;
-  for (const s of TERRACE_SEATS) chair(s.x, s.z, s.yaw + CHAIR_TURN);
+  for (const s of TERRACE_SEATS) { chair(s.x, s.z, s.yaw + CHAIR_TURN); solid(s.x, s.z, 0.25); }
   chair(TRUMPET.x, TRUMPET.z, TRUMPET_YAW + CHAIR_TURN); solid(TRUMPET.x, TRUMPET.z, 0.3);
   chair(tx + 3.0, tz - 0.9, 0.8, 2, 1.5); chair(tx - 3.4, tz - 0.5, 2.2, 2); chair(tx + 4.5, tz + 0.7, 4.2, 1); solid(tx - 3.4, tz - 0.5, 0.35); solid(tx + 4.5, tz + 0.7, 0.35); solid(tx + 3, tz - 0.9, 0.4);
   ps.add('outdoor_table_chair_set_01', at(tx - 4.2, 0, tz - 0.4, 0.4), { center: true, only: /table_chair_set_01_table/ }); solid(tx - 4.2, tz - 0.4, 0.45);

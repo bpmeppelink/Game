@@ -15,6 +15,7 @@ import { Ending } from './ending.js';
 import { Shotgun } from '../../weapon/shotgun.js';
 import { loadHand } from '../../weapon/hands.js';
 import { Zombie, loadZombie, loadVoices } from '../../engine/zombie.js';
+import { Outside, OUTSIDE_LOOKS } from './outside.js';
 
 // Level 1 — de flat. Fase 1: de straat bij nacht.
 
@@ -219,7 +220,7 @@ export class Level1 {
     let done = 0; const all = [];
     const track = (p) => { all.push(p); return p.then((v) => { done++; onProgress(done / all.length); return v; }); };
     const jobs = TEXTURES.map((t) => track(loadTextures([t])));
-    jobs.push(track(loadProps(['binnen'])), track(loadProps(['buiten'])), track(loadGI()), track(loadHand()), track(loadZombie('dreads', renderer)));
+    jobs.push(track(loadProps(['binnen'])), track(loadProps(['buiten'])), track(loadGI()), track(loadHand()), ...['dreads', ...OUTSIDE_LOOKS].map((l) => track(loadZombie(l, renderer))));
     await Promise.all(jobs);
   }
 
@@ -439,10 +440,12 @@ export class Level1 {
     player.pitch = 0.16;
     this.targets = []; // wat geraakt kan worden door het hagelgeweer (zie weapon/shotgun.js)
     this._buildHallZombie();
+    this.outside = new Outside(this);
     this.weapon = new Shotgun(this);
     this.finish();
     this.weapon.ready();
     this._warmZombies();
+    this.outside.ready();
   }
 
   // De zombie in de gang: staat om de hoek en komt tevoorschijn zodra de voordeur opengaat
@@ -728,6 +731,7 @@ export class Level1 {
     this.hum = audio.loop(audio.buffers.hum, LIT_WINDOW, 1.5, 0);
     this.weapon.start();
     loadVoices(audio);
+    this.outside.start();
     showMessage('Linkerduim: lopen\nRechterduim: rondkijken', 6);
     setTimeout(() => { if (this.state === 'street') showMessage('Loop langs het kanaal naar de flat', 5); }, 7500);
     this.engine.player.onStep = (x, z) => {
@@ -779,7 +783,8 @@ export class Level1 {
       this.ending.update(dt);
       // bij het ledikant stopt hij: dat moment is van het einde
       const quiet = ['reveal', 'laugh', 'blink', 'black'].includes(this.ending.phase);
-      if (quiet && this.hallZombie.alive) this.hallZombie.root.visible = false; else for (const z of this.zombies) z.update(dt);
+      if (quiet && this.hallZombie.alive) this.hallZombie.root.visible = false; else this.hallZombie.update(dt);
+      this.outside.update(dt);
       if (moved) this.roomLight.shadow.needsUpdate = true;
     }
     this._battery(dt);
