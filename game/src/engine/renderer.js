@@ -122,12 +122,12 @@ const TAPE = /* glsl */ `
       float y = a.x * 0.6 + (b.x + c1.x) * 0.2; y += (a.x - (d.x + c1.x) * 0.5) * 0.3; // randen krijgen het lichte lijntje van een camcorder
       vec3 c = toRGB(vec3(max(y, 0.0), (a.yz * 1.6 + b.yz + c1.yz + d.yz + e.yz * 0.6) * 0.185));
       float n = hash(vec2(floor(vUv.x * 420.0), line) + fract(t * 7.31) * 100.0) - 0.5, l = dot(c, vec3(0.299, 0.587, 0.114));
-      c += band * (0.025 + n * 0.09);
+      c += band * (0.025 + n * 0.055);
       c = mix(c, vec3(hash(vec2(floor(vUv.x * 300.0), line) + t)) * 0.6, bottom * 0.45);
       float drop = step(0.9975, hash1(line * 1.37 + floor(t * 12.0))); // wit streepje
       c += drop * smoothstep(0.05, 0.0, abs(vUv.x - hash1(line + floor(t * 12.0) * 5.7))) * 0.45;
       if (uCold > 0.0) c = mix(c, mix(l * vec3(0.8, 0.98, 1.2) + vec3(0.012, 0.019, 0.03), c, 0.12 + 0.8 * smoothstep(0.16, 0.5, c.r - c.b)), uCold);
-      c += n * uGrain * 1.7 * (1.2 - l);
+      c += n * uGrain * (1.2 - l);
       c *= mod(floor(gl_FragCoord.y), 2.0) < 1.0 ? 0.94 : 1.03; // beeldlijnen, precies op de schermpunten (anders ontstaan er brede strepen)
       c = c * vec3(0.95, 0.985, 1.0) + vec3(0.012, 0.015, 0.019); // zwart is op band nooit helemaal zwart
       vec2 q = vUv - 0.5;
