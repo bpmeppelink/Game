@@ -6,13 +6,12 @@ import { LAYOUT } from './surroundings.js';
 import { Flora, boards, rubble, grass, frame, sprayMaterial, fireBarrel, makeFire } from './overgrowth.js';
 import { rng, sheeted } from './shapes.js';
 
-// De weg naar de flat: je begint onder een spoorviaduct en loopt langs het kanaal terug, door een
-// verlaten controlepost en langs een gestrande bus. Dit deel staat in een eigen bundel, zodat de
+// De weg naar de flat: je begint bij een vervallen stadsbus die de straat verspert en loopt langs het kanaal terug, door een
+// verlaten controlepost en langs een terras. Dit deel staat in een eigen bundel, zodat de
 // telefoon het kan overslaan als je er met je rug naartoe staat.
 
 const L = LAYOUT;
-export const VIADUCT = { x0: -151, x1: -144, top: 7.0 };
-export const ROW = { x0: -137.65, x1: -83.95, blocks: [-128.7, -110.8, -92.9] };
+export const ROW = { x0: -173.45, x1: -83.95, blocks: [-164.5, -146.6, -128.7, -110.8, -92.9] };
 const FIRE = new THREE.Vector3(-116.4, 0, 4.4);
 
 export const START = { x: -147, z: 5.4, yaw: -Math.PI / 2 };
@@ -50,8 +49,8 @@ function part(b, m) {
 }
 
 // Stadsbus zonder opschrift, half door de assen gezakt. Neus wijst naar +x.
-function bus(b, m) {
-  const p = part(b, m), len = 11.6, W = 2.5, h = 2.95, y0 = 0.32;
+function bus(b, m, { len = 11.6, nose = true, tail = true, wheels = [-0.29 * len, 0.285 * len], doors = [[0.39 * len, true], [0.017 * len, false]] } = {}) {
+  const p = part(b, m), W = 2.5, h = 2.95, y0 = 0.32;
   p.add('buswit', hullX(roundTop(W, y0, 1.12, 0.02), len));
   p.add('busdonker', hullX(roundTop(W - 0.06, 1.1, 2.4, 0.02), len - 0.1));
   p.add('buswit', hullX(roundTop(W, 2.36, h, 0.24), len));
@@ -59,66 +58,53 @@ function bus(b, m) {
   for (const s of [-1, 1]) {
     const z = s * W / 2, q = (k, x0, y, x1, yy, d = 0.012) => p.box(k, x0, y, Math.min(z, z + s * d), x1, yy, Math.max(z, z + s * d));
     // stijlen tussen de ruiten; ruiten liggen iets terug, sommige zijn weg
-    for (let i = 0; i <= 7; i++) { const x = -len / 2 + 0.05 + i * (len - 0.2) / 7; q('buswit', x, 1.1, x + 0.1, 2.38, -0.03); }
-    for (let i = 0; i < 7; i++) if ((i * 5 + (s > 0 ? 1 : 3)) % 7 > 1) { const x = -len / 2 + 0.15 + i * (len - 0.2) / 7; q('glass', x, 1.12, x + (len - 0.2) / 7 - 0.1, 2.36, -0.02); }
+    const n = Math.round(len / 1.65);
+    for (let i = 0; i <= n; i++) { const x = -len / 2 + 0.05 + i * (len - 0.2) / n; q('buswit', x, 1.1, x + 0.1, 2.38, -0.03); }
+    for (let i = 0; i < n; i++) if ((i * 5 + (s > 0 ? 1 : 3)) % 7 > 1) { const x = -len / 2 + 0.15 + i * (len - 0.2) / n; q('glass', x, 1.12, x + (len - 0.2) / n - 0.1, 2.36, -0.02); }
     q('busrood', -len / 2 + 0.02, 0.86, len / 2 - 0.02, 1.0, 0.006);
-    for (const x of [-3.4, 3.3]) {
+    for (const x of wheels) {
       p.add('tire', new THREE.CylinderGeometry(0.47, 0.47, 0.28, 20).rotateX(Math.PI / 2).translate(x, 0.4, z - s * 0.13));
       p.add('metal', new THREE.CylinderGeometry(0.26, 0.3, 0.05, 16).rotateX(Math.PI / 2).translate(x, 0.4, z + s * 0.02));
       p.add('busdonker', new THREE.TorusGeometry(0.56, 0.05, 6, 16, Math.PI).translate(x, 0.4, z + s * 0.005));
     }
   }
   // deuren aan de stoepkant: één staat open
-  for (const [x, open] of [[4.55, true], [0.2, false]]) {
+  for (const [x, open] of doors) {
     p.box('busdonker', x - 0.62, 0.34, W / 2 - 0.02, x + 0.62, 2.3, W / 2 + 0.016);
     for (const s of [-1, 1]) { const g = new THREE.BoxGeometry(0.58, 1.9, 0.04); if (open) g.rotateY(s * 1.25); p.add('glass', g.translate(x + s * (open ? 0.56 : 0.3), 1.3, W / 2 + (open ? 0.3 : 0.03))); }
   }
+  if (nose) {
   // neus: grote voorruit, donkere bestemmingskast, koplampen, bumper; achterkant met rooster
   p.box('glass', len / 2 - 0.005, 0.98, -W / 2 + 0.12, len / 2 + 0.02, 2.32, W / 2 - 0.12);
   p.box('busdonker', len / 2 - 0.005, 2.38, -0.9, len / 2 + 0.02, 2.7, 0.9);
   p.box('busdonker', len / 2 - 0.02, 0.3, -W / 2 + 0.02, len / 2 + 0.07, 0.55, W / 2 - 0.02);
-  for (const s of [-1, 1]) { p.add('metal', new THREE.CylinderGeometry(0.1, 0.1, 0.04, 14).rotateZ(Math.PI / 2).translate(len / 2 + 0.02, 0.72, s * 0.92)); p.box('metal', len / 2, 1.75, s * 1.32 - 0.03, len / 2 + 0.28, 1.8, s * 1.32 + 0.03); p.box('busdonker', len / 2 + 0.22, 1.35, s * 1.36 - 0.1, len / 2 + 0.29, 1.78, s * 1.36 + 0.1); p.box('busrood', -len / 2 - 0.012, 0.75, s * 1.02 - 0.09, -len / 2, 1.1, s * 1.02 + 0.09); }
+  for (const s of [-1, 1]) { p.add('metal', new THREE.CylinderGeometry(0.1, 0.1, 0.04, 14).rotateZ(Math.PI / 2).translate(len / 2 + 0.02, 0.72, s * 0.92)); p.box('metal', len / 2, 1.75, s * 1.32 - 0.03, len / 2 + 0.28, 1.8, s * 1.32 + 0.03); p.box('busdonker', len / 2 + 0.22, 1.35, s * 1.36 - 0.1, len / 2 + 0.29, 1.78, s * 1.36 + 0.1); }
+  }
+  if (!tail) return;
+  for (const s of [-1, 1]) p.box('busrood', -len / 2 - 0.012, 0.75, s * 1.02 - 0.09, -len / 2, 1.1, s * 1.02 + 0.09);;
   p.box('glass', -len / 2 - 0.012, 1.35, -0.95, -len / 2, 2.25, 0.95);
   for (let i = 0; i < 6; i++) p.box('busdonker', -len / 2 - 0.02, 0.5 + i * 0.09, -0.7, -len / 2, 0.55 + i * 0.09, 0.7);
 }
 
-// Treinstel dat op het viaduct is blijven staan, rijrichting langs z
-function train(b, cx, y, z, n) {
-  for (let i = 0; i < n; i++) {
-    const len = 18, m = new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(cx, y, z - i * (len + 0.7)), p = part(b, m);
-    p.add('trein', hullX(roundTop(2.8, 0.75, 3.5, 0.5), len));
-    p.box('busdonker', -len / 2 + 0.4, 0.2, -1.1, len / 2 - 0.4, 0.75, 1.1);
-    for (const s of [-1, 1]) for (let k = 0; k < 8; k++) { const x = -len / 2 + 1.1 + k * 2.05; if (k % 4 === 1) p.box('busdonker', x, 0.8, s > 0 ? 1.4 : -1.415, x + 1.3, 2.85, s > 0 ? 1.415 : -1.4); else p.box('glass', x, 1.75, s > 0 ? 1.4 : -1.415, x + 1.6, 2.65, s > 0 ? 1.415 : -1.4); }
-  }
-}
-
-function viaduct(b, solid) {
-  const { x0, x1, top } = VIADUCT, zA = -46, zB = L.quay + 1.2;
-  // gemetselde bogen: straat, weg, en dichte bogen achter de huizen
-  const s = new THREE.Shape(); s.moveTo(-zB, -0.2); s.lineTo(-zA, -0.2); s.lineTo(-zA, top); s.lineTo(-zB, top); s.lineTo(-zB, -0.2);
-  const arches = [[0.1, 8.5, 3.2], [10.3, 18.7, 3.2]], blind = [[-9.6, -1.4, 3.0], [-19.2, -11, 3.0], [-28.8, -20.6, 3.0], [-38.4, -30.2, 3.0]];
-  const arch = (P, [a, c, spring]) => { const r = (c - a) / 2, m = (a + c) / 2, rise = 2.6; P.moveTo(-a, -0.1); P.lineTo(-a, spring); for (let i = 1; i <= 18; i++) { const t = i / 18 * Math.PI; P.lineTo(-(m - Math.cos(t) * r), spring + Math.sin(t) * rise); } P.lineTo(-c, -0.1); P.lineTo(-a, -0.1); return P; };
-  for (const a of [...arches, ...blind]) s.holes.push(arch(new THREE.Path(), a));
-  b.add('viaduct', new THREE.ExtrudeGeometry(s, { depth: x1 - x0, bevelEnabled: false, curveSegments: 8 }).rotateY(Math.PI / 2).translate(x0, 0, 0));
-  for (const [a, c] of blind) { b.box('viaduct', x1 - 0.7, 0, a, x1 - 0.5, 6, c); boards(b, 'cabinWood', -((a + c) / 2) - 1.2, -((a + c) / 2) + 1.2, 0.2, 2.6, 0, a, new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(x1 - 0.5, 0, 0)); }
-  // rollaag van stenen rond de bogen, aan beide kanten
-  for (const [a, c, spring] of [...arches, ...blind]) {
-    const r = (c - a) / 2, m = (a + c) / 2, n = 44;
-    for (let i = 0; i < n; i++) { const t = (i + 0.5) / n * Math.PI, g = new THREE.BoxGeometry(0.1, 0.46, Math.PI * (r + 2.6) / 2 / n - 0.012), nx = Math.cos(t) / r, ny = Math.sin(t) / 2.6, q = Math.hypot(nx, ny);
-      g.translate(0, 0.23, 0).rotateX(-Math.atan2(nx, ny)); g.translate(x1 + 0.02, spring + Math.sin(t) * 2.6, m - Math.cos(t) * r * (nx / q === 0 ? 1 : 1)); b.add('steen', g); }
-  }
-  // natuurstenen band, borstwering en spoorbed; over het water stalen liggers op pijlers
-  for (const x of [x0 - 0.12, x1 - 0.3]) { b.box('concrete', x, top - 0.25, zA, x + 0.42, top + 0.05, zB); b.box('viaduct', x + 0.06, top, zA, x + 0.36, top + 0.85, zB); b.box('concrete', x, top + 0.85, zA, x + 0.42, top + 0.97, zB); }
-  b.box('concrete', x0, top - 0.02, zA, x1, top + 0.18, zB);
-  for (const x of [x0 + 0.2, x1 - 0.6]) { b.box('pile', x, top - 1.3, zB, x + 0.4, top + 0.9, 74); for (let z = zB + 1; z < 74; z += 1.8) b.box('pile', x - 0.06, top - 1.3, z, x + 0.46, top + 0.9, z + 0.08); }
-  b.box('hull', x0 + 0.4, top - 0.4, zB, x1 - 0.4, top + 0.1, 74);
-  for (const z of [28.5, L.far + 1, 56, 73]) b.box('concrete', x0 + 0.3, -2, z - 0.7, x1 - 0.3, top - 1.3, z + 0.7);
-  // bovenleiding
-  for (let z = -40; z < 72; z += 16) { b.box('metal', x1 - 0.9, top, z - 0.09, x1 - 0.72, top + 6, z + 0.09); b.box('metal', x0 + 0.9, top + 5.5, z - 0.05, x1 - 0.8, top + 5.62, z + 0.05); b.box('metal', x1 - 3.6, top + 4.9, z - 0.04, x1 - 3.52, top + 5.6, z + 0.04); }
-  b.box('kabel', x1 - 3.58, top + 4.88, zA, x1 - 3.55, top + 4.91, 74);
-  train(b, (x0 + x1) / 2 + 0.6, top + 0.1, 6, 3);
-  // pijlers en dichte delen als botsing
-  solid(x0, 8.5, x1, 10.3); solid(x0, 18.7, x1, 20); solid(x0, -46, x1, 0.1);
+// Gelede stadsbus dwars over de hele straat, van de gevel tot de kade: hier kun je niet langs, onder of overheen
+export const BUS = { x: -151.2 };
+function wegversperring(level, b, solid) {
+  const P = Math.PI / 2, F = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.035, -P + 0.09, 0.012, 'YXZ')).setPosition(BUS.x, -0.09, 12.95), A = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-0.03, -P - 0.15, 0, 'YXZ')).setPosition(BUS.x - 0.02, -0.07, 3.75);
+  bus(b, F, { len: 10.4, tail: false }); bus(b, A, { len: 6.2, nose: false, wheels: [-0.9], doors: [[1.5, false]] });
+  // harmonica tussen de twee delen, gescheurd en ingezakt
+  for (let i = 0; i < 7; i++) { const t = i / 6; b.add('busdonker', hullX(roundTop(2.36 - (i % 2) * 0.2, 0.42, 2.84 - (i % 2) * 0.12 - Math.sin(t * Math.PI) * 0.08, 0.2), 0.13).rotateY(-P + 0.09 - t * 0.24).translate(BUS.x + 0.46 - t * 0.02 - 0.44 * t, -0.08, 7.76 - t * 0.95)); }
+  // alarmlichten die nog zwak knipperen: ze zitten in het knipperende deel van het doorgerekende licht (g: 1), zie Outside._bus
+  for (const [m, x] of [[F, 4.75], [A, -2.75]]) { b.add('oranje', new THREE.BoxGeometry(0.24, 0.11, 0.05).translate(x, 0.62, -1.262), m); b.add('busdonker', new THREE.BoxGeometry(0.3, 0.17, 0.03).translate(x, 0.62, -1.255), m); }
+  // verval: ingegooide ruiten, roet, roestgaten en planken voor een raam
+  const plak = (m, k, x, y, w, h, z = -1.272, r = 0) => b.add(k, new THREE.PlaneGeometry(w, h).rotateZ(r).rotateY(Math.PI).translate(x, y, z), m);
+  for (const [m, x, y, s] of [[F, -3.6, 1.75, 0.9], [F, 0.3, 1.8, 1.1], [F, 3.2, 1.7, 0.8], [A, -1.3, 1.75, 1], [A, 1.9, 1.8, 0.85]]) plak(m, 'ruitgat', x, y, s, s, -1.262, x * 2);
+  for (const [m, x, y, w, h] of [[F, -1.6, 2.5, 2.2, 1.3], [F, 2.6, 2.5, 1.9, 1.1], [A, 0.5, 2.5, 2.4, 1.3]]) plak(m, 'roet', x, y, w, h);
+  for (const [m, x, y, w, h] of [[F, -4.2, 0.55, 0.9, 0.36], [F, 0.9, 0.5, 1.5, 0.3], [F, 3.9, 1.02, 0.5, 0.18], [A, 0.7, 0.52, 1.3, 0.32], [A, -2.2, 1.0, 0.4, 0.16]]) b.add('container', new THREE.BoxGeometry(w, h, 0.012).translate(x, y, -1.256), m);
+  boards(b, 'cabinWood', -2.35, -0.75, 1.15, 2.35, 0, 7, new THREE.Matrix4().makeRotationY(Math.PI).setPosition(-3.1, 0, -1.27).premultiply(F));
+  level.bakeLights.push({ p: [BUS.x + 2.15, 0.75, 1.35], c: [5, 3.5, 2.1], g: 1, direct: true }, { p: [BUS.x + 2.15, 0.75, 17.3], c: [5, 3.5, 2.1], g: 1, direct: true });
+  // de laatste kieren bij de gevel en de vangrail liggen vol puin
+  rubble(b, BUS.x + 0.3, 0.9, 0.1, 1.5, 0.95, 170, 41); rubble(b, BUS.x + 0.2, 18.3, 0.1, 1.2, 0.7, 110, 42);
+  solid(-200, -46, BUS.x + 1.75, 60);
 }
 
 // Kapotte parasol: gescheurd doek met hangende flarden, baleinen en een voet
@@ -167,13 +153,11 @@ export function buildRoute(level, main, scene, colliders) {
   for (const [k, p] of main.parts) b.parts.set(k, { ...p, geos: [] });
   // de rij hier is van een andere, bruinere steen dan de flat waar je naartoe gaat
   b.parts.get('brick').material = scan('brick', { envMap: env, color: 0x9a9a78, normalScale: 1.3, surf: { dirt: 0.95, floor: H.F1, moss: 0.35 } });
-  b.material('viaduct', scan('plinth', { envMap: env, color: 0xb09a90, normalScale: 1.4, surf: { dirt: 1, floor: 0, moss: 0.75 } }), { tile: 1.3 });
-  b.material('buswit', paint(0xb9b6aa, { envMap: env, smooth: true, dirt: 1, roughness: 0.4, peel: -0.72 }));
+  b.material('buswit', paint(0x9c9684, { envMap: env, smooth: true, dirt: 1, roughness: 0.55, peel: -0.5 }));
   b.material('busdonker', new THREE.MeshStandardMaterial({ color: 0x090a0b, roughness: 0.75, envMap: env }));
   b.material('busrood', new THREE.MeshStandardMaterial({ color: 0x5c100c, roughness: 0.5, envMap: env }));
-  b.material('trein', paint(0xa8842c, { envMap: env, smooth: true, dirt: 1, roughness: 0.5, peel: -0.6 }));
+  b.material('oranje', level.hazard = new THREE.MeshStandardMaterial({ color: 0x1a0c02, emissive: 0xff7a14, emissiveIntensity: 2.2 }), { castShadow: false });
   b.material('container', scan('steelrust', { envMap: env, color: 0x8a5a48, roughness: 0.9, surf: { dirt: 1, floor: 0, moss: 0.3 } }), { tile: 1.6 });
-  b.material('gruis', scan('mud', { envMap: env, color: 0xa89a90, normalScale: 1.6 }), { tile: 1.5 });
   b.material('laken', new THREE.MeshStandardMaterial({ color: 0x8d897c, roughness: 1 }));
   b.material('ga', sprayMaterial(['GA', 'TERUG']), { keepUV: true, castShadow: false });
 
@@ -194,27 +178,15 @@ export function buildRoute(level, main, scene, colliders) {
   // kopgevel rechts, langs de steeg
   b.box('brick', ROW.x1, H.F1, -H.DEPTH, ROW.x1 + 0.3, H.EAVE, 0); b.box('plinth', ROW.x1, 0, -H.DEPTH, ROW.x1 + 0.3, H.F1, 0);
   { const s = new THREE.Shape([[0.9, H.EAVE], [-H.DEPTH - 0.4, H.EAVE], [-H.DEPTH / 2, H.RIDGE]].map(([z, y]) => new THREE.Vector2(-z, y))); b.add('brick', new THREE.ExtrudeGeometry(s, { depth: 0.3, bevelEnabled: false }).rotateY(Math.PI / 2).translate(ROW.x1, 0, 0)); }
-  solid(-144, -46, ROW.x1 + 0.3, 0); solid(ROW.x1, -46, -79, -7.5);
+  solid(-200, -46, ROW.x1 + 0.3, 0); solid(ROW.x1, -46, -79, -7.5);
   // steeg: schutting achterin, oude kliko-achtige troep staat in de props
   b.box('cabinWood', ROW.x1 + 0.3, 0, -8, -80, 2.2, -7.9);
   b.box('sidewalk', ROW.x1, 0, -8, -80, 0.115, 0);
-  b.box('grass', -144, 0, -9, ROW.x0 - 0.3, 0.13, 0);
 
-  viaduct(b, solid);
-  // achter je: ingestort, geen weg terug
-  for (const [z, r, h, seed] of [[4.2, 4.4, 2.0, 41], [14.4, 4.6, 1.7, 42]]) {
-    // berg gruis met daar bovenop de losse brokken
-    const q = new THREE.RingGeometry(0.01, r * 1.2, 36, 12).rotateX(-Math.PI / 2), p = q.attributes.position;
-    for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getZ(i), d = Math.hypot(x, y) / r; p.setY(i, Math.max(-0.05, h * 0.86 * (1 - d ** 1.3) + 0.13 * Math.sin(x * 3.1 + seed) * Math.sin(y * 2.7) + 0.06 * Math.sin(x * 9 + y * 7))); }
-    q.computeVertexNormals(); b.add('gruis', q.translate(-152.8, 0, z)); rubble(b, -152.8, z, 0, r, h * 0.92, 520, seed);
-  }
-  // wat je door de bogen heen nog ziet: braakland en een donkere huizenrij
-  b.box('grass', -190, -0.1, -60, -144, 0.05, 0); b.box('facOld', -190, 0, -14, -160, 9.6, -3); b.box('roofDark', -190, 9.6, -14.3, -159.8, 10, -2.7); b.box('grass', -144, -0.05, -40, -80, 0.02, -8.9);
-  solid(-200, -46, -150.4, 60);
-
-  // looplamp aan een haak in de boog waar je begint, nog net aan
-  b.add('kabel', new THREE.CylinderGeometry(0.008, 0.008, 1.5, 5).translate(-144.9, 4.85, 7.6)); b.add('hull', new THREE.CylinderGeometry(0.03, 0.07, 0.1, 12).translate(-144.9, 4.1, 7.6)); b.add('poleLamp', new THREE.SphereGeometry(0.045, 12, 8).translate(-144.9, 4.02, 7.6));
-  level.bakeLights.push({ p: [-144.9, 3.95, 7.6], c: [5, 3.3, 1.7], g: 0, direct: true });
+  wegversperring(level, b, solid);
+  // achter de bus loopt de straat nog een stuk door, tot aan een dwarsstraat
+  b.box('facOld', -192, 0, -11, ROW.x0, 9.6, -0.1); b.box('roofDark', -192.2, 9.6, -11.3, ROW.x0, 10, 0.2);
+  b.box('pile', -190.5, -2, L.quay, -190, 0.12, L.far); b.box('street', -200, -0.1, L.quay, -190, 0.1, L.far);
 
   // ---- controlepost ----
   const C = new THREE.Matrix4().makeRotationY(1.32).setPosition(-113.6, 0.02, 13.4);
@@ -231,11 +203,6 @@ export function buildRoute(level, main, scene, colliders) {
     for (const s of [-0.9, 0.9]) { p.box('metal', s - 0.025, 0, -0.025, s + 0.025, 1, 0.025); p.box('tire', s - 0.12, 0, -0.25, s + 0.12, 0.1, 0.25); }
     if (!fall) colliders.push({ type: 'circle', x, z, r: 0.35 });
   }
-
-  // ---- bus dwars over de straat ----
-  const BR = 1.12, bx = -87.2, bz = 8.1;
-  bus(b, new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.03, BR, 0.012, 'YXZ')).setPosition(bx, -0.07, bz));
-  for (let t = -4.7; t <= 4.7; t += 1.34) colliders.push({ type: 'circle', x: bx + Math.cos(BR) * t, z: bz - Math.sin(BR) * t, r: 1.28 });
 
   b.material('doek', new THREE.MeshStandardMaterial({ color: 0x4a453a, roughness: 1, side: THREE.DoubleSide }));
   b.material('drank', new THREE.MeshStandardMaterial({ color: 0x240305, roughness: 0.15, envMap: env }), { castShadow: false });
@@ -254,7 +221,7 @@ export function growRoute(level, parent, colliders) {
   const ps = new PropSet(), P = Math.PI, R = rng(61), g = [];
   const at = (x, y, z, ry = 0, s = 1) => new THREE.Matrix4().makeRotationY(ry).scale(new THREE.Vector3(s, s, s)).setPosition(x, y, z);
   const solid = (x, z, r) => colliders.push({ type: 'circle', x, z, r });
-  for (const [x, z, ry] of [[-121.5, 5.2, 1.75], [-121, 12.6, 1.4], [-121.6, 15.3, 1.7], [-106.5, 8.6, 0.3], [-106.2, 14.9, 1.5]]) { ps.add('concrete_road_barrier_02', at(x, z > 8.4 && z < 10.4 ? 0.08 : 0, z, ry)); for (const t of [-0.6, 0, 0.6]) solid(x + Math.cos(ry) * t, z - Math.sin(ry) * t, 0.4); }
+  for (const [x, z, ry] of [[-121, 12.6, 1.4], [-121.6, 15.3, 1.7], [-106.5, 8.6, 0.3], [-106.2, 14.9, 1.5]]) { ps.add('concrete_road_barrier_02', at(x, z > 8.4 && z < 10.4 ? 0.08 : 0, z, ry)); for (const t of [-0.6, 0, 0.6]) solid(x + Math.cos(ry) * t, z - Math.sin(ry) * t, 0.4); }
   ps.add('covered_car', at(-129.5, 0, L.street[0] + 1.0, P / 2)); colliders.push({ type: 'box', minX: -131.8, maxX: -127.2, minZ: 2.8, maxZ: 4.7 });
   for (const [x, z, r, s] of [[-114.6, 2.2, 0.4, 1], [-114.0, 2.0, 2, 0.85], [-82.6, -5.4, 1, 1], [-81.9, -6.2, 2.4, 1.1], [-81.1, -5.6, 0.2, 0.9], [-60.2, 10.4, 0.7, 0.9], [-136, 1.0, 1.4, 1]]) { ps.add('trashbag', at(x, 0.12, z, r, s)); solid(x, z, 0.25); }
   ps.add('metal_trash_can', at(-83.1, 0.12, -1.2, 0.8), { center: true, only: /can_rust$|can_rust |handle/ }); solid(-83.1, -1.2, 0.3);
@@ -271,7 +238,7 @@ export function growRoute(level, parent, colliders) {
   ps.add('dead_tree_trunk_02', at(-141, -0.05, 9.4, 0.3, 0.75)); for (const d of [-1, 0, 1]) solid(-141 + d, 9.4, 0.5);
   for (let x = -142; x < -26; x += 5.4) ps.add('dry_branches_medium_01', at(x + R() * 2, 0.1, L.grass[0] + 0.4 + R() * 1.1, R() * 6, 0.6 + R() * 0.5), { center: true, only: new RegExp(`01_${'abc'[Math.floor(R() * 3)]}`) });
   for (const [x, z, s] of [[-134.6, 9.4, 3], [-102.5, 9.4, 3.2]]) ps.add('shrub_04', at(x, 0.08, z, x, s), { center: true });
-  for (const [x, z, s] of [[-138.4, -0.7, 1.2], [-141.5, -1.5, 1.3], [-143.4, 0.5, 1], [-105.3, 0.5, 1], [-83.4, 0.4, 1]]) ps.add('fern_02', at(x, 0.11, z, x * 3, s), { center: true, only: new RegExp(`02_${'abcd'[Math.floor(R() * 4)]}\\b`) });
+  for (const [x, z, s] of [[-148.9, 1.9, 1.2], [-141.5, 0.6, 1], [-105.3, 0.5, 1], [-83.4, 0.4, 1]]) ps.add('fern_02', at(x, 0.11, z, x * 3, s), { center: true, only: new RegExp(`02_${'abcd'[Math.floor(R() * 4)]}\\b`) });
   for (let i = 0; i < 12; i++) ps.add('nettle_plant', at(-143 + R() * 100, 0.08, L.grass[0] + 0.15 + R() * 1.6, R() * 6, 1.4 + R() * 1.6), { center: true, only: new RegExp(`plant_(medium_a|small_b|tall_a)_`.replace('(medium_a|small_b|tall_a)', ['medium_a', 'small_b', 'tall_a'][i % 3])) });
   ps.build(parent, { env: level.env });
 
@@ -282,9 +249,8 @@ export function growRoute(level, parent, colliders) {
     f.climb(frame([0, 0.12, 0.66], [1, 0, 0], up), [[ox - 8.4, 0]], { up: 7, width: 0.8, ...big });
   }
   f.climb(frame([ROW.x1 + 0.32, 0.12, 0], [0, 0, -1], up), [[0.6, 0], [2.2, 0], [4.5, 0]], { up: 7, width: 1.2, ...big });
-  // viaduct: slierten boven de bogen en klimop tegen de pijlers
-  f.hang(frame([VIADUCT.x1 + 0.12, 7.1, 0], [0, 0, -1], up), -18.5, 0, { len: 2.3, step: 0.55 });
-  f.climb(frame([VIADUCT.x1 + 0.03, 0, 0], [0, 0, -1], up), [[-9.4, 0], [-8.8, 0], [-10, 0], [0.6, 0], [1.6, 0]], { up: 6.5, width: 0.7, ...big });
+  // klimop over het dak van de bus
+  f.hang(frame([BUS.x + 1.3, 2.86, 0], [0, 0, -1], up), -17.5, -9, { len: 1.1, step: 0.7 }); f.hang(frame([BUS.x + 1.5, 2.84, 0], [0, 0, -1], up), -6.5, -1.2, { len: 1.4, step: 0.5 });
   f.hang(frame([0, 8.7, 1.06], [1, 0, 0], up), ROW.x0, ROW.x1, { len: 2, step: 1.2 });
   // nieuwbouwrij: verder begroeid
   f.climb(frame([0, 0.12, -0.26], [1, 0, 0], up), [[-78.6, 0], [-71, 0], [-63, 0], [-54.5, 0], [-46, 0], [-39, 0]], { up: 8, width: 1.8, ...big });
@@ -294,9 +260,8 @@ export function growRoute(level, parent, colliders) {
   f.litter(-141, 5, 0, 3, 12, 0.8).litter(-113, 6, 0, 3, 8, 0.8).litter(-82, -4, 0.12, 1.2, 8, 0.7).litter(-93, 4, 0, 2.5, 7, 0.8);
   f.build(parent, 'klimop route');
 
-  for (let i = 0; i < 620; i++) g.push([-143.5 + R() * 120, 0.09, 8.5 + R() * 1.8, 0.7 + R() * 1.1]);
-  for (let i = 0; i < 170; i++) { const x = -143 + R() * 118, s = i % 3; g.push([x, s === 0 ? 0.115 : -0.004, s === 0 ? 2.57 + R() * 0.05 : s === 1 ? 2.79 + R() * 0.08 : 8.25 - R() * 0.1, 0.4 + R() * 0.6]); }
-  for (let i = 0; i < 60; i++) g.push([-143.8 + R() * 5.6, 0.12, -R() * 5, 0.8 + R()]);
+  for (let i = 0; i < 620; i++) g.push([-149.4 + R() * 126, 0.09, 8.5 + R() * 1.8, 0.7 + R() * 1.1]);
+  for (let i = 0; i < 170; i++) { const x = -149 + R() * 124, s = i % 3; g.push([x, s === 0 ? 0.115 : -0.004, s === 0 ? 2.57 + R() * 0.05 : s === 1 ? 2.79 + R() * 0.08 : 8.25 - R() * 0.1, 0.4 + R() * 0.6]); }
   grass(parent, g.filter(([x, , z]) => Math.hypot(x + 48.5, (z - 9.45) * 1.6) > 1.9), 19);
   return makeFire(parent, FIRE);
 }

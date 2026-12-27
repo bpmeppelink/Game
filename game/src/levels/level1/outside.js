@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { Zombie } from '../../engine/zombie.js';
+import { Zombie, loadVoices } from '../../engine/zombie.js';
 import { renderTrumpet } from '../../engine/trumpet.js';
 import { showMessage, vibrate } from '../../engine/ui.js';
 import { H } from './building.js';
-import { TERRACE_SEATS, TRUMPET, TRUMPET_YAW } from './route.js';
+import { giUniforms } from '../../engine/gi.js';
+import { BUS, TERRACE_SEATS, TRUMPET, TRUMPET_YAW } from './route.js';
 import { trumpetModel } from './trumpetmodel.js';
 
 // De zombies buiten: drie aan tafel op het terras, en verderop één die trompet speelt. Je hoort hem al
@@ -87,6 +88,22 @@ export class Outside {
       if (p.x > WAKE.trompet && this.blazer.state === 'sit') { this.hush = (this.hush || 0) + dt; if (this.hush > 1.6) this.blazer.wake({ path: [[-34.6, 13.2]] }); }
     }
     this._music(dt);
+    if (p.x < -95) this._bus(dt);
+  }
+
+  // De bus achter je: alarmlichten die zwak knipperen en soms haperen, en iets dat van binnen tegen de ruiten bonkt
+  _bus(dt) {
+    const t = this.busT = (this.busT || 0) + dt, { audio } = this.level.engine, cycle = Math.floor(t / 0.86), weak = 0.65 + 0.35 * Math.sin(cycle * 2.7);
+    const on = t % 0.86 < 0.43 && cycle % 11 !== 7 ? 1 : 0;
+    this.blink = (this.blink || 0) + (on * weak - (this.blink || 0)) * Math.min(1, dt * 16); // gloeidraad: loopt iets na
+    this.level.hazard.emissiveIntensity = 0.03 + 3 * this.blink;
+    // zo ver van de flat is dit het enige knipperlicht, dus het deelt zijn plek in het doorgerekende licht met het flikkerende raam
+    giUniforms.uGiFlicker.value.setRGB(1.5 * this.blink, 0.6 * this.blink, 0.07 * this.blink);
+    this.thudT = (this.thudT ?? 9) - dt;
+    if (this.thudT > 0 || !audio) return;
+    this.thudT = 11 + Math.random() * 14;
+    const at = new THREE.Vector3(BUS.x + 0.9, 1.3, 3 + Math.random() * 11), n = 1 + Math.floor(Math.random() * 3);
+    loadVoices(audio).then((v) => { for (let i = 0; i < n; i++) setTimeout(() => audio.oneShot(v.thud, at, 1.5 + Math.random(), 4, 0.8 + Math.random() * 0.2), i * (240 + Math.random() * 380)); if (Math.random() < 0.5) setTimeout(() => audio.oneShot(v.rattle, at, 0.5, 3, 0.8), 1500); });
   }
 
   // Het liedje stopt midden in een noot zodra hij je hoort; daarna laat hij de trompet zakken

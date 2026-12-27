@@ -159,7 +159,7 @@ export function buildSurroundings(level, b, scene, colliders) {
     if (Math.abs(x - BX) < BW + 3) continue;
     trees.push([x, (L.grass[0] + L.grass[1]) / 2, i]);
   }
-  trees.push([-138.5, 9.4, 40], [-129.6, 9.4, 43]); // langs de route, tot aan het viaduct
+  trees.push([-138.5, 9.4, 40], [-129.6, 9.4, 43]); // langs de route, tot aan de bus
   level.nearTrees = trees.filter(([x]) => Math.abs(x) < 30).map(([x, z]) => [x, z]);
   // vier boomvormen, telkens anders gedraaid en geschaald (instanties: goedkoop voor de telefoon)
   const forest = [];
@@ -380,11 +380,11 @@ export function buildSurroundings(level, b, scene, colliders) {
     solid(-25.7, L.street[0] + 0.1, -21.3, L.street[0] + 1.95); // auto onder een hoes (model in buildStreetProps)
     // fietsenrek bij de bomenstrook
     for (let k = 0; k < 6; k++) add('metal', new THREE.TorusGeometry(0.35, 0.02, 4, 10, Math.PI).translate(-19 + k * 0.5, 0.12, L.grass[0] - 0.05));
-    // hoge torens in de verte: achter het viaduct en aan de overkant
-    for (const t of [[-178, 18, 44, -34, 16, 1], [-116, 14, 35, 74, 14, 2], [-146, 22, 29, 60, 16, 3], [-198, 14, 24, 1, 17, 5]]) highrise(...t);
+    // hoge torens in de verte: aan het eind van de straat en aan de overkant
+    for (const t of [[-178, 18, 44, -34, 16, 1], [-116, 14, 35, 74, 14, 2], [-146, 22, 29, 60, 16, 3], [-198, 14, 24, 1, 17, 5], [-214, 18, 17, 22, 20, 6]]) highrise(...t);
     // overkant langs de route: oud blok met schilddak, galerijflat, rijtje
     const zf2 = L.far + 14.5;
-    for (const [a, c, h, k] of [[-137, -117, 9.5, 'facOld'], [-81, -62, 9, 'facRow']]) {
+    for (const [a, c, h, k] of [[-186, -152, 10, 'facRow'], [-137, -117, 9.5, 'facOld'], [-81, -62, 9, 'facRow']]) {
       box(k, a, 0, zf2, c, h, zf2 + 10);
       const roof = new THREE.BufferGeometry(), p = [a - 0.3, h, zf2 - 0.4, c + 0.3, h, zf2 - 0.4, c - 4, h + 4.2, zf2 + 5, a + 4, h + 4.2, zf2 + 5, a - 0.3, h, zf2 + 10.4, c + 0.3, h, zf2 + 10.4];
       roof.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); roof.setIndex([0, 2, 1, 0, 3, 2, 0, 4, 3, 1, 2, 5, 3, 4, 5, 3, 5, 2]); roof.computeVertexNormals(); add('roofDark', roof);

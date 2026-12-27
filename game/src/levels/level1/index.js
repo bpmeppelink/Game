@@ -724,7 +724,7 @@ export class Level1 {
 
   start() {
     const { audio } = this.engine;
-    // het spel begint een heel eind verderop, onder het viaduct
+    // het spel begint een heel eind verderop, bij de bus die de straat verspert
     const { player } = this.engine;
     player.place(START.x, START.z, START.yaw); player.pitch = 0.04;
     // zoemende lamp
