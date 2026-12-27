@@ -1,6 +1,6 @@
 # PLAN — Resident Left 1 (first person horror survival)
 
-> Sinds 27 december 2026 is dit een los spel dat eindigt met "Einde". Het vroegere level 2 is een eigen spel: Family Life: Happy Home, in de repository bpmeppelink/family-life. De Pages-workflow hier bouwt dat spel mee en zet het op /Game/family-life/.
+> Sinds 27 december 2026 is dit een los spel. Het vroegere level 2 is een eigen spel: Family Life: Happy Home, in de repository bpmeppelink/family-life. De Pages-workflow hier bouwt dat spel mee en zet het op /Game/family-life/.
 
 Een mobiele webgame voor vrienden en familie. Draait in de browser van een Android-telefoon (landscape), zonder server, accounts of betaalde onderdelen. Online via GitHub Pages.
 
@@ -79,10 +79,8 @@ De engine weet niets van horror. Een level levert alleen een scène, botsvormen,
 ### Fase 5 — Einde van level 1: het babymandje
 - Vanaf binnenkomst hoor je zacht een baby huilen, steeds luider naarmate je dichterbij komt (ruimtelijk geluid)
 - In de woonkamer staat een babymandje, daar komt het gehuil uit
-- Bij de mand verschijnt "Schuif het dekentje opzij"; vegen/tikken schuift het dekentje weg
-- Onthulling: een zombiebaby onder een jutelap, die zijn hoofd naar je toe draait en duivels lacht (sterke trilling); je hand ligt op de rand
-- Het beeld knippert als oogleden die dichtvallen, tot alles zwart is: je valt flauw
-- Daarna "Einde"; tikken begint het spel opnieuw
+- In het ledikant ligt een zombiebaby onder een jutelap te huilen; verder gebeurt er niets en je speelt gewoon door
+- Het echte einde van het spel moet nog bedacht worden
 - Let op: de repo en de site zijn openbaar, dus de afbeelding is voor iedereen te zien
 
 ## Testen

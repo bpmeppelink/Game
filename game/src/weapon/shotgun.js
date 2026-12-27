@@ -86,8 +86,7 @@ export class Shotgun {
     s.connect(g).connect(a.listener.getInput()); s.start(a.ctx.currentTime + delay); return s;
   }
 
-  // tijdens het einde (camera boven het bedje) heb je het wapen niet in handen
-  get allowed() { const e = this.level.ending; return this.active && !(e && ['reveal', 'laugh', 'blink', 'black'].includes(e.phase)); }
+  get allowed() { return this.active; }
 
   reload() {
     if (!this.allowed || this.ammo >= MAX || !this.reserve || this.state !== 'idle') return;
