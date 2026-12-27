@@ -5,6 +5,7 @@ import { loadVoices } from '../engine/zombie.js';
 import { gunMaterials, shotgunModel, shellModel, hold, MUZZLE, PORT, GATE } from './model.js';
 import { gunLights, gunBox } from './material.js';
 import { rightHand, leftHand, handAt } from './poses.js';
+import { MuzzleFire } from './muzzle.js';
 import { Impacts } from './impacts.js';
 import { GunHud } from './hud.js';
 import { shotgunSounds } from './sounds.js';
@@ -41,13 +42,6 @@ function between(out, a, b, k, bow) {
   out.q.slerpQuaternions(a.q, b.q, k); for (let i = 0; i < out.w.length; i++) out.w[i] = lerp(a.w[i], b.w[i], k);
 }
 
-function flashTexture() {
-  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.translate(64, 64); g.globalCompositeOperation = 'lighter';
-  for (let i = 0; i < 11; i++) { g.save(); g.rotate(i * 2.4 + 0.3); const l = 30 + (i * 37) % 32, gr = g.createLinearGradient(0, 0, l, 0); gr.addColorStop(0, 'rgba(255,215,150,0.9)'); gr.addColorStop(1, 'rgba(255,110,20,0)'); g.fillStyle = gr; g.beginPath(); g.moveTo(0, -7); g.lineTo(l, 0); g.lineTo(0, 7); g.fill(); g.restore(); }
-  const gr = g.createRadialGradient(0, 0, 0, 0, 0, 46); gr.addColorStop(0, 'rgba(255,250,230,1)'); gr.addColorStop(0.35, 'rgba(255,190,100,0.6)'); gr.addColorStop(1, 'rgba(255,90,10,0)'); g.fillStyle = gr; g.fillRect(-64, -64, 128, 128);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
-}
-
 export class Shotgun {
   constructor(level) {
     this.level = level;
@@ -60,9 +54,7 @@ export class Shotgun {
     this.right = rightHand(M, new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(SHOW[3], SHOW[4], SHOW[5], 'YXZ')).setPosition(SHOW[0], SHOW[1], SHOW[2]).multiply(new THREE.Matrix4().makeRotationY(Math.PI / 2))); this.left = leftHand(M); this.shell = shellModel(M); this.shell.visible = false; this.shell.matrixAutoUpdate = false;
     this.gun.add(this.right, this.left, this.shell);
     this._handSpots();
-    const fm = new THREE.MeshBasicMaterial({ map: flashTexture(), color: new THREE.Color(2.6, 1.8, 1.1), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, fog: false, side: THREE.DoubleSide });
-    this.flash = hold(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), fm)); this.flash.position.x = MUZZLE + 0.03; this.flash.rotation.y = -Math.PI / 2; this.flash.renderOrder = 5; this.flash.visible = false;
-    this.gun.add(this.flash);
+    this.blast = new MuzzleFire(MUZZLE); this.gun.add(this.blast.mesh);
     // uitgeworpen hulzen (blijven even liggen)
     this.hulls = Array.from({ length: 5 }, () => { const o = shellModel(M); o.visible = false; scene.add(o); return { o, v: new THREE.Vector3(), w: new THREE.Vector3(), t: 99 }; });
     this.impacts = new Impacts(scene, level.env);
@@ -116,12 +108,12 @@ export class Shotgun {
     if (this.ammo <= 0 && !this.reserve) return this._shove();
     if (this.ammo <= 0) { this._play('dry', 0.5); this.cool = 0.25; this.reload(); return; }
     this.ammo--; this.hud.ammo(this.ammo, this.reserve);
-    this.cool = PAUSE; this.lit = 1; this.boltT = 0; this.kickV += 2.1;
+    this.cool = PAUSE; this.boltT = 0; this.kickV += 2.1;
     this.heft.push(rnd(0.15), 0.55, 2.6, 5.2, rnd(0.9) - 0.4, rnd(1.6)); // de kolf stoot terug, de loop slaat omhoog
     const { camera, renderer, player } = this.level.engine;
     this._play('shot', 1.15);
     vibrate([70, 20, 40]);
-    this.flash.rotation.x = Math.random() * 6.28; this.flash.scale.setScalar(0.42 + Math.random() * 0.14);
+    this.blast.shoot();
 
     // korrels: een ronde zwerm rond het mikpunt
     camera.updateMatrixWorld();
@@ -151,7 +143,7 @@ export class Shotgun {
 
     // kruitdamp uit de loop
     const muzzle = this._muzzle(), f = dirs[0];
-    for (let i = 0; i < 6; i++) this.impacts.puff(muzzle.clone().addScaledVector(f, 0.05 + i * 0.07), f.clone().multiplyScalar(0.6 + i * 0.5).add(new THREE.Vector3((Math.random() - 0.5) * 0.3, 0.1 + Math.random() * 0.25, (Math.random() - 0.5) * 0.3)), 0.06, 0.45 + Math.random() * 0.4, 1 + Math.random() * 1.2, [light, light * 0.97, light * 0.93, 0.16], 0.08);
+    for (let i = 0; i < 6; i++) this.impacts.puff(muzzle.clone().addScaledVector(f, 0.05 + i * 0.07), f.clone().multiplyScalar(0.6 + i * 0.5).add(new THREE.Vector3((Math.random() - 0.5) * 0.3, 0.1 + Math.random() * 0.25, (Math.random() - 0.5) * 0.3)), 0.06, 0.45 + Math.random() * 0.4, 1 + Math.random() * 1.2, [light, light * 0.97, light * 0.93, 0.22], 0.12);
     this._eject();
   }
 
@@ -342,12 +334,16 @@ export class Shotgun {
     this.gun.bolt.position.x = -0.036 * slide;
 
     // licht op het wapen: zaklamplicht dat van de omgeving terugkaatst, en het mondingsvuur
-    this.lit = Math.max(0, this.lit - dt / 0.09); this.flash.visible = this.lit > 0.35;
+    this.blast.update(dt, this.state === 'show');
+    this.lit = this.blast.age < 0.16 ? (1 - this.blast.age / 0.16) * (0.85 + 0.15 * Math.sin(this.blast.age * 190)) : 0;
     const torch = Math.min(1, player.flashlight.intensity / player.flashBase * 1.4) * (0.35 + 0.65 * smoothstep(6 - (l._hit ?? 6), 0, 5.5)), C = gunLights.uGunCol.value;
     this.torch = damp(this.torch ?? torch, torch, 6, dt); const T = this.torch;
     C[0].setRGB(0.95, 0.86, 0.74).multiplyScalar(0.5 + 3.2 * T); C[1].setRGB(1, 0.9, 0.78).multiplyScalar(0.4 + 4 * T);
     const F = this.lit * this.lit; C[2].setRGB(1, 0.62, 0.3).multiplyScalar(20 * F);
-    if (F > 0) { const d = camera.getWorldDirection(new THREE.Vector3()); let gap; l.bounce.position.copy(camera.position).addScaledVector(d, gap = Math.min(0.9, (l._hit ?? 2) * 0.45)); l.bounce.color.setRGB(1, 0.6, 0.3); l.bounce.intensity = (0.4 + 7 * gap * gap) * F; l.bounce.distance = 16; }
+    const gap = Math.min(0.9, (l._hit ?? 2) * 0.45), glow = (0.4 + 7 * gap * gap) * F;
+    if (glow > l.bounce.intensity) { // zodra de vuurgloed zwakker is dan het gewone licht neemt dat het weer over
+      l.bounce.position.copy(camera.position).addScaledVector(camera.getWorldDirection(new THREE.Vector3()), gap); l.bounce.color.setRGB(1, 0.6, 0.3); l.bounce.intensity = glow; l.bounce.distance = 16;
+    }
 
     // spiegelingen van de plek waar je staat
     const inside = l._zone === 'in', pr = inside ? l._probeNow : l.streetProbe;
