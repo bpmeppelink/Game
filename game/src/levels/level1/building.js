@@ -204,13 +204,14 @@ export function buildBlock(batch, ox, { lit = false } = {}) {
   batch.box('plinth', X(0.8), 0, landingZ - 0.2, X(1.0), F1, 0);
   if (lit) {
     // opening voor de voordeur van het appartement (scharnierende deur wordt los gebouwd)
-    batch.box('brick', X(-1.0), F1, landingZ - 0.2, X(-0.8), 5.0, H.doorZ0);
-    batch.box('brick', X(-1.0), F1, H.doorZ1, X(-0.8), 5.0, 0);
-    batch.box('brick', X(-1.0), F1 + H.doorH + 0.05, H.doorZ0, X(-0.8), 5.0, H.doorZ1);
-    // kozijn
-    batch.box('frame', X(-1.0), F1, H.doorZ0 - 0.06, X(-0.78), F1 + H.doorH + 0.05, H.doorZ0);
-    batch.box('frame', X(-1.0), F1, H.doorZ1, X(-0.78), F1 + H.doorH + 0.05, H.doorZ1 + 0.06);
-    batch.box('frame', X(-1.0), F1 + H.doorH, H.doorZ0 - 0.06, X(-0.78), F1 + H.doorH + 0.07, H.doorZ1 + 0.06);
+    // het metselwerk stopt 3 cm achter het kozijn: in hetzelfde vlak flikkeren steen en hout door elkaar
+    batch.box('brick', X(-1.0), F1, landingZ - 0.2, X(-0.8), 5.0, H.doorZ0 - 0.03);
+    batch.box('brick', X(-1.0), F1, H.doorZ1 + 0.03, X(-0.8), 5.0, 0);
+    batch.box('brick', X(-1.0), F1 + H.doorH + 0.05, H.doorZ0 - 0.03, X(-0.8), 5.0, H.doorZ1 + 0.03);
+    // kozijn, sluit aan op de witte lijst aan de overloopkant
+    batch.box('frame', X(-1.0), F1, H.doorZ0 - 0.06, X(-0.795), F1 + H.doorH + 0.05, H.doorZ0);
+    batch.box('frame', X(-1.0), F1, H.doorZ1, X(-0.795), F1 + H.doorH + 0.05, H.doorZ1 + 0.06);
+    batch.box('frame', X(-1.0), F1 + H.doorH, H.doorZ0 - 0.06, X(-0.795), F1 + H.doorH + 0.07, H.doorZ1 + 0.06);
   } else {
     batch.box('brick', X(-1.0), F1, landingZ - 0.2, X(-0.8), 5.0, 0);
   }
