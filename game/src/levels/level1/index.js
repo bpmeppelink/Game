@@ -11,6 +11,8 @@ import { buildApartment, ROOMS } from './apartment.js';
 import { buildSurroundings, buildStreetProps } from './surroundings.js';
 import { decayStreet, growStreet } from './overgrowth.js';
 import { Ending } from './ending.js';
+import { Shotgun } from '../../weapon/shotgun.js';
+import { loadHand } from '../../weapon/hands.js';
 
 // Level 1 — de flat. Fase 1: de straat bij nacht.
 
@@ -211,7 +213,7 @@ export class Level1 {
     let done = 0; const all = [];
     const track = (p) => { all.push(p); return p.then((v) => { done++; onProgress(done / all.length); return v; }); };
     const jobs = TEXTURES.map((t) => track(loadTextures([t])));
-    jobs.push(track(loadProps(['binnen'])), track(loadProps(['buiten'])), track(loadGI()));
+    jobs.push(track(loadProps(['binnen'])), track(loadProps(['buiten'])), track(loadGI()), track(loadHand()));
     await Promise.all(jobs);
   }
 
@@ -421,7 +423,10 @@ export class Level1 {
     };
     player.place(-2.5, 6.0, 0.12);
     player.pitch = 0.16;
+    this.targets = []; // wat geraakt kan worden door het hagelgeweer (zie weapon/shotgun.js)
+    this.weapon = new Shotgun(this);
     this.finish();
+    this.weapon.ready();
   }
 
   // Lamp die niet beweegt: de schaduw hoeft maar één keer getekend te worden
@@ -449,6 +454,7 @@ export class Level1 {
     const shoot = (x, y, z, far) => { const p = new THREE.Vector3(x, y, z); const t = this.pmrem.fromScene(scene, 0, 0.12, far, { size: 128, position: p }).texture; return [t, Math.max(0.004, giLuminance(p))]; };
     this.setZone(false, true);
     const [street, sl] = shoot(-2.5, 2.4, 9.5, 190);
+    this.streetProbe = { t: street, l: sl };
     // van elke kamer een eigen opname; in update() krijgt alles binnen die van de kamer waar je staat
     this.probes = [];
     for (const [name, x, z] of [['woon', -6.6, -2.7], ['eet', -6.7, -6.4], ['keuken', -4.25, -7.2], ['slaap1', -3.7, -1.5], ['slaap2', -2.2, -7.2], ['bad', -2.35, -9.45], ['entree', -4.0, -5.35]]) {
@@ -631,6 +637,7 @@ export class Level1 {
     const { audio } = this.engine;
     // zoemende lamp
     this.hum = audio.loop(audio.buffers.hum, LIT_WINDOW, 1.5, 0);
+    this.weapon.start();
     showMessage('Linkerduim: lopen\nRechterduim: rondkijken', 6);
     this.engine.player.onStep = (x, z) => {
       // trap en overloop: opgenomen trapstappen; straat: opgenomen buitenstappen; in huis: zelfgemaakt
@@ -676,6 +683,7 @@ export class Level1 {
       if (moved || !this._doorInit) { this._doorInit = true; this._refreshDoorColliders(); }
     }
     this._battery(dt);
+    this.weapon.update(dt);
 
   }
 

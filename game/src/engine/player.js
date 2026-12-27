@@ -35,6 +35,7 @@ export class Player {
     this._bob = 0;
     this._y = 0;
     this.frozen = false;
+    this.kick = 0; // terugslag van het wapen: blik even omhoog
     this._turn = null; // automatisch draaien naar een richting
     camera.rotation.order = 'YXZ';
 
@@ -158,7 +159,7 @@ export class Player {
     const bobX = Math.cos(this._bob * 0.5) * 0.02;
 
     this.camera.position.set(this.pos.x, this._y + EYE + bobY, this.pos.z);
-    this.camera.rotation.set(this.pitch, this.yaw, 0);
+    this.camera.rotation.set(this.pitch + this.kick, this.yaw, 0);
     this.camera.translateX(bobX);
 
     // zaklamp loopt een fractie achter op het hoofd: voelt als een hand
