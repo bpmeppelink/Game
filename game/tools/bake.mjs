@@ -11,11 +11,12 @@ fs.mkdirSync(work, { recursive: true }); fs.mkdirSync(out, { recursive: true });
 
 if (only === 'all' || only === 'export') {
   const { default: puppeteer } = await import('puppeteer-core');
-  const b = await puppeteer.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', headless: 'new', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'], protocolTimeout: 600000 });
+  const b = await puppeteer.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', headless: 'new', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', ...(process.getuid?.() === 0 ? ['--no-sandbox'] : [])], protocolTimeout: 600000 });
   const p = await b.newPage(); await p.setViewport({ width: 320, height: 180 });
   await p.evaluateOnNewDocument(() => { window.requestAnimationFrame = () => 1; window.__noEnv = true; });
   await p.goto(url); await p.waitForFunction(() => window.__level?.apt && /Tik/.test(document.getElementById('start-text').textContent), { timeout: 300000, polling: 300 });
   const res = await p.evaluate(() => {
+    window.__game.backdrop?.dispose(); // het startmenu zet maan en lantaarn anders
     const lv = window.__level, scene = window.__game.scene; scene.updateMatrixWorld(true); lv.setZone?.(false, true);
     const pos = [], idx = [], mats = [], ids = new Map(), avgCache = new Map();
     const avg = (t) => { if (!t) return [1, 1, 1]; const im = t.image; if (!(im instanceof HTMLCanvasElement || im instanceof ImageBitmap || im instanceof HTMLImageElement)) return 'tex:' + (t.name || ''); if (avgCache.has(t)) return avgCache.get(t); const c = document.createElement('canvas'); c.width = c.height = 16; const g = c.getContext('2d'); g.drawImage(im, 0, 0, 16, 16); const d = g.getImageData(0, 0, 16, 16).data, s = [0, 0, 0]; let w = 0; for (let i = 0; i < d.length; i += 4) { const a = d[i + 3] / 255; w += a; for (let k = 0; k < 3; k++) s[k] += a * (d[i + k] / 255) ** 2.2; } const r = s.map((v) => v / Math.max(w, 1e-3)); avgCache.set(t, r); return r; };

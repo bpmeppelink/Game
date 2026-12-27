@@ -340,6 +340,7 @@ export class Zombie {
       if (was < 0.5 && this.phase >= 0.5) this._step(true); if (this.phase < was) this._step(false);
     }
     if (this.state === 'grab') this._grabbing(dt);
+    if (!this.alive) this.sit *= Math.exp(-dt * 5); // zittend geraakt: hij glijdt van zijn stoel
     this.y += (this.groundAt(this.x, this.z) - this.y) * Math.min(1, dt * 8);
     if (this.state === 'dying') this._falling(dt);
     // armen komen omhoog als hij dichterbij komt
@@ -384,6 +385,29 @@ export class Zombie {
     this.bones[a].quaternion.setFromUnitVectors(this.dir[a], d1.normalize());
     _q.copy(this.bones[a].quaternion).invert();
     this.bones[b].quaternion.setFromUnitVectors(this.dir[b], d2.normalize()).premultiply(_q);
+  }
+
+  // Iets met twee handen vasthouden: hold = { object, k, L: { at, dir, curl }, R: … }. at = plek van de pols en
+  // dir = richting van de vingers, allebei in de maten van het voorwerp; k = 0…1, hoe vast hij het heeft.
+  _holdArm(S, sg, u, l) {
+    const { object, k } = this.hold, clav = this.bones['clav' + S], t = this._h1 ||= V(), d = this._h2 ||= V(), pole = this._h3 ||= V();
+    clav.updateWorldMatrix(false, false);
+    clav.worldToLocal(object.localToWorld(t.fromArray(this.hold[S].at))).sub(this.rest['arm' + S]);
+    const a = this.rest['fore' + S].length(), b = this.rest['hand' + S].length(), D = clamp(t.length(), 0.12, a + b - 0.004);
+    d.copy(t).normalize();
+    const ca = clamp((a * a + D * D - b * b) / (2 * a * D), -1, 1);
+    pole.set(sg * 0.75, -1, -0.15); pole.addScaledVector(d, -pole.dot(d)).normalize();
+    const e = d.clone().multiplyScalar(ca * a).addScaledVector(pole, Math.sqrt(1 - ca * ca) * a), w = d.multiplyScalar(D).sub(e).normalize();
+    u.normalize().lerp(e.normalize(), k); l.normalize().lerp(w, k);
+    return true;
+  }
+  _holdHand(S, sg) {
+    const { object, k } = this.hold, h = this.hold[S], hand = this.bones['hand' + S], fore = this.bones['fore' + S], d = this._h1;
+    fore.updateWorldMatrix(true, false);
+    const q = object.getWorldQuaternion(this._hq ||= new THREE.Quaternion()).premultiply(fore.getWorldQuaternion(_q).invert());
+    d.fromArray(h.dir).applyQuaternion(q).normalize();
+    hand.quaternion.slerp(_q.setFromUnitVectors(_c.copy(this.rest['fing' + S]).normalize(), d).multiply(_q2.setFromAxisAngle(_c, h.twist || 0)), k);
+    this.bones['fing' + S].quaternion.slerp(_q.setFromAxisAngle(_d.set(sg * 0.3, 0, -sg).normalize(), h.curl), k);
   }
 
   _pose(dt) {
@@ -449,12 +473,15 @@ export class Zombie {
       if (sit > 0) { u.lerp(_d.set(sg * 0.25, -0.9, 0.45), sit); l.lerp(_d.set(-sg * 0.1, -0.25, 1), sit); }
       if (dead) { const sp = S === 'L' ? 1 : 0.62; u.lerp(_d.set(sg * (0.9 * sp + 0.3), -0.55 + 0.4 * flail, side * (0.10 + 0.6 * flail)), this.buckle); l.lerp(_d.set(sg * (0.75 * sp), -0.35 + (S === 'R' ? 0.9 : 0) * lie, side * 0.02 + 0.35 * (1 - lie)), this.buckle); }
       this._rot('clav' + S, 0, -sg * 0.10 * k, sg * (0.03 + 0.05 * k));
+      const held = this.hold && this.hold.k > 0.001 && !dead && this._holdArm(S, sg, u, l);
       this._limb('arm' + S, 'fore' + S, u, l);
       // hand: hangt slap, of de vingers gestrekt naar de speler
       this._rot('hand' + S, lerp(0.10, -0.25, k) + dead * lie * 0.2, 0, sg * lerp(-0.25, 0.30, k) + Math.sin(T * 1.1 + sg) * 0.05);
       const cl = (0.10 + 0.10 * Math.sin(T * 2.7 + sg * 2)) * (1 - k * 0.5) - 0.30 * k + 0.5 * gr * Math.max(0, Math.sin(this.t * 5 - 1));
       this.bones['fing' + S].quaternion.setFromAxisAngle(_d.set(sg * 0.3, 0, -sg).normalize(), cl * 0.9);
+      if (held) this._holdHand(S, sg);
     };
+    if (this.hold && this.hold.k > 0.001) this.root.updateWorldMatrix(true, true); // de armen hebben de plek van het voorwerp nodig
     set('L', 1, kL, sh); set('R', -1, kR, -sh);
 
     // dreadlocks: slingeren na op de beweging van het hoofd
