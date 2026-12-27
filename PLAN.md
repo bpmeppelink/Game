@@ -1,4 +1,4 @@
-# PLAN — Resident Left 1 (first person horror survival)
+# PLAN — Resident left: 0 (first person horror survival)
 
 > Sinds 27 december 2026 is dit een los spel. Het vroegere level 2 is een eigen spel: Family Life: Happy Home, in de repository bpmeppelink/family-life. De Pages-workflow hier bouwt dat spel mee en zet het op /Game/family-life/.
 
