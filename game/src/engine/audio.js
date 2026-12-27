@@ -257,6 +257,47 @@ export class AudioSystem {
     this._windGain = g; this._windLp = lp; this._windBp = bp;
   }
 
+  // Lage, langzaam zwevende toon onder het startmenu
+  startDrone() {
+    if (this._drone) return;
+    const ctx = this.ctx, out = ctx.createGain(), lp = ctx.createBiquadFilter();
+    out.gain.value = 0; lp.type = 'lowpass'; lp.frequency.value = 240; lp.Q.value = 2;
+    const src = [];
+    // net niet zuiver gestemd: de tonen zweven tegen elkaar in; de laatste twee wringen
+    [[41.2, 'sawtooth', 0.3], [41.5, 'sawtooth', 0.3], [61.9, 'triangle', 0.35], [82.1, 'triangle', 0.22], [87.3, 'sine', 0.13]].forEach(([f, type, v], i) => {
+      const o = ctx.createOscillator(); o.type = type; o.frequency.value = f;
+      const g = ctx.createGain(); g.gain.value = v;
+      const l = ctx.createOscillator(); l.frequency.value = 0.031 + i * 0.017;
+      const lg = ctx.createGain(); lg.gain.value = v * 0.6;
+      l.connect(lg).connect(g.gain); o.connect(g).connect(lp);
+      o.start(); l.start(); src.push(o, l);
+    });
+    lp.connect(out).connect(this.listener.getInput());
+    out.gain.setTargetAtTime(0.32, ctx.currentTime, 2.5);
+    this._drone = { out, src };
+  }
+
+  stopDrone() {
+    if (!this._drone) return;
+    const { out, src } = this._drone, now = this.ctx.currentTime;
+    out.gain.cancelScheduledValues(now); out.gain.setTargetAtTime(0, now, 0.8);
+    for (const s of src) s.stop(now + 5);
+    this._drone = null;
+  }
+
+  // Menugeluid: droge tik bij verschuiven, lage klap bij kiezen
+  ui(kind) {
+    const ctx = this.ctx, now = ctx.currentTime, hit = kind === 'start';
+    const o = ctx.createOscillator(), g = ctx.createGain(), len = hit ? 2.6 : kind === 'pick' ? 0.35 : 0.06;
+    o.type = hit ? 'sine' : 'triangle';
+    o.frequency.setValueAtTime(hit ? 95 : kind === 'pick' ? 150 : 420, now);
+    o.frequency.exponentialRampToValueAtTime(hit ? 28 : kind === 'pick' ? 60 : 260, now + len * 0.5);
+    g.gain.setValueAtTime(hit ? 0.9 : kind === 'pick' ? 0.3 : 0.07, now);
+    g.gain.exponentialRampToValueAtTime(0.0008, now + len);
+    o.connect(g).connect(this.listener.getInput());
+    o.start(now); o.stop(now + len + 0.05);
+  }
+
   // Positioneel geluid dat blijft lopen (bijv. zoemende lamp).
   loop(buffer, position, refDistance = 2, volume = 1) {
     const a = new THREE.PositionalAudio(this.listener);

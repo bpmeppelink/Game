@@ -1,4 +1,5 @@
 // Tekst op het scherm en trillen.
+import { settings } from './settings.js';
 
 const msgEl = () => document.getElementById('message');
 let hideTimer = null;
@@ -16,7 +17,7 @@ export function hideMessage() {
 }
 
 export function vibrate(pattern) {
-  if (navigator.vibrate) {
+  if (settings.vibrate && navigator.vibrate) {
     try { navigator.vibrate(pattern); } catch { /* sommige browsers staan het niet toe */ }
   }
 }

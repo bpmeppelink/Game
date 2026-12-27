@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { settings } from './settings.js';
 
 const EYE = 1.65;
 const RADIUS = 0.24; // smal genoeg voor de smalle deuren op de plattegrond
@@ -119,8 +120,8 @@ export class Player {
       }
       if (k >= 1) this._turn = null;
     } else {
-      this.yaw -= inp.dx * LOOK_SENS;
-      this.pitch -= inp.dy * LOOK_SENS;
+      this.yaw -= inp.dx * LOOK_SENS * settings.look;
+      this.pitch -= inp.dy * LOOK_SENS * settings.look;
       this.pitch = Math.max(-1.25, Math.min(1.25, this.pitch));
     }
 
