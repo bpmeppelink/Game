@@ -11,7 +11,7 @@ import { buildApartment, ROOMS } from './apartment.js';
 import { buildSurroundings, buildStreetProps } from './surroundings.js';
 import { decayStreet, growStreet } from './overgrowth.js';
 import { buildRoute, growRoute, START, ROW } from './route.js';
-import { Ending } from './ending.js';
+import { Ending, loadBaby } from './ending.js';
 import { Shotgun } from '../../weapon/shotgun.js';
 import { loadHand } from '../../weapon/hands.js';
 import { Zombie, loadZombie, loadVoices } from '../../engine/zombie.js';
@@ -63,7 +63,7 @@ function skyMaterial() {
 const MATS = ['brick', 'plinth', 'concrete', 'klinker', 'asphalt', 'grass', 'roof', 'bark', 'plaster', 'flaking', 'ruined', 'laminate', 'oak', 'darkwood', 'wornwood', 'peel', 'marble',
   'leather', 'linen', 'corduroy', 'carpet', 'terry', 'steelrust', 'greensteel', 'granito', 'planks', 'mud', 'stoep', 'tilewhite', 'tilebeige', 'tiledark', 'vinyl', 'checker'];
 const FACS = ['facTower', 'facDark', 'facRow', 'facOld', 'facNew', 'facRust', 'facRed', 'fac60', 'facBack'];
-const TEXTURES = [...MATS.flatMap((m) => [m + '_d', m + '_n', m + '_a']), ...FACS.flatMap((m) => [m + '_d', m + '_e', m + '_a']), 'noise_x', 'water_n', 'sky', 'art_d', 'flora_d', 'flora_n', 'verf_d', 'verf_n', 'gelakt_d', 'gelakt_n', 'gelakt_a'];
+const TEXTURES = [...MATS.flatMap((m) => [m + '_d', m + '_n', m + '_a']), ...FACS.flatMap((m) => [m + '_d', m + '_e', m + '_a']), 'noise_x', 'water_n', 'sky', 'art_d', 'flora_d', 'flora_n', 'verf_d', 'verf_n', 'gelakt_d', 'gelakt_n', 'gelakt_a', 'wieg_d', 'wieg_n', 'wieg_a'];
 
 function curtainTexture() {
   // vitrage: lichte stof met verticale plooien en wat vlekken, gezien door donker glas
@@ -220,7 +220,7 @@ export class Level1 {
     let done = 0; const all = [];
     const track = (p) => { all.push(p); return p.then((v) => { done++; onProgress(done / all.length); return v; }); };
     const jobs = TEXTURES.map((t) => track(loadTextures([t])));
-    jobs.push(track(loadProps(['binnen'])), track(loadProps(['buiten'])), track(loadGI()), track(loadHand()), ...['dreads', ...OUTSIDE_LOOKS].map((l) => track(loadZombie(l, renderer))));
+    jobs.push(track(loadProps(['binnen'])), track(loadProps(['buiten'])), track(loadGI()), track(loadHand()), ...['dreads', ...OUTSIDE_LOOKS].map((l) => track(loadZombie(l, renderer))), track(loadBaby(renderer)));
     await Promise.all(jobs);
   }
 
@@ -443,6 +443,7 @@ export class Level1 {
     this._buildHallZombie();
     this.outside = new Outside(this);
     this.weapon = new Shotgun(this);
+    this.ending.addArm(this.weapon.M);
     this.finish();
     this.weapon.ready();
     this._warmZombies();
@@ -924,7 +925,7 @@ export class Level1 {
     if (this._zone === 'out') this._outdoor();
     this.sky.position.copy(cam.position); // de lucht reist mee, anders loop je hem uit
     this._probe(player.pos);
-    player.flashlight.intensity = player.flashBase * k * expo * (this.ending && ['reveal', 'laugh', 'blink'].includes(this.ending.phase) ? 0.25 : 1);
+    player.flashlight.intensity = player.flashBase * k * expo * (this.ending && ['reveal', 'laugh', 'blink'].includes(this.ending.phase) ? 0.42 : 1);
     if (this.bounce) {
       this.bounce.position.copy(cam.position).addScaledVector(dir, Math.max(0.1, this._hit * 0.65));
       this.bounce.intensity = player.flashlight.intensity * 0.036 * (this._hit < 9 ? 1 : 0);
