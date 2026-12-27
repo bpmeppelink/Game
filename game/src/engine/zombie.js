@@ -192,9 +192,12 @@ export class Zombie {
     // richting van de klap ten opzichte van waar hij naar kijkt
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw), lz = dir.x * s + dir.z * c, lx = dir.x * c - dir.z * s, f = pellets / 9, K = this.kick;
     if (!this.alive) { K.vp += lz * 1.5 * f; return; }
-    this.health -= pellets * (part === 'head' ? 26 : part === 'torso' ? 12 : 7);
+    // één schot doet nooit meer dan 26 van de 100: hij gaat pas neer na minstens vier rake schoten
+    const before = this.health; this.health -= Math.min(26, pellets * (part === 'head' ? 6 : part === 'torso' ? 3.3 : 2.4));
+    // is het meeste eraf, dan wankelt hij één keer lang: tijd om te herladen of weg te lopen
+    const reel = before > 34 && this.health <= 34; this.reel = reel ? 2.2 : 0.75;
     K.vp += (part === 'leg' ? 1 : -1) * -lz * 7 * f; K.vy += lx * 5 * f + (part === 'arm' ? 4 * f : 0); K.vr -= lx * 4 * f;
-    this.knock = 1.1 * f * (part === 'leg' ? 0.5 : 1); this.knockDir = { x: dir.x, z: dir.z };
+    this.knock = (reel ? 2 : 1.1) * f * (part === 'leg' ? 0.5 : 1); this.knockDir = { x: dir.x, z: dir.z };
     if (this.state === 'idle' || this.state === 'sit') this.wake();
     if (this.health <= 0) this._die(lz, part);
     else { this._release(); if (this.state !== 'rise') { this.state = 'stagger'; this.t = 0; } this._say('pain', 1.6); }
@@ -314,6 +317,7 @@ export class Zombie {
     const dx = p.x - this.x, dz = p.z - this.z, dist = Math.hypot(dx, dz);
     const K = this.kick; // klap van een schot: veer in het bovenlijf
     for (const [a, v] of [['p', 'vp'], ['y', 'vy'], ['r', 'vr']]) { K[v] += (-K[a] * 70 - K[v] * 9) * dt; K[a] = clamp(K[a] + K[v] * dt, -0.9, 0.9); }
+    if (this.state === 'stagger' && this.reel > 1) K.vp += Math.sin(Math.PI * clamp(this.t / this.reel, 0, 1)) * 0.5 * 70 * dt; // voorovergebogen
     let moved = 0, want = 0;
     if (this.state === 'dead') return this._pose(dt);
     if (this.knock > 0.02) { this._move(this.knockDir.x * this.knock * dt, this.knockDir.z * this.knock * dt); this.knock *= Math.exp(-dt * 5); }
@@ -329,7 +333,7 @@ export class Zombie {
       this.groanT -= dt; if (this.groanT <= 0) { this.groanT = 3 + Math.random() * 4; this._say('groan', 1.15); }
     }
     if (this.state === 'walk' && this.t <= 0) this.yaw += wrapA(Math.atan2(dx, dz) - this.yaw) * Math.min(1, dt * 2.2);
-    if (this.state === 'stagger' && this.t > 0.75) { this.state = 'walk'; this.t = 0.01; }
+    if (this.state === 'stagger' && this.t > this.reel) { this.state = 'walk'; this.t = 0.01; }
     this.v += (want - this.v) * Math.min(1, dt * 5);
     if (this.v > 0.01 && this.state !== 'grab') {
       moved = this._move(Math.sin(this.yaw) * this.v * dt, Math.cos(this.yaw) * this.v * dt);

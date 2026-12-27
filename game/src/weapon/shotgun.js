@@ -16,7 +16,7 @@ import { Heft } from './heft.js';
 //   hit({ point, dir, part, distance, pellets })                                (één keer per schot)
 // en userData.noHit = true op de meshes, zodat er geen kogelgaten op komen.
 
-const MAX = 6, PELLETS = 9, SPREAD = 0.055, PAUSE = 0.42, INSERT = 0.72, RACK = 0.6; // tempo van de opname
+const MAX = 3, PELLETS = 9, SPREAD = 0.055, PAUSE = 0.42, INSERT = 0.72, RACK = 0.6; // tempo van de opname
 const { smoothstep, clamp, lerp } = THREE.MathUtils;
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt)), rnd = (a) => (Math.random() * 2 - 1) * a;
 
