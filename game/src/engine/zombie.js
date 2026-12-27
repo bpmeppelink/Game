@@ -53,7 +53,20 @@ function rayCapsule(o, d, a, b, r) {
   return h > 0 ? -B - Math.sqrt(h) : -1;
 }
 
-// ---- stem: gegrom, een schreeuw en gerochel, allemaal zelf opgewekt ----
+// ---- stem ----
+// Opname van Bas, in stukjes [begin, duur] in seconden. Lukt laden niet, dan klinkt de zelfgemaakte stem hieronder.
+const CLIPS = { growl: [0, 1.02], roar: [1.22, 1.57], snarl: [2.99, 1.22], grunt: [4.41, 0.5], breath: [5.11, 1.67] };
+// Eigen toonhoogte per zombie, zodat ze niet hetzelfde klinken
+const PITCH = { dreads: 0.86, terras1: 1, terras2: 0.78, terras3: 0.93, trompet: 0.71 };
+async function recordedVoices(audio) {
+  const all = await audio.loadBuffer('sounds/zombie.ogg'), sr = all.sampleRate, c = {};
+  for (const [k, [t, d]] of Object.entries(CLIPS)) {
+    const a = Math.round(t * sr), b = audio.ctx.createBuffer(1, Math.round(d * sr), sr);
+    b.copyToChannel(all.getChannelData(0).subarray(a, a + b.length), 0); c[k] = b;
+  }
+  return { groans: [c.growl, c.roar, c.snarl, c.breath], scream: c.roar, pain: c.grunt, rattle: c.breath, gain: 1.6 };
+}
+
 let voices = null;
 function voiceBuffer(sr, dur, f0, { rise = 0, rough = 0.6, breath = 0.5, open = 1 }) {
   const n = Math.floor(sr * dur), ctx = new OfflineAudioContext(1, n, sr), out = ctx.createGain(), t1 = dur;
@@ -86,7 +99,8 @@ export function loadVoices(audio) {
   voices ||= (async () => {
     const sr = audio.sr, v = (...a) => voiceBuffer(sr, ...a);
     const [g1, g2, g3, scream, pain, rattle, thud] = await Promise.all([v(2.2, 78, { rise: 0.25 }), v(1.6, 92, { rise: -0.15, rough: 0.8 }), v(2.8, 66, { rise: 0.4, breath: 0.8 }), v(1.5, 165, { rise: 0.75, rough: 0.9, breath: 0.9, open: 1.55 }), v(0.55, 130, { rise: 0.5, open: 1.3 }), v(2.6, 52, { rise: -0.3, rough: 1, breath: 1 }), thudBuffer(sr)]);
-    return { groans: [g1, g2, g3], scream, pain, rattle, thud };
+    const own = { groans: [g1, g2, g3], scream, pain, rattle, thud };
+    try { return { ...own, ...await recordedVoices(audio) }; } catch (e) { console.warn('zombiestemmen niet geladen', e); return own; }
   })();
   return voices;
 }
@@ -104,7 +118,7 @@ export class Zombie {
   // pose: 'stand' of 'sit' (seat = hoogte van de zitting in meters); hidden: pas zichtbaar na wake()
   constructor(level, { look = 'dreads', x = 0, z = 0, yaw = 0, groundAt = () => 0, walkable = () => true, pose = 'stand', seat = 0.46, hidden = false, speed = 0.62, health = 100, scale = 1, indoor = false, onCatch = null, onDeath = null } = {}) {
     Object.assign(this, { level, lookName: look, groundAt, walkable, speed, maxHealth: health, onCatch, onDeath, hidden, startPose: pose, seat, indoor });
-    this.home = { x, z, yaw };
+    this.home = { x, z, yaw }; this.pitch = PITCH[look] || 0.85;
     const src = looks.get(look);
     if (!src) throw new Error('zombie niet geladen: ' + look);
     const model = cloneSkinned(src);
@@ -273,8 +287,11 @@ export class Zombie {
   _say(kind, vol = 1) {
     const { audio } = this.level.engine; if (!audio) return;
     loadVoices(audio).then((v) => {
-      const b = kind === 'groan' ? v.groans[Math.floor(Math.random() * v.groans.length)] : v[kind];
-      audio.oneShot(b, V(this.x, this.y + 1.6, this.z), vol, 1.6, 0.92 + Math.random() * 0.16);
+      let b = v[kind], rate = 0.94 + Math.random() * 0.12;
+      if (kind === 'groan') { const l = v.groans.filter((q) => q !== this.lastGroan); b = this.lastGroan = l[Math.floor(Math.random() * l.length)]; }
+      if (kind !== 'thud') vol *= v.gain || 1; // de opname is zachter dan de zelfgemaakte stem
+      if (kind !== 'thud') rate *= this.pitch * (kind === 'scream' ? 1.18 : kind === 'rattle' ? 0.85 : 1);
+      audio.oneShot(b, V(this.x, this.y + 1.6, this.z), vol, 1.6, rate);
       if (kind !== 'thud') this.jawKick = kind === 'scream' ? 1 : 0.6;
     });
   }
