@@ -122,6 +122,7 @@ vec4 mirrorTrace( vec3 p, vec3 n, float rough ) {
   vec2 uv = q.xy / max( q.w, 1e-3 );
   float lod = clamp( rough * 1.35, 0.0, 1.0 ) * uMirrorCfg.w, s = rough * 0.11;
   vec3 c = textureLod( uMirror, uv, lod ).rgb * 0.5 + textureLod( uMirror, uv + vec2( 0.0, s ), lod ).rgb * 0.25 + textureLod( uMirror, uv - vec2( 0.0, s ), lod ).rgb * 0.25;
+  c = mix( c, vec3( 0.0 ), equal( floatBitsToUint( c ) & 0x7f800000u, uvec3( 0x7f800000u ) ) ); // rekenfout niet laten doorwerken (zie renderer.js)
   vec2 e = smoothstep( vec2( -0.06 ), vec2( 0.05 ), uv ) * smoothstep( vec2( -0.06 ), vec2( 0.05 ), 1.0 - uv );
   return vec4( min( c, vec3( 14.0 ) ), e.x * e.y * step( 0.0, q.w ) );
 }
@@ -192,7 +193,7 @@ const RELIEF = /* glsl */ `
 const MAP = /* glsl */ `
 #ifdef SURF
 {
-  vec3 gn = normalize( cross( dFdx( vGiPos ), dFdy( vGiPos ) ) );
+  vec3 gn = cross( dFdx( vGiPos ), dFdy( vGiPos ) ); gn /= max( length( gn ), 1e-12 );
   vec2 q = sfUv( vGiPos, gn );
   vec3 n1 = texture2D( uNoise, q * 0.131 ).rgb, n2 = texture2D( uNoise, q * 0.57 + 0.37 ).rgb;
   float low = exp( -max( vGiPos.y - uSurf.w, 0.0 ) * 2.6 ), high = exp( -max( uSurf2.z - vGiPos.y, 0.0 ) * 2.6 );

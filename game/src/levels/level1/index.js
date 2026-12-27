@@ -90,7 +90,7 @@ function coneMaterial() {
     vertexShader: `varying float vH; varying vec3 vN; varying vec3 vV;
       void main(){ vH = uv.y; vec4 wp = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix * normal); vV = normalize(-wp.xyz); gl_Position = projectionMatrix * wp; }`,
     fragmentShader: `uniform vec3 uColor; uniform float uStrength; varying float vH; varying vec3 vN; varying vec3 vV;
-      void main(){ float edge = pow(abs(dot(vN, vV)), 1.5); float a = uStrength * edge * pow(vH, 1.6);
+      void main(){ float edge = pow(abs(dot(vN, vV)), 1.5); float a = uStrength * edge * pow(max(vH, 0.0), 1.6);
         gl_FragColor = vec4(uColor * a, 1.0); }`,
   });
 }
@@ -915,10 +915,11 @@ export class Level1 {
       player.flashlight.getWorldPosition(lamp);
       for (const [x, y, w] of BEAM) { side.set(x, y, -1).normalize().transformDirection(cam.matrixWorld); hit = Math.min(hit, reach(lamp, side) * w); }
     }
+    if (!Number.isFinite(this._hit)) this._hit = hit;
     // dichterbij: snel terugregelen, verder weg: rustig weer open
-    this._hit = this._hit === undefined ? hit : this._hit + (hit - this._hit) * Math.min(1, dt * (hit < this._hit ? 12 : 5));
+    this._hit += (hit - this._hit) * Math.min(1, dt * (hit < this._hit ? 12 : 5));
     this._cap = this._cap === undefined ? 2 : this._cap + ((home ? 1 : 2) - this._cap) * Math.min(1, dt * 3);
-    const expo = Math.min(this._cap, Math.max(0.03, (this._hit / 3.4) ** 1.5));
+    const expo = Math.min(this._cap, Math.max(0.08, (this._hit / 3.4) ** 1.5));
     this.setZone(player.pos.x < -0.75 && player.pos.z < 0.6 && flat, false, home);
     if (this._zone === 'out') this._outdoor();
     this.sky.position.copy(cam.position); // de lucht reist mee, anders loop je hem uit

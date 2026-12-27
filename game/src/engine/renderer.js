@@ -6,10 +6,17 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { Mirror } from './mirror.js';
 import { giUniforms } from './gi.js';
+import { showMessage, hideMessage } from './ui.js';
 
 // Een lamp vlak bij een muur of deur: echt licht komt uit een spiegeltje van een paar centimeter, niet uit
 // één punt. Zonder deze afvlakking brandt alles binnen een halve meter helemaal wit uit.
 THREE.ShaderChunk.lights_pars_begin = THREE.ShaderChunk.lights_pars_begin.replace('max( pow( lightDistance, decayExponent ), 0.01 )', '( pow( lightDistance, decayExponent ) + 0.4 )');
+
+// Eén rekenfout (NaN of oneindig) in één beeldpunt wordt door de gloed over het hele scherm uitgesmeerd en
+// maakt alles zwart. Daarom worden zulke punten gewist: bij elk materiaal, voor de gloed en voor het eindbeeld.
+// Via de bits, want isnan() wordt door sommige telefoons weggelaten.
+const clean = (v) => `{ uvec3 bits = floatBitsToUint( ${v} ) & 0x7f800000u; ${v} = clamp( mix( ${v}, vec3( 0.0 ), equal( bits, uvec3( 0x7f800000u ) ) ), 0.0, 4000.0 ); }`;
+THREE.ShaderChunk.opaque_fragment += clean('gl_FragColor.rgb') + '\n';
 
 // Camerabeeld: een scherpe nachtopname zoals van een moderne camera. Lichte lensvervorming van kleur
 // aan de randen, verscherping, contrast, fijne korrel en vignet. Alleen bij een schrikmoment
@@ -94,6 +101,9 @@ export class Renderer {
     this.grainPass = null;
     this._frameTimes = [];
     this._lastAdjust = 0;
+    this._top = this.maxScale; // hoogste resolutie die deze telefoon volhoudt
+    this.lost = 0;
+    this._watchContext(r.domElement);
     this.debug = new URLSearchParams(location.search).has('debug');
     if (this.debug) {
       this.stats = document.createElement('div');
@@ -114,11 +124,37 @@ export class Renderer {
     // gloed rond lampen en verlichte ramen (op halve resolutie, goedkoop)
     this.bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth / 2, window.innerHeight / 2), 0.28, 0.65, 1.0);
     composer.addPass(this.bloom);
-    composer.addPass(new OutputPass());
+    const high = this.bloom.materialHighPassFilter, out = new OutputPass();
+    high.fragmentShader = high.fragmentShader.replace('float v = luminance', clean('texel.rgb') + '\nfloat v = luminance');
+    out.material.fragmentShader = out.material.fragmentShader.replace('// tone mapping', // oude shadertaal, zonder bits
+      'for ( int i = 0; i < 3; i ++ ) { float v = gl_FragColor[ i ]; gl_FragColor[ i ] = v >= 0.0 && v < 65000.0 ? v : 0.0; }\n// tone mapping');
+    composer.addPass(out);
     this.grainPass = new ShaderPass(PhotoShader);
     composer.addPass(this.grainPass);
     this.composer = composer;
     this.resize();
+  }
+
+  // De telefoon kan de grafische chip afpakken (te weinig geheugen, andere app). Dan blijft het beeld zwart.
+  // Meestal komt hij vanzelf terug en gaan we zuiniger verder; anders opnieuw laden, ook zuiniger.
+  _watchContext(canvas) {
+    let timer = null;
+    const saved = () => { try { return sessionStorage.getItem('zuinig'); } catch { return null; } };
+    const reload = () => location.reload();
+    if (saved()) { this.maxScale = this._top = this.scale = Math.min(this.maxScale, 0.85); this.quality = 0; this._drops = 3; this.mirror.setQuality(0); giUniforms.uRelief.value = 0; }
+    canvas.addEventListener('webglcontextlost', () => {
+      this.lost++;
+      try { sessionStorage.setItem('zuinig', '1'); } catch { /* dan zonder */ }
+      showMessage('Het beeld viel weg\nEven geduld…');
+      clearTimeout(timer);
+      timer = setTimeout(() => { showMessage('Het beeld viel weg\nTik om opnieuw te laden'); window.addEventListener('pointerup', reload, { once: true }); }, 5000);
+    });
+    canvas.addEventListener('webglcontextrestored', () => {
+      clearTimeout(timer); window.removeEventListener('pointerup', reload); hideMessage();
+      this.maxScale = this._top = this.scale = Math.min(this.scale, 0.85); this._drops = 3;
+      this.quality = 0; this.mirror.setQuality(0); giUniforms.uRelief.value = 0;
+      this.resize();
+    });
   }
 
   resize() {
@@ -136,8 +172,11 @@ export class Renderer {
     }
   }
 
-  // Dynamische resolutie: zakt als de telefoon het niet trekt, stijgt als er ruimte is.
+  // Dynamische resolutie: zakt als de telefoon het niet trekt, stijgt als er ruimte is. Een stand die te zwaar
+  // bleek, wordt pas na een minuut weer geprobeerd: elke wissel kost geheugen en een hapering.
+  // Altijd vóór het tekenen: een andere maat wist het scherm.
   _adapt(dt, now) {
+    if (now - this._topT > 60000) { this._topT = now; this._top = Math.min(this.maxScale, this._top + 0.1); }
     this._frameTimes.push(dt);
     if (this._frameTimes.length > 120) this._frameTimes.shift();
     if (now - this._lastAdjust < 2000 || this._frameTimes.length < 60) return;
@@ -145,24 +184,24 @@ export class Renderer {
     let s = this.scale, q = this.quality;
     // te traag: eerst de spiegelingen zuiniger, dan de resolutie; loopt het ruim, dan in omgekeerde volgorde terug
     if (avg > 0.026 && q > 0 && (q > 1 || s <= 0.85)) { q--; this._drops++; }
-    else if (avg < 0.0172 && s >= this.maxScale && q < 2 && this._drops < 3) q++;
+    else if (avg < 0.0172 && s >= this._top && q < 2 && this._drops < 3) q++;
     if (q !== this.quality) { this.quality = q; this.mirror.setQuality(q); giUniforms.uRelief.value = q > 0 ? 1 : 0; this._frameTimes.length = 0; }
-    else if (avg > 0.026 && s > 0.6) s = Math.max(0.6, s - 0.15);
-    else if (avg < 0.017 && s < this.maxScale) s = Math.min(this.maxScale, s + 0.1);
+    else if (avg > 0.026 && s > 0.6) { this._top = Math.max(0.6, s - 0.1); this._topT = now; s = Math.max(0.6, s - 0.15); }
+    else if (avg < 0.017 && s < this._top) s = Math.min(this._top, s + 0.1);
     if (s !== this.scale) {
       this.scale = s;
       this.resize();
       this._frameTimes.length = 0;
     }
     this._lastAdjust = now;
-    if (this.stats) this.stats.textContent = `${(1 / avg).toFixed(0)} fps  schaal ${this.scale.toFixed(2)}  kwaliteit ${this.quality}  calls ${this.renderer.info.render.calls}`;
+    if (this.stats) this.stats.textContent = `${(1 / avg).toFixed(0)} fps  schaal ${this.scale.toFixed(2)}  kwaliteit ${this.quality}  calls ${this.renderer.info.render.calls}  beeld kwijt ${this.lost}x`;
   }
 
   render(dt, time) {
+    this._adapt(dt, performance.now());
     this.grainPass.uniforms.uTime.value = time;
     giUniforms.uGiTime.value = time % 1000;
     this.mirror.render(this.renderer, this.scene, this.camera, window.innerWidth * this.scale, window.innerHeight * this.scale);
     this.composer.render(dt);
-    this._adapt(dt, performance.now());
   }
 }
