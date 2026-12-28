@@ -6,11 +6,10 @@ import { giUniforms } from './gi.js';
 // Per groep vlammen, rook of vonken is het één tekenopdracht.
 
 const COLS = 14, ROWS = 8, FRAMES = 56, FPS = 24; // twee filmpjes onder elkaar: hoog (0) en laag en breed (1)
-let sheet = null;
+let sheet = null, blast = null;
 export async function loadFire() {
-  const t = await new THREE.TextureLoader().loadAsync(import.meta.env.BASE_URL + 'ending/vlam.webp');
-  t.format = THREE.RGBAFormat; t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.LinearFilter; t.colorSpace = THREE.NoColorSpace; t.flipY = false;
-  sheet = t;
+  const get = async (name) => { const t = await new THREE.TextureLoader().loadAsync(import.meta.env.BASE_URL + 'ending/' + name); t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.LinearFilter; t.colorSpace = THREE.NoColorSpace; t.flipY = false; return t; };
+  [sheet, blast] = await Promise.all([get('vlam.webp'), get('knal.webp')]);
 }
 
 const quad = (list, extra) => {
@@ -28,9 +27,9 @@ export const fireTime = { value: 0 }; // seconden sinds het aansteken
 // (AgX) maakt felle kleuren bleek, en zonder dit wordt vuur zalmroze.
 export const HEAT = /* glsl */ `
 vec3 heat( float h ) {
-  vec3 c = mix( vec3( 0.07, 0.004, 0.0 ), vec3( 0.48, 0.05, -0.028 ), smoothstep( 0.0, 0.30, h ) );
-  c = mix( c, vec3( 1.25, 0.33, -0.11 ), smoothstep( 0.22, 0.62, h ) );
-  return mix( c, vec3( 3.7, 1.8, -0.42 ), smoothstep( 0.55, 1.0, h ) );
+  vec3 c = mix( vec3( 0.07, 0.004, 0.0 ), vec3( 0.55, 0.075, -0.03 ), smoothstep( 0.0, 0.30, h ) );
+  c = mix( c, vec3( 1.5, 0.35, -0.22 ), smoothstep( 0.22, 0.62, h ) );
+  return mix( c, vec3( 4.0, 1.6, -0.55 ), smoothstep( 0.55, 1.0, h ) );
 }`;
 
 // list: { x, y, z, s: hoogte van het plaatje (m), at: wanneer hij aangaat (s), low: laag en breed, lean: [x, z] scheef, push: naar de kijker toe }
@@ -83,11 +82,11 @@ export function smoke(list, { order = 3, density = 0.92, glow = 1 } = {}) {
       void main() {
         float r = length( vQ ); if ( r > 1.0 ) discard;
         vec2 p = vQ * 0.17 + vS.y * vec2( 7.3, 3.1 ) + vec2( 0.0, -vS.x * 0.12 );
-        float f = n( p ), d = 1.0 - r + ( f - 0.5 ) * 1.9 * smoothstep( 0.0, 0.35, r ); d = smoothstep( 0.05, 0.75, d );
+        float f = n( p ), d = 1.0 - r + ( f - 0.5 ) * 1.9 * smoothstep( 0.0, 0.35, r ); d = smoothstep( 0.05, 0.75, d ) * smoothstep( 1.0, 0.7, r );
         float e = n( p + vec2( 0.012, 0.018 ) ), lit = clamp( 0.5 + ( f - e ) * 5.0, 0.0, 1.0 ); // bollen: de ene kant vangt meer licht
         float a = d * vS.z * uD;
         vec3 c = vec3( 0.012, 0.0115, 0.012 ) + vec3( 0.045, 0.04, 0.04 ) * lit * smoothstep( 0.1, 0.7, vS.x );
-        c += vec3( 0.6, 0.15, 0.0 ) * exp( -vS.x * 8.0 ) * ( 0.25 + 1.1 * ( 1.0 - lit ) ) * vS.w * uG;
+        c += mix( vec3( 0.42, 0.045, -0.02 ), vec3( 1.5, 0.42, -0.10 ), smoothstep( 0.45, 0.8, n( p * 1.7 + 0.2 ) + 0.25 * ( 1.0 - vS.x * 2.0 ) ) ) * exp( -vS.x * 3.6 ) * ( 0.2 + 0.9 * ( 1.0 - lit ) ) * vS.w * uG;
         gl_FragColor = vec4( c * a, a );
       }`,
   }), order);
@@ -106,10 +105,46 @@ export function embers(list, { size = 0.012 } = {}) {
         float t = fract( uT / info.w + info.y ) * info.w, u = t / info.w;
         vec4 a = viewMatrix * vec4( at( t ), 1.0 ), b = viewMatrix * vec4( at( t + 0.025 ), 1.0 ); vec2 e = b.xy - a.xy; float l = length( e ); vec2 y = l > 1e-5 ? e / l : vec2( 0.0, 1.0 ), x = vec2( y.y, -y.x );
         float s = max( uS * ( 0.5 + info.z ), -a.z * 0.0011 ); // ver weg nooit kleiner dan een beeldpunt
-        a.xy += x * position.x * s + y * position.y * ( s + l * 1.6 ); vQ = position.xy * 2.0;
+        a.xy += x * position.x * s + y * position.y * ( s + l * 2.6 ); vQ = position.xy * 2.0;
         vA = uAge < info.x + t ? 0.0 : ( 1.0 - u * u ) * smoothstep( 0.0, 0.05, u ) * ( 0.6 + 0.4 * sin( uT * 23.0 + info.z * 90.0 ) ) * min( 1.0, uS * ( 0.5 + info.z ) / s * 1.5 );
         gl_Position = vA > 0.0 ? projectionMatrix * a : vec4( 0.0, 0.0, -2.0, 1.0 );
       }`,
     fragmentShader: `varying vec2 vQ; varying float vA; void main() { float d = 1.0 - length( vQ ); if ( d < 0.0 ) discard; gl_FragColor = vec4( mix( vec3( 3.0, 0.5, 0.04 ), vec3( 8.0, 3.2, 0.7 ), d * vA ) * smoothstep( 0.0, 0.6, d ) * vA, 0.0 ); }`,
   }), 5);
+}
+
+export const boomTime = { value: -1 }; // seconden sinds de ontploffing; onder nul is er niets te zien
+
+// Vuurbal: ook een doorgerekend filmpje (tools/fire/knal.py), dat één keer speelt. list: { x, y, z, s: hoogte (m), at, flip }
+export function boom(list, { fps = 13 } = {}) {
+  const g = quad(list, [['spot', 4, (e) => [e.x, e.y, e.z, e.s]], ['info', 2, (e) => [e.at || 0, e.flip ? -1 : 1]]]);
+  return show(g, new THREE.ShaderMaterial({
+    ...PREMUL, uniforms: { tBlast: { value: blast }, uBoom: boomTime },
+    vertexShader: /* glsl */ `attribute vec4 spot; attribute vec2 info; uniform float uBoom; varying vec2 vQ; varying float vF;
+      void main() { vec2 dn = normalize( ( cameraPosition - spot.xyz ).xz + 1e-4 ); vF = ( uBoom - info.x ) * ${fps.toFixed(1)}; vQ = vec2( position.x * info.y + 0.5, position.y + 0.5 );
+        vec3 p = spot.xyz + vec3( dn.y, 0.0, -dn.x ) * position.x * spot.w * 0.714 + vec3( 0.0, position.y * spot.w, 0.0 );
+        gl_Position = vF > 0.0 && vF < 27.0 ? projectionMatrix * viewMatrix * vec4( p, 1.0 ) : vec4( 0.0, 0.0, -2.0, 1.0 ); }`,
+    fragmentShader: /* glsl */ `uniform sampler2D tBlast; varying vec2 vQ; varying float vF; ${HEAT}
+      float cell( float n ) { vec2 q = vec2( vQ.x, 1.0 - vQ.y ) * 254.0 + 1.0; return texture2D( tBlast, ( vec2( mod( n, 8.0 ), floor( n / 8.0 ) ) * 256.0 + q ) / 2048.0 ).g; }
+      void main() { float f = floor( vF ), k = fract( vF ), h = mix( cell( f ), cell( f + 1.0 ), k ), a = mix( cell( f + 32.0 ), cell( f + 33.0 ), k ), old = clamp( vF / 27.0, 0.0, 1.0 );
+        a = smoothstep( 0.02, 0.6, a ) * ( 1.0 - smoothstep( 0.6, 1.0, old ) );
+        float relief = smoothstep( 0.0, 0.5, h ); h = pow( clamp( h * 1.22 - 0.42 * old - 0.10, 0.0, 1.0 ), 1.9 ); // begint wit, koelt af naar donker roet
+        vec3 c = heat( h ) * ( 0.55 + 1.6 * exp( -vF * 0.6 ) ) * smoothstep( 0.0, 0.10, h ) * smoothstep( 1.0, 0.45, old ) + mix( vec3( 0.006 ), vec3( 0.075, 0.055, 0.045 ), relief ); // afgekoeld: grijszwarte rook met bollen
+        gl_FragColor = vec4( c * a, a ); }`,
+  }), 7);
+}
+
+// Brandende brokken die met een boog wegvliegen. list: { x, y, z, n, v: snelheid (m/s), dir: [x, y, z] }
+export function debris(list, { size = 0.05 } = {}) {
+  let r = 9; const R = () => (r = (r * 16807) % 2147483647) / 2147483647, all = []; for (const e of list) for (let i = 0; i < e.n; i++) all.push(e);
+  const g = quad(all, [['spot', 3, (e) => [e.x + (R() - 0.5), e.y + (R() - 0.5), e.z]], ['flow', 4, (e) => { const v = e.v * (0.35 + R() * 0.9); return [(e.dir[0] + (R() - 0.5) * 1.9) * v, (e.dir[1] + (R() - 0.35) * 1.3) * v, (e.dir[2] + (R() - 0.5) * 0.9) * v, R()]; }]]);
+  return show(g, new THREE.ShaderMaterial({
+    ...PREMUL, uniforms: { uBoom: boomTime, uS: { value: size } },
+    vertexShader: /* glsl */ `attribute vec3 spot; attribute vec4 flow; uniform float uBoom, uS; varying vec2 vQ; varying float vA;
+      vec3 at( float t ) { float d = ( 1.0 - exp( -t * 0.8 ) ) / 0.8; return spot + flow.xyz * d - vec3( 0.0, 4.2 * t * t, 0.0 ); }
+      void main() { float t = max( uBoom, 0.0 ); vec4 a = viewMatrix * vec4( at( t ), 1.0 ), b = viewMatrix * vec4( at( t + 0.03 ), 1.0 ); vec2 e = b.xy - a.xy; float l = length( e ); vec2 y = l > 1e-5 ? e / l : vec2( 0.0, 1.0 ), x = vec2( y.y, -y.x );
+        float s = max( uS * ( 0.25 + flow.w * flow.w * 1.3 ), -a.z * 0.0012 ); a.xy += x * position.x * s + y * position.y * ( s + l * 1.8 ); vQ = position.xy * 2.0; vA = uBoom < 0.0 ? 0.0 : exp( -t * ( 0.3 + flow.w * 0.7 ) );
+        gl_Position = vA > 0.02 ? projectionMatrix * a : vec4( 0.0, 0.0, -2.0, 1.0 ); }`,
+    fragmentShader: `varying vec2 vQ; varying float vA; void main() { float d = 1.0 - length( vQ ); if ( d < 0.0 ) discard; gl_FragColor = vec4( mix( vec3( 2.5, 0.4, 0.0 ), vec3( 9.0, 4.0, 0.6 ), d * vA ) * smoothstep( 0.0, 0.5, d ) * vA, 0.0 ); }`,
+  }), 8);
 }

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { giUniforms } from '../../engine/gi.js';
-import { flames, smoke, embers, fireTime, HEAT } from '../../engine/fire.js';
+import { flames, smoke, embers, boom, debris, fireTime, boomTime, HEAT } from '../../engine/fire.js';
 import { gunMaterial, gunLights } from '../../weapon/material.js';
 import { rounded, plate, hold } from '../../weapon/model.js';
 import { canHand, lighterHand } from '../../weapon/poses.js';
@@ -73,25 +73,28 @@ class Stream {
 // ---- aansteker: stalen klapaansteker met open deksel ----
 function lighter(M) {
   const g = new THREE.Group(), add = (geo, m) => { geo.deleteAttribute('color'); const o = hold(new THREE.Mesh(geo, m)); g.add(o); return o; }, w = 0.019, sq = (y0, y1, x0 = -w, x1 = w) => rounded([[x0, y0, 0.002], [x1, y0, 0.002], [x1, y1, 0.0008], [x0, y1, 0.0008]]);
-  const steel = M.lighter ||= gunMaterial({ color: 0xa8a59e, map: M.steel.map, roughnessMap: M.steel.roughnessMap, roughness: 0.42, metalness: 0.6, envMap: M.metal.envMap }), dark = M.lighterIn ||= gunMaterial({ color: 0x8a867e, roughness: 0.5, metalness: 0.5, envMap: M.metal.envMap });
+  const steel = M.lighter ||= gunMaterial({ color: 0xc6cad2, map: M.steel.map, roughnessMap: M.steel.roughnessMap, roughness: 0.34, metalness: 0.72, envMap: M.metal.envMap }), dark = M.lighterIn ||= gunMaterial({ color: 0xb4b4b4, roughness: 0.4, metalness: 0.65, envMap: M.metal.envMap });
   add(plate(sq(-0.02, 0.019), -0.0062, 0.0062, 0.0018, { wear: 0 }), steel);
-  const lid = add(plate(sq(0, 0.0185, 0, 2 * w), -0.0062, 0.0062, 0.0018, { wear: 0 }), steel); lid.position.set(-w - 0.0005, 0.0195, 0); lid.rotation.z = 2.05;
-  add(plate(sq(0.018, 0.0235, -w + 0.002, w - 0.002), -0.005, 0.005, 0.0006, { wear: 0 }), dark);
-  add(plate(sq(0.022, 0.0375, -0.0085, 0.0085), -0.0047, 0.0047, 0.0006, { wear: 0 }), dark); // schoorsteentje
-  for (let i = 0; i < 6; i++) add(new THREE.SphereGeometry(0.0011, 8, 6).translate(-0.0052 + (i % 3) * 0.0052, i < 3 ? 0.0275 : 0.0325, 0.0046), M.dark);
-  add(new THREE.CylinderGeometry(0.0042, 0.0042, 0.004, 20).rotateX(Math.PI / 2).translate(0.0128, 0.0275, 0), dark); // wieltje
+  const lid = add(plate(sq(0, 0.0185, 0, 2 * w), -0.0062, 0.0062, 0.0018, { wear: 0 }), steel); lid.position.set(-w - 0.0005, 0.0195, 0); lid.rotation.z = 2.5;
+  add(plate(sq(0.018, 0.0225, -w + 0.002, w - 0.002), -0.005, 0.005, 0.0006, { wear: 0 }), dark);
+  add(plate(sq(0.021, 0.0395, -0.0105, 0.0085), -0.0047, 0.0047, 0.0012, { wear: 0 }), dark); // schoorsteentje met gaatjes
+  for (const [x, y] of [[-0.0072, 0.0365], [-0.0010, 0.0368], [0.0052, 0.0365], [-0.0041, 0.0330], [0.0021, 0.0330], [-0.0072, 0.0295], [-0.0010, 0.0292], [0.0052, 0.0295], [-0.0041, 0.0258], [0.0021, 0.0258]]) add(new THREE.CylinderGeometry(0.00135, 0.00135, 0.0004, 14).rotateX(Math.PI / 2).translate(x, y, 0.0048), M.lighterHole ||= gunMaterial({ color: 0x050505, roughness: 0.9, metalness: 0 }));
+  const cam = add(plate(rounded([[-0.0185, 0.0215, 0.001], [-0.0115, 0.0215, 0.001], [-0.0115, 0.0275, 0.001], [-0.0150, 0.0285, 0.0015], [-0.0190, 0.0245, 0.001]]), -0.0012, 0.0012, 0.0004, { wear: 0 }), steel); cam.position.z = 0.0012; // nokje waar de deksel op klikt
+  add(new THREE.CylinderGeometry(0.0052, 0.0052, 0.0052, 28).rotateX(Math.PI / 2).translate(0.0135, 0.0315, 0), M.dark); // wieltje
+  add(new THREE.CylinderGeometry(0.0046, 0.0046, 0.0066, 24).rotateX(Math.PI / 2).translate(0.0135, 0.0315, 0), dark); add(new THREE.CylinderGeometry(0.0017, 0.0017, 0.0078, 14).rotateX(Math.PI / 2).translate(0.0135, 0.0315, 0), steel);
   add(new THREE.CylinderGeometry(0.0014, 0.0014, 0.012, 8).translate(0, 0.034, 0), M.dark); // lont
   // vlam: druppelvorm, onderaan blauw, binnenin donkerder rond de lont
   const flame = hold(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, fog: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uT: giUniforms.uGiTime, uNoise: giUniforms.uNoise },
-    vertexShader: `varying vec2 vQ; uniform float uT; void main() { vQ = vec2( position.x * 2.0, position.y + 0.5 ); vec4 c = modelViewMatrix * vec4( 0.0, 0.037, 0.0, 1.0 ); vec3 up = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz + vec3( 0.0, 0.25, 0.0 ) ); c.xy += vec2( up.y, -up.x ) * position.x * 0.034 + up.xy * vQ.y * 0.062;
+    vertexShader: `varying vec2 vQ; uniform float uT; void main() { vQ = vec2( position.x * 2.0, position.y + 0.5 ); vec4 c = modelViewMatrix * vec4( -0.001, 0.0375, 0.0, 1.0 ); vec3 up = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz + vec3( 0.0, 0.25, 0.0 ) ); c.xy += vec2( up.y, -up.x ) * position.x * 0.038 + up.xy * vQ.y * 0.074;
       gl_Position = projectionMatrix * c; gl_Position.z = ( gl_Position.z + gl_Position.w ) * 0.06 - gl_Position.w; }`,
     fragmentShader: `varying vec2 vQ; uniform float uT; uniform sampler2D uNoise; ${HEAT} void main() {
       float y = vQ.y, x = vQ.x + ( texture2D( uNoise, vec2( 0.3, y * 0.18 - uT * 0.35 ) ).r - 0.5 ) * 0.9 * y * y + sin( uT * 9.0 + y * 4.0 ) * 0.05 * y;
       float w = 0.62 * pow( max( y, 0.0 ), 0.42 ) * pow( max( 1.0 - y, 0.0 ), 0.72 ) * 1.25, d = 1.0 - abs( x ) / max( w, 1e-3 ); if ( d <= 0.0 ) discard;
-      float s = smoothstep( 0.0, 0.55, d ), core = smoothstep( 0.35, 0.95, d ) * smoothstep( 0.42, 0.12, y );
-      vec3 c = heat( clamp( s * ( 0.62 + 0.5 * smoothstep( 0.1, 0.45, y ) - 0.3 * smoothstep( 0.75, 1.0, y ) ), 0.0, 1.0 ) ) * ( 1.0 - 0.72 * core );
-      c = mix( c, vec3( 0.03, 0.10, 0.75 ) * s, smoothstep( 0.2, 0.02, y ) ); float a = s * smoothstep( 0.0, 0.10, y ) ;
+      float s = smoothstep( 0.0, 0.32, d ), low = smoothstep( 0.42, 0.10, y ); // brede witgele kolom, blauwpaars aan de voet en langs de zijkanten
+      vec3 c = heat( clamp( s * ( 0.80 + 0.35 * smoothstep( 0.15, 0.4, y ) - 0.25 * smoothstep( 0.8, 1.0, y ) ), 0.0, 1.0 ) );
+      vec3 blue = mix( vec3( 0.10, 0.12, 0.95 ), vec3( 0.42, 0.22, 0.75 ), smoothstep( 0.1, 0.4, y ) ) * ( 0.35 + 0.65 * smoothstep( 0.5, 0.0, d ) );
+      c = mix( c, blue, max( low * ( 1.0 - 0.45 * smoothstep( 0.5, 0.9, d ) * smoothstep( 0.05, 0.3, y ) ), smoothstep( 0.32, 0.05, d ) * smoothstep( 0.7, 0.3, y ) ) ); float a = smoothstep( 0.0, 0.25, d ) * smoothstep( 0.0, 0.08, y ) * ( 1.0 - 0.45 * low );
       gl_FragColor = vec4( c * a * 1.9, a * 0.7 ); }`,
   }))); flame.renderOrder = 6; g.add(flame); g.flame = flame;
   return g;
@@ -119,7 +122,7 @@ function panes() {
     vertexShader: 'attribute float at; varying vec2 vQ; varying float vK; uniform float uAge; void main() { vQ = uv; vK = smoothstep( 0.0, 5.0, uAge - at ); gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }',
     fragmentShader: `uniform sampler2D uNoise; uniform float uT; varying vec2 vQ; varying float vK; ${HEAT} void main() {
       float n = texture2D( uNoise, vec2( vQ.x * 0.16, vQ.y * 0.2 - uT * 0.16 ) ).r * 0.6 + texture2D( uNoise, vec2( vQ.x * 0.42 + 0.3, vQ.y * 0.45 - uT * 0.36 ) ).g * 0.4;
-      float h = smoothstep( 0.28, 0.72, n + 0.14 * ( 1.0 - vQ.y ) ) * 0.6 + 0.16; gl_FragColor = vec4( heat( h ) * 0.9 * vK, vK * ( 0.62 + 0.3 * vQ.y ) ); }`,
+      float h = smoothstep( 0.25, 0.62, n + 0.2 * ( 1.0 - vQ.y ) ) * 0.42 + 0.58; gl_FragColor = vec4( heat( h ) * 0.85 * vK, vK * 0.94 ); }`,
   }));
   m.frustumCulled = false; m.renderOrder = 2; Object.assign(m.userData, { live: true, noBake: true, noHit: true }); return m;
 }
@@ -144,16 +147,17 @@ export class Burn {
       const l = Math.hypot(x1 - x0, z1 - z0), nx = -(z1 - z0) / l, nz = (x1 - x0) / l, n = Math.max(2, Math.round(l / 0.42));
       for (let i = 0; i < n; i++) {
         const k = (i + 0.5) / n, x = x0 + (x1 - x0) * k, z = z0 + (z1 - z0) * k, d = rnd();
-        out.push({ x: x + nx * 0.01, y: y0 + 0.04, z: z + nz * 0.01, s: 1.9 + d * 0.9, at: t + 2 + d * 3, lean: [nx * 0.12, nz * 0.12], push: 0 });
-        out.push({ x: x + nx * 0.06, y: y1 - 1.0 - d * 0.5, z: z + nz * 0.06, s: 3.4 + rnd() * 2.4, at: t + 4 + d * 4, lean: [nx * 0.16 + 0.05, nz * 0.16], push: 0.02 });
+        if (i % 3 === 1) out.push({ x: x + nx * 0.01, y: y0 + 0.04, z: z + nz * 0.01, s: 1.9 + d * 0.9, at: t + 2 + d * 3, lean: [nx * 0.12, nz * 0.12], push: 0 });
+        out.push({ x: x + nx * 0.06, y: y1 - 0.55 - d * 0.35, z: z + nz * 0.06, s: 2.6 + rnd() * 1.8, at: t + 4 + d * 4, lean: [nx * 0.16 + 0.05, nz * 0.16], push: 0.02 });
       }
       sm.push({ x: (x0 + x1) / 2 + nx * 0.4, y: y1 + 0.3, z: (z0 + z1) / 2 + nz * 0.4, n: 16, s: 1.8, rise: 1.7, life: 6.5, drift: [0.35, 0.16], wide: l * 0.8, at: t + 2 });
-      em.push({ x: (x0 + x1) / 2, y: y1 - 0.4, z: (z0 + z1) / 2 + 0.4, n: 34, wide: l, deep: 0.5, rise: 1.5, life: 4.5, drift: [0.35, 0.3], at: t + 3 });
+      em.push({ x: (x0 + x1) / 2, y: y1 - 0.4, z: (z0 + z1) / 2 + 0.4, n: 60, wide: l, deep: 0.7, rise: 1.9, life: 4.5, drift: [0.35, 0.3], at: t + 3 });
     }
-    for (let i = 0; i < 13; i++) out.push({ x: -8.5 + i * 0.6 + rnd() * 0.3, y: H.EAVE - 0.05, z: (i < 6 ? 0.45 : -0.15) + rnd() * 0.1, s: 4.2 + rnd() * 3.4, at: 23 + rnd() * 4, lean: [0.07, 0], push: 0.05 });
-    sm.push({ x: -5.5, y: H.EAVE + 1.2, z: -1, n: 40, s: 4.4, rise: 1.8, life: 8, drift: [0.6, 0], wide: 7, deep: 2, at: 22, glow: 0.7 });
-    this.street = [panes(), flames(out), smoke(sm), embers(em)];
-    this.home = [flames(INSIDE.map(([x, z, y, s, at, low]) => ({ x, y: F + y, z, s, at, low }))), embers([{ x: -6.6, y: F + 0.3, z: -1.6, n: 60, wide: 2.6, rise: 0.9, life: 2.6, at: 1 }], { size: 0.006 })];
+    for (let i = 0; i < 13; i++) out.push({ x: -8.5 + i * 0.6 + rnd() * 0.3, y: H.EAVE - 0.05, z: (i < 6 ? 0.45 : -0.15) + rnd() * 0.1, s: 4.4 + rnd() * 3.2, at: 23 + rnd() * 4, lean: [0.07, 0], push: 0.05 });
+    sm.push({ x: -5.5, y: H.EAVE + 1.2, z: -1, n: 40, s: 4.4, rise: 1.8, life: 8, drift: [0.6, 0], wide: 7, deep: 2, at: 22, glow: 1 });
+    this.street = [panes(), flames(out), smoke(sm), embers(em, { size: 0.018 }),
+      boom([{ x: -6.7, y: H.head1 + 2.0, z: 1.6, s: 14, at: 0 }, { x: -3.4, y: H.head2 + 0.6, z: 1.2, s: 12, at: 1.95, flip: 1 }]), debris([{ x: -6.9, y: H.head1 - 0.6, z: 0.8, n: 170, v: 9, dir: [0.1, 0.7, 0.8] }, { x: -2.6, y: H.head1 - 0.6, z: 0.4, n: 70, v: 7, dir: [0.2, 0.6, 0.8] }])];
+    this.home = [flames(INSIDE.map(([x, z, y, s, at, low]) => ({ x, y: F + y, z, s, at, low }))), embers([{ x: -6.6, y: F + 0.3, z: -1.6, n: 150, wide: 2.8, rise: 1.0, life: 2.6, at: 1 }], { size: 0.007 }), smoke([{ x: -6.7, y: F + 1.75, z: -1.7, n: 14, s: 1.1, rise: 0.09, life: 7, drift: [0.05, -0.12], wide: 2.6, deep: 2.6, at: 2.5, glow: 0.9 }], { density: 0.6 })];
     for (const o of [...this.street, ...this.home]) { o.visible = false; scene.add(o); }
   }
 
@@ -167,14 +171,16 @@ export class Burn {
     this.path = flames(list); this.scene.add(this.path); this.home.push(this.path); this.lit = true; fireTime.value = 0; this.center = trail[Math.floor(trail.length / 2)];
   }
 
+  blow() { boomTime.value = 0; } // de ontploffing, te zien vanaf de straat
+
   // Na al het andere licht van dit beeld: het vuur neemt de lampen over (geen extra lampen, dat kost te veel)
   update(dt) {
-    if (!this.lit) return; const l = this.level, t = fireTime.value += dt, out = l._zone === 'out', T = l.time, fl = 0.84 + 0.09 * Math.sin(T * 11.3) + 0.07 * Math.sin(T * 17.9 + 1.3) + 0.06 * Math.sin(T * 29.1), S = THREE.MathUtils.smoothstep;
+    if (!this.lit) return; if (boomTime.value >= 0) boomTime.value += dt; const l = this.level, t = fireTime.value += dt, out = l._zone === 'out', T = l.time, fl = 0.84 + 0.09 * Math.sin(T * 11.3) + 0.07 * Math.sin(T * 17.9 + 1.3) + 0.06 * Math.sin(T * 29.1), S = THREE.MathUtils.smoothstep;
     for (const o of this.street) o.visible = out || t > 8; for (const o of this.home) o.visible = !out || t > 4;
     const k = S(t, 0.1, 3) * 0.5 + S(t, 4, 14) * 0.5, big = S(t, 6, 24);
     giUniforms.uGiFlicker.value.setRGB(1, 0.34, 0.075).multiplyScalar(fl * (0.9 * k + 2.6 * big)); // de weerkaatsing van de lamp bij het raam, nu van het vuur
     l.roomLight.color.setRGB(1, 0.45, 0.14); l.roomLight.intensity = 9 * k * fl;
-    if (out) { l.bounce.position.set(-6.2 + Math.sin(T * 7) * 0.08, 5.9 + Math.sin(T * 9) * 0.08, 3.1); l.bounce.color.setRGB(1, 0.5, 0.14); l.bounce.intensity = 150 * big * fl; l.bounce.distance = 22; }
+    if (out) { l.bounce.position.set(-6.2 + Math.sin(T * 7) * 0.08, 5.9 + Math.sin(T * 9) * 0.08, 3.1); l.bounce.color.setRGB(1, 0.5, 0.14); l.bounce.intensity = (150 * big * fl + (boomTime.value >= 0 ? 700 * (Math.exp(-boomTime.value * 2.4) + (boomTime.value > 1.95 ? Math.exp((1.95 - boomTime.value) * 2.4) : 0)) : 0)); l.bounce.distance = 22; }
     else { l.bounce.position.set(this.center[0] + Math.sin(T * 9) * 0.03, F + 0.75 + Math.sin(T * 13) * 0.04, this.center[1] + Math.cos(T * 7) * 0.03); l.bounce.color.setRGB(1, 0.42, 0.11); l.bounce.intensity = 11 * k * fl; l.bounce.distance = 9; }
   }
 
