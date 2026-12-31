@@ -63,6 +63,10 @@ jobs:
       - run: |
           cp -r family-life/dist game/dist/family-life
           git -C family-life rev-parse HEAD > game/dist/family-life/version.txt
+      # bestanden van vorige versies blijven twee dagen staan, anders start een telefoon met een oude pagina niet
+      - run: node family-life/scripts/bewaar-oud.mjs game/dist/family-life https://bpmeppelink.github.io/Game/family-life/
+        continue-on-error: true
+        timeout-minutes: 3
       - uses: actions/upload-pages-artifact@v3
         with:
           path: game/dist
